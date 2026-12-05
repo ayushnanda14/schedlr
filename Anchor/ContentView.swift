@@ -18,7 +18,6 @@ struct ContentView: View {
     var body: some View {
         tabChrome
             .environment(capture)
-            .environment(\.anchorUsesTabAccessory, usesTabAccessory)
             .sheet(isPresented: $showSettings) {
                 SettingsView()
             }
@@ -31,11 +30,6 @@ struct ContentView: View {
         guard let tab = deepLinks?.requestedTab else { return }
         selectedTab = tab
         deepLinks?.requestedTab = nil
-    }
-
-    private var usesTabAccessory: Bool {
-        if #available(iOS 26.0, *) { return true }
-        return false
     }
 
     @ViewBuilder
@@ -79,14 +73,12 @@ struct ContentView: View {
             tabs.tabViewBottomAccessory(isEnabled: selectedTab == .today) {
                 TodayBottomBar()
             }
-        } else if #available(iOS 26.0, *) {
+        } else {
             tabs.tabViewBottomAccessory {
                 if selectedTab == .today {
                     TodayBottomBar()
                 }
             }
-        } else {
-            tabs
         }
     }
 }

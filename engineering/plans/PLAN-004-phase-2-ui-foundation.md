@@ -1,8 +1,8 @@
 # PLAN-004: Phase 2 — UI foundation (design system, navigation, Today)
 
-- **Status:** Draft
+- **Status:** In progress
 - **Created:** 2026-12-06
-- **Approved:** _(waiting for your approval)_
+- **Approved:** 2026-12-06, by you: "Approve as recommended" (P2-A…P2-D as recommended; P2-A and P2-B still gate at the gallery step)
 - **Related:** PLAN-001 amendment 1 (new phase order; D-02, D-05 and D-06 decided); brief §9 in `design_conversation.txt`; `docs/design-system.md`, `docs/ui-patterns.md`, `docs/accessibility-qa.md`, `docs/ios-guidelines.md`, `docs/product-context.md` (Today contracts 1–3); PLAN-003 (notification deep link)
 
 ## Goal
@@ -187,6 +187,10 @@ This phase changes **appearance, layout and navigation only**. Data and behavior
 | Workout gets harder to reach once it's under Plan | A "Log workout" row on gym days on Today, plus the notification Start route. An acceptance criterion checks it. |
 | The iOS 26 target excludes older devices | Accepted in D-02 (a personal app on an iOS 26 phone) |
 | Rollback | Revert the branch. No data or schema is involved, so older builds read the same store. |
+
+## Progress log
+
+- 2026-12-06: approved; branch `phase-2-ui-foundation` created from `35596c8`.
 
 ## Outcome
 

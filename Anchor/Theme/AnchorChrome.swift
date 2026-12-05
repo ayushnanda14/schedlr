@@ -6,17 +6,6 @@ final class AnchorCapturePresentation {
     var showCapture = false
 }
 
-private struct AnchorUsesTabAccessoryKey: EnvironmentKey {
-    static let defaultValue = false
-}
-
-extension EnvironmentValues {
-    var anchorUsesTabAccessory: Bool {
-        get { self[AnchorUsesTabAccessoryKey.self] }
-        set { self[AnchorUsesTabAccessoryKey.self] = newValue }
-    }
-}
-
 enum AnchorSurfaceKind {
     case hero
     case raised
@@ -193,22 +182,12 @@ extension View {
     }
 
     /// Keeps the iOS 26 tab bar from sampling scrolling titles through glass.
-    @ViewBuilder
     func anchorTabViewChrome() -> some View {
-        if #available(iOS 26.0, *) {
-            self.tabBarMinimizeBehavior(.never)
-        } else {
-            self
-        }
+        tabBarMinimizeBehavior(.never)
     }
 
-    @ViewBuilder
     func anchorHardScrollEdge(_ edges: Edge.Set) -> some View {
-        if #available(iOS 26.0, *) {
-            self.scrollEdgeEffectStyle(.hard, for: edges)
-        } else {
-            self
-        }
+        scrollEdgeEffectStyle(.hard, for: edges)
     }
 }
 
@@ -242,29 +221,8 @@ enum AnchorTheme {
         UINavigationBar.appearance().compactScrollEdgeAppearance = nav
         UINavigationBar.appearance().tintColor = brand
 
-        if #available(iOS 26.0, *) {
-                // Don't fight the Liquid Glass tab bar with legacy UITabBarAppearance.
-                // Let SwiftUI's .tint() + .toolbarBackground(_:for:.tabBar) (already
-                // applied via anchorTabRoot()) drive tab bar color instead.
-//                UITabBar.appearance().tintColor = brand
-//                UITabBar.appearance().unselectedItemTintColor = secondary
-            } else {
-                let tab = UITabBarAppearance()
-                tab.configureWithOpaqueBackground()
-                tab.backgroundEffect = nil
-                tab.backgroundColor = background
-                tab.shadowColor = AnchorColor.uiBorder
-                applyTabItemColors(tab.stackedLayoutAppearance, brand: brand, secondary: secondary)
-                applyTabItemColors(tab.inlineLayoutAppearance, brand: brand, secondary: secondary)
-                applyTabItemColors(tab.compactInlineLayoutAppearance, brand: brand, secondary: secondary)
-                UITabBar.appearance().standardAppearance = tab
-                UITabBar.appearance().scrollEdgeAppearance = tab
-                UITabBar.appearance().isTranslucent = false
-                UITabBar.appearance().barTintColor = background
-                UITabBar.appearance().backgroundColor = background
-                UITabBar.appearance().tintColor = brand
-                UITabBar.appearance().unselectedItemTintColor = secondary
-            }
+        // The iOS 26 Liquid Glass tab bar takes its colors from SwiftUI's .tint() and
+        // .toolbarBackground(_:for: .tabBar) (see anchorTabRoot()), not UITabBarAppearance.
 
         UISegmentedControl.appearance().selectedSegmentTintColor = surface
         UISegmentedControl.appearance().backgroundColor = muted
@@ -279,18 +237,5 @@ enum AnchorTheme {
 
         UITableView.appearance().backgroundColor = background
         UICollectionView.appearance().backgroundColor = background
-    }
-
-    private static func applyTabItemColors(
-        _ item: UITabBarItemAppearance,
-        brand: UIColor,
-        secondary: UIColor
-    ) {
-        item.normal.iconColor = secondary
-        item.normal.titleTextAttributes = [.foregroundColor: secondary]
-        item.selected.iconColor = brand
-        item.selected.titleTextAttributes = [.foregroundColor: brand]
-        item.normal.titlePositionAdjustment = .zero
-        item.selected.titlePositionAdjustment = .zero
     }
 }

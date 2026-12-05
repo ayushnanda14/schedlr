@@ -8,7 +8,6 @@ struct TodayView: View {
     @Environment(LocalSwiftDataStore.self) private var store
     @Environment(UndoCoordinator.self) private var undoCoordinator
     @Environment(\.scenePhase) private var scenePhase
-    @Environment(\.anchorUsesTabAccessory) private var usesTabAccessory
     @Environment(AnchorCapturePresentation.self) private var capture
 
     @Query(filter: #Predicate<UserProfile> { $0.isDeleted == false }) private var profiles: [UserProfile]
@@ -166,11 +165,6 @@ struct TodayView: View {
                         Image(systemName: "gearshape")
                     }
                     .accessibilityLabel("Settings")
-                }
-            }
-            .safeAreaInset(edge: .bottom) {
-                if profile != nil, !usesTabAccessory {
-                    TodayBottomBar()
                 }
             }
             .sheet(isPresented: Bindable(capture).showCapture) {
