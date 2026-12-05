@@ -1,8 +1,8 @@
 # PLAN-003: Phase 1 — Reliable, plan-driven notifications
 
-- **Status:** Draft
+- **Status:** In progress
 - **Created:** 2026-12-06
-- **Approved:** _(not approved)_
+- **Approved:** 2026-12-06. The user replied "Approve as recommended". P1-A: background refresh yes. P1-B: set the time-sensitive level in code; add the entitlement only after D-03. P1-C: movement stays on, with suppression. P1-D: merge Phase 0 into `main` locally after the device check. Until then, Phase 1 builds on `phase-1-notifications`, branched from the Phase 0 tip.
 - **Related:** PLAN-001 §2 hypotheses, §4 Phase 1; PLAN-002 (done); decisions D-02 and D-03 (open); TD-005 (NotificationScheduler clock); `docs/product-context.md` contracts 1–3; `docs/smart-scheduling.md` "Learning from notifications"
 
 ## Goal
