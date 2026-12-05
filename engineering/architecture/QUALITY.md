@@ -19,8 +19,8 @@ Labels: V = Verified · D = Documented · P = Proposed · U = Unknown.
 
 | Goal | Current state | Label |
 |---|---|---|
-| **Data integrity**: routines and history must not disappear unexpectedly | Soft delete and event-sourced completions help. But there is no migration plan, a container failure calls `fatalError`, and save errors are swallowed. See PERSISTENCE.md "Migration risks". | V |
-| **Predictable date behavior** | `AnchorClock` is injectable and used in the store and coordinators. Many sites bypass it with `Date()` / `Calendar.current`, so those paths cannot be tested with a fixed clock: PeriodicTask due logic, `DailyChecklistItem.isCompletedToday`, `GymDay.split`, `WorkoutProgression`, weight/skincare/workout writes, `SmartTodayList`, and the `NotificationScheduler` default. | V |
+| **Data integrity**: routines and history must not disappear unexpectedly | Soft delete and event-sourced completions help. Since PLAN-002: versioned schema with fixture migration tests (ADR-001), a non-destructive error screen if the store can't open, and save failures logged. | V |
+| **Predictable date behavior** | `AnchorClock` is injectable and used in the store and coordinators. `PeriodicTask` due logic now has `now:`/`calendar:` forms (PLAN-002), but the properties still use the real clock. Many other sites bypass it with `Date()` / `Calendar.current`, so those paths cannot be tested with a fixed clock: the `PeriodicTask` convenience properties, `DailyChecklistItem.isCompletedToday`, `GymDay.split`, `WorkoutProgression`, weight/skincare/workout writes, `SmartTodayList`, and the `NotificationScheduler` default. | V |
 | **Time-zone and DST behavior** | Not analysed. | U |
 | **Responsiveness** | Composers and engines are called from view code. No profiling has been done. | U |
 | **Accessibility** | Manual QA script exists (`docs/accessibility-qa.md`). No automated checks. | D |
@@ -29,16 +29,16 @@ Labels: V = Verified · D = Documented · P = Proposed · U = Unknown.
 
 ## Test inventory (V)
 
-There are 13 XCTest files with about 89 `func test…` methods. They are in-memory containers plus `FixedAnchorClock` for the repository and coordinator tests, and pure inputs for the engine tests.
+As of PLAN-002 there are 18 test classes and 112 tests: 1 skipped (the fixture generator) and 2 known failures (TD-012). The baseline at `8da4ee3` was 89 tests, with 87 passing. They are in-memory containers plus `FixedAnchorClock` for the repository and coordinator tests, and pure inputs for the engine tests.
 
 | Covered | Not covered |
 |---|---|
-| AvailabilityCalculator, PlannerEngine, CaptureInterpreter, ObservationEngine, NotificationPlanner, HistoryInsightQuery, Capture/Proposal/Suggestion coordinators, ScheduleRepository, completion undo, routine history, notification action router | StreakMath, TodayComposer, WorkoutProgression, NutritionMath, SkincareRotation, SuggestionEngine on its own, SeedData and its backfills, PeriodicTask due logic, GymDay, late-night reset. There is no UI test target. |
+| AvailabilityCalculator, PlannerEngine, CaptureInterpreter, ObservationEngine, NotificationPlanner, HistoryInsightQuery, Capture/Proposal/Suggestion coordinators, ScheduleRepository, completion undo, routine history, notification action router; **since PLAN-002:** StreakMath, PeriodicTask due logic, SeedData idempotency and backfills, schema migration from the v0 and init-commit fixtures, plus rollback to the pre-versioning container | TodayComposer, WorkoutProgression, NutritionMath, SkincareRotation, SuggestionEngine on its own, GymDay, late-night reset. There is no UI test target. |
 
-**Unknown:** whether these tests currently pass. They were not run for this baseline.
+These numbers were last run 2026-12-06 on `platform=iOS Simulator,name=iPhone 17,OS=26.5`.
 
 ## Validation expectations
 
 - Follow `.claude/rules/testing-and-build.md` and the `verify` skill.
-- Build into a DerivedData path outside the repo. Do not build into `.derivedData/`, because it is tracked (TD-001).
+- Build into a DerivedData path outside the repo. `.derivedData/` has been untracked since PLAN-002, but keeping builds outside the repo is still preferred.
 - Claim a build or test result only if the command actually ran.

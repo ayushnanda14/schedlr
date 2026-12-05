@@ -557,7 +557,6 @@
 				LastUpgradeCheck = 1500;
 				TargetAttributes = {
 					6F5D2FC464FFAA1DA15E11C1 = {
-						DevelopmentTeam = "";
 						ProvisioningStyle = Automatic;
 					};
 					F550439999E9EDA3665F573C = {

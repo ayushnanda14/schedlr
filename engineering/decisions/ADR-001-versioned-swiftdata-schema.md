@@ -81,3 +81,9 @@ A change that SwiftData can't migrate on its own would crash the app at every la
 - The fixture migration test is in `AnchorTests` and runs on every test run.
 - Reviewers check that schema changes include a new version, the V1 freeze (when going to V2), a fixture, and a migration test.
 - `grep` finds no `context.delete`, store-file removal or reset paths tied to open failures.
+
+## Amendments
+
+- **2026-12-06 (implementation evidence, PLAN-002 step 8).** This doesn't change the decision. It records evidence that replaces the reasoning in "Operational and migration implications":
+  - That section's rollback claim says the store "isn't rewritten". Opening through the plan may write version metadata, so that claim isn't guaranteed. Rollback is still safe, but the evidence is a test now, not the reasoning: `SchemaMigrationTests.testV1OpenedStoreStillOpensWithPreVersioningContainer` shows that a store opened as V1 still opens with the pre-versioning container.
+  - A store from the first build (`92a465f`, 20 models) also opens as V1. Covered by `testInitCommitStoreOpensAsV1` with fixture `AnchorStore-v0-init.store`. Stores from older builds still migrate automatically under the plan.

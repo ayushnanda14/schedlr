@@ -1,21 +1,29 @@
 # Persistence and SwiftData
 
-**Status:** Verified baseline. Last verified 2026-12-06 at commit `8da4ee3`.
+**Status:** Verified baseline. Last verified 2026-12-06 at commit `8da4ee3`. Updated by PLAN-002 (Phase 0) on branch `phase-0-safety-net`.
 Labels: V = Verified · D = Documented · P = Proposed · U = Unknown.
 
 ## Container (V)
 
-- **Created in** `Anchor/AnchorApp.swift:11-18`, as `ModelConfiguration(schema: AnchorSchema.make(), isStoredInMemoryOnly: false)`.
+- **Created in** `Anchor/AnchorApp.swift`, as `ModelContainer(for: AnchorSchema.make(), migrationPlan: AnchorMigrationPlan.self, configurations: [ModelConfiguration(schema:, isStoredInMemoryOnly: false)])`. Changed by PLAN-002.
   - It sets no URL, `cloudKitDatabase` or `groupContainer`, so the store goes in the default SwiftData location.
-- **If container creation fails, the app crashes.** It calls `fatalError("Could not create ModelContainer: …")`. There is no reset, fallback or recovery UI.
+- **If container creation fails,** the app logs the error (`AnchorLog`) and shows `StoreUnavailableView`, which says nothing was deleted and shows the error domain and code. It never deletes or resets the store (ADR-001). Before PLAN-002 this was a `fatalError`.
 - **Injected with** `.modelContainer(...)`. `mainContext` is also given to `NotificationCenterBridge`.
 - **Previews:** in memory, set up in `Utilities/PreviewContainer.swift`.
 - **Tests:** in memory, using `ModelConfiguration(isStoredInMemoryOnly: true)`.
 
 ## Schema and migration (V)
 
-- **Schema:** `Models/AnchorSchema.swift` (`AnchorSchema.make()`) registers all 27 models in a single flat `Schema`.
-- **No migration plan.** There is no `VersionedSchema`, `SchemaMigrationPlan` or `MigrationStage` anywhere. Every schema change relies on SwiftData's automatic lightweight migration.
+- **Schema (ADR-001, Accepted):** `Models/AnchorSchema.swift`.
+  - `AnchorSchema.make()` returns `Schema(versionedSchema: AnchorSchema.Current.self)`, and `Current = AnchorSchemaV1`.
+  - `AnchorSchemaV1` is version 1.0.0. It lists the 27 live top-level model types.
+  - `AnchorMigrationPlan` has `schemas: [AnchorSchemaV1]` and `stages: []`.
+- **Before V2 is added:** freeze V1 by copying its model definitions into the `AnchorSchemaV1` namespace. Every schema change also needs a fixture from the previous version and a migration test (see ADR-001).
+- **Fixtures:** `AnchorTests/Fixtures/AnchorStore-v0.store` is a synthetic store written by the pre-versioning schema at `8da4ee3`. `SchemaMigrationTests` proves that it opens as V1 with its records, the `WorkoutSession`/`SetLog` relationship and the UUID links intact.
+- **Older stores and rollback:**
+  - A store from the first build (`92a465f`) also opens as V1 (`AnchorStore-v0-init.store`).
+  - A store opened as V1 still opens with the pre-versioning container, so reinstalling an older build is safe.
+- **Entity names:** the bare class names, for example `UserProfile` and `WorkoutSession`, as seen in the fixture's `Z_PRIMARYKEY` table.
 - **Sign of an earlier migration:** the comment in `SeedData.swift:35` says SwiftData "applies one default UUID to every migrated row".
   - `uniquifyAllRecordIDs` (`SeedData.swift:36-58`) repairs that on every launch for 21 model types.
   - It does not repair the 6 schedule models: Activity, PlanTask, TimeBlock, ScheduleConstraint, ScheduleChangeEvent, DayException.
@@ -34,8 +42,9 @@ Labels: V = Verified · D = Documented · P = Proposed · U = Unknown.
    - Duplicate completions are prevented in code through `idempotencyKey` (`CompletionIdempotency.key(kind:recordID:day:calendar:)`) and same-day checks.
 6. **Completion state is event-sourced.** Completion events are the source of truth.
    - `lastCompletedDate` and `streakCount` on `DailyChecklistItem` and `PeriodicTask` are caches. `StreakMath.recompute` rebuilds them after each write or undo.
-7. **Saves are explicit.** Writes call `LocalSwiftDataStore.save()`, which is `try? context.save()`, so save errors are swallowed.
-   - ScheduleRepository uses `saveScheduleChanges()`, and the other repositories also call `context.save()` directly.
+7. **Saves are explicit and logged.** Writes call `ModelContext.saveLogged(_:)` (`Utilities/AnchorLog.swift`), either directly or through `LocalSwiftDataStore.save()` / `saveScheduleChanges()`, which pass along the caller's function name.
+   - A failure is logged on the device (operation, error domain and code public; description private) and the call returns `false`.
+   - Callers still carry on as before. There are no user-facing save errors yet.
    - Whether the code also relies on autosave is **U**.
 
 ## Model inventory (V)
@@ -98,9 +107,9 @@ The full list of fields with their types and defaults is in the source. This tab
 
 | Risk | Basis | Severity |
 |---|---|---|
-| Any change that lightweight migration cannot infer makes container creation fail, which crashes on launch via `fatalError`, with no path to recovery. | No migration plan, plus `fatalError` | High |
+| A future schema change that lightweight migration can't infer, if it is shipped without a custom stage and a fixture test, would make the store fail to open. The app would show `StoreUnavailableView` and would not crash. | ADR-001 process now required | Medium (was High before PLAN-002) |
 | Duplicate UUIDs in the 6 schedule models would not be repaired. | `uniquifyAllRecordIDs` scope | Medium (U whether it happens) |
-| Save failures are invisible to the user and to logs. | `try? context.save()` | Medium |
+| Save failures are logged but invisible to the user. | `saveLogged` | Low to medium |
 | UUID links have no referential integrity. Orphaned events are possible. | Convention 3 | Low to medium. This is mitigated by soft delete. |
 
 ## Change protocol
@@ -108,7 +117,7 @@ The full list of fields with their types and defaults is in the source. This tab
 Any change to the persisted schema needs an impact analysis before implementation (see `.claude/rules/swiftdata.md`, skill `impact-analysis`). The analysis must cover:
 - existing local stores and installed app versions
 - optionality and default values for new properties
-- whether lightweight migration can infer the change, or whether a `VersionedSchema`/`SchemaMigrationPlan` must be introduced first (ADR candidate C-03)
+- a new schema version under `AnchorMigrationPlan`: freeze V1 first, then decide between lightweight and custom stages (ADR-001)
 - relationship and delete-rule compatibility, and the soft-delete convention
 - data preservation and rollback limits
 - tests using representative pre-change data

@@ -31,15 +31,17 @@ Labels: **V** = Verified in source/config · **D** = Documented only · **P** = 
 
 The toolchain was checked on 2026-12-06: Xcode 26.6 (17F113), `xcodegen` at `/opt/homebrew/bin/xcodegen`, and iPhone 15 / 15 Pro / SE (3rd gen) simulators available. **V**
 
-The recommended test command (**P**, not yet run for this baseline) is below. It uses a DerivedData path outside the repo, because the repo-local `.derivedData/` is tracked in git (see TD-001).
+The test command below was verified by running it on 2026-12-06. The iPhone 15 simulators exist only on iOS 17 runtimes, so pin both the device and the OS. `.derivedData/` is untracked since PLAN-002, but a path outside the repo keeps builds separate.
 
 ```bash
 xcodebuild test -project Anchor.xcodeproj -scheme Anchor \
-  -destination 'platform=iOS Simulator,name=iPhone 15' \
+  -destination 'platform=iOS Simulator,name=iPhone 17,OS=26.5' \
   -derivedDataPath /tmp/anchor-dd
 ```
 
-**Unknown:** whether the current tree builds and whether the tests pass. Nobody has run them for this baseline yet.
+Results are in QUALITY.md.
+
+**`xcodegen generate` drops the signing team.** It removes `DEVELOPMENT_TEAM = PT666Q93MX` from the app's Debug and Release configs, because `project.yml` leaves it empty. After regenerating, restore it in Xcode or by hand. Putting the team in `project.yml` would change signing settings, which needs approval.
 
 ## App shell and navigation (V)
 
@@ -63,7 +65,7 @@ AnchorApp (@main)
 ```
 
 - Today's toolbar opens `HistoryView` (`TodayView.swift:149-165`).
-- `PlaceholderTabView` is unused: its only reference is its own `#Preview`.
+- `PlaceholderTabView` was removed in PLAN-002.
 
 ## Layering (V)
 

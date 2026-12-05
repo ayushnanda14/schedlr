@@ -5,16 +5,18 @@ import XCTest
 
 /// Writes a synthetic on-disk store using the schema as it exists when this runs.
 ///
-/// Skipped unless `ANCHOR_FIXTURE_OUT` is set (pass `TEST_RUNNER_ANCHOR_FIXTURE_OUT=<dir>` to xcodebuild).
+/// Skipped unless `ANCHOR_FIXTURE_OUT` and `ANCHOR_FIXTURE_NAME` are set (pass them to xcodebuild with the
+/// `TEST_RUNNER_` prefix). Name the file after the schema version that writes it, e.g. `AnchorStore-v1`.
 /// Used once per schema version to capture a store that later versions must still open.
 /// Data is synthetic only — never copy a real device store into the fixtures.
 @MainActor
 final class MigrationFixtureGenerator: XCTestCase {
     func testGenerateFixtureStore() throws {
-        guard let outDir = ProcessInfo.processInfo.environment["ANCHOR_FIXTURE_OUT"] else {
-            throw XCTSkip("Set ANCHOR_FIXTURE_OUT to generate a migration fixture.")
+        let env = ProcessInfo.processInfo.environment
+        guard let outDir = env["ANCHOR_FIXTURE_OUT"], let name = env["ANCHOR_FIXTURE_NAME"] else {
+            throw XCTSkip("Set ANCHOR_FIXTURE_OUT and ANCHOR_FIXTURE_NAME to generate a migration fixture.")
         }
-        let url = URL(fileURLWithPath: outDir).appendingPathComponent(MigrationFixture.v0FileName)
+        let url = URL(fileURLWithPath: outDir).appendingPathComponent("\(name).store")
         for suffix in ["", "-wal", "-shm"] {
             try? FileManager.default.removeItem(at: URL(fileURLWithPath: url.path + suffix))
         }
@@ -32,8 +34,6 @@ final class MigrationFixtureGenerator: XCTestCase {
 
 /// Synthetic records shared by the generator and the migration tests.
 enum MigrationFixture {
-    static let v0FileName = "AnchorStore-v0.store"
-
     static let referenceDate: Date = {
         var components = DateComponents()
         components.year = 2026

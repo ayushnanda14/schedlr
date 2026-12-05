@@ -19,20 +19,21 @@ The items below were observed during baseline initialization on 2026-12-06, at c
 
 | ID | Title | Status | Severity |
 |---|---|---|---|
-| TD-001 | Build artifacts and ignored docs tracked in git | Open | Medium |
+| TD-001 | Build artifacts and ignored docs tracked in git | Resolved | Medium |
 | TD-002 | README describes Phase 1; code is past Phase 2.2 | Open | Low |
-| TD-003 | No SwiftData migration plan; container failure is `fatalError` | Open | High |
-| TD-004 | Save errors swallowed (`try? context.save()`) | Open | Medium |
-| TD-005 | Date logic bypasses the injectable `AnchorClock` | Open | Medium |
-| TD-006 | Dead legacy streak logic in `DailyChecklistItem` | Open | Low |
-| TD-007 | Test gaps in date- and streak-sensitive code | Open | Medium |
+| TD-003 | No SwiftData migration plan; container failure is `fatalError` | Resolved | High |
+| TD-004 | Save errors swallowed (`try? context.save()`) | Partially resolved | Medium |
+| TD-005 | Date logic bypasses the injectable `AnchorClock` | Open (partial) | Medium |
+| TD-006 | Dead legacy streak logic in `DailyChecklistItem` | Resolved | Low |
+| TD-007 | Test gaps in date- and streak-sensitive code | Open (partial) | Medium |
 | TD-008 | Legacy `DayScopedFlag` UserDefaults keys never cleaned up | Open | Low |
-| TD-009 | Unused `PlaceholderTabView` | Open | Low |
+| TD-009 | Unused `PlaceholderTabView` | Resolved | Low |
 | TD-010 | `uniquifyAllRecordIDs` skips the 6 schedule models | Open | Low (U) |
 | TD-011 | AGENTS.md has guidance written for the web | Open | Low |
 | TD-012 | Two CaptureInterpreter tests depend on the real current date | Open | Low |
 
 ### TD-001: Build artifacts and ignored docs tracked in git
+- **Resolution:** PLAN-002 step 2 (`d359caf`). `.derivedData/` untracked; `AGENTS.md` and `docs/` kept tracked.
 - **Evidence:** `git ls-files` shows 4,351 files under `.derivedData/`, plus `AGENTS.md` and `docs/*.md`. All of these are tracked even though `.gitignore` lists them. The ignore rules were added in `8da4ee3`, after the files had already been committed.
 - **Impact:** a build into `.derivedData/` dirties the working tree. Commits get noisy, and the repo grows. It is also unclear whether `AGENTS.md` and `docs/` are meant to be versioned.
 - **Remediation (P):** run `git rm -r --cached .derivedData`. Decide separately whether `AGENTS.md` and `docs/` should stay tracked (which means taking them out of `.gitignore`) or be untracked.
@@ -42,16 +43,19 @@ The items below were observed during baseline initialization on 2026-12-06, at c
 - **Remediation (P):** update the README. Point to `engineering/architecture/SYSTEM.md` for structure.
 
 ### TD-003: No SwiftData migration plan; container failure is `fatalError`
+- **Resolution:** PLAN-002 steps 3–5 (ADR-001): versioned schema V1 plus migration plan, a v0 fixture with migration tests, and `StoreUnavailableView` replacing `fatalError`.
 - **Evidence:** there is no `VersionedSchema` or `SchemaMigrationPlan` anywhere. `AnchorApp.swift:17` calls `fatalError`. The comment at `SeedData.swift:35` points to an earlier migration that wasn't planned.
 - **Impact:** if a schema change can't be inferred automatically, the app crashes on launch for existing users, with no way to recover. This is the highest data-integrity risk.
 - **Remediation (P):** introduce `VersionedSchema` V1, matching the current schema exactly, before the next model change. Consider a recovery screen that is not destructive. Needs an ADR (candidate C-03).
 
 ### TD-004: Save errors swallowed
+- **Partial resolution:** PLAN-002 step 5. All saves now log through `saveLogged`. The user still gets no feedback when a save fails.
 - **Evidence:** `LocalSwiftDataStore.save()` uses `try? context.save()`. So do `ScheduleRepository.saveScheduleChanges()` and the seed call in `RootView`.
 - **Impact:** a failed write looks like a success, so data the user entered can be silently lost.
 - **Remediation (P):** at minimum, log failures with `os.Logger` (this stays on the device). Decide where to show errors to the user.
 
 ### TD-005: Date logic bypasses the injectable `AnchorClock`
+- **Progress:** PLAN-002 step 6 added clock-injectable forms for `PeriodicTask`. The other sites listed below remain. `NotificationScheduler` (around lines 88 and 168) already has a `now` value but still calls the real-clock forms. It should pass `now:` when Phase 1 touches it.
 - **Evidence:** these call `Date()` or `Calendar.current` directly:
   - `PeriodicTask.nextDueDate`, `isOverdue`, `isDueTodayOrOverdue`, `daysOverdue`
   - `DailyChecklistItem.isCompletedToday`
@@ -65,11 +69,13 @@ The items below were observed during baseline initialization on 2026-12-06, at c
 - **Remediation (P):** thread `clock` or `calendar` through, one area at a time. Add tests alongside each change.
 
 ### TD-006: Dead legacy streak logic in `DailyChecklistItem`
+- **Resolution:** PLAN-002 step 7. The methods were removed. The persisted `streakIncrementedOn` property is kept and documented.
 - **Evidence:** `toggleCompletion`, `completeToday`, `undoTodayCompletion` and `streakIncrementedOn` have no callers outside the model. They encode different streak rules after a gap than `StreakMath` does.
 - **Impact:** someone could easily call this by mistake. Note that `streakIncrementedOn` is a persisted property, so removing it is a schema change.
 - **Remediation (P):** remove the methods. Keep the property until a planned migration.
 
 ### TD-007: Test gaps in date- and streak-sensitive code
+- **Progress:** PLAN-002 step 6 added tests for `StreakMath`, `PeriodicTask` and `SeedData`. Still missing: `TodayComposer`, `WorkoutProgression`, `NutritionMath`, `SkincareRotation`, `GymDay`, the late-night reset, and UI tests.
 - **Evidence:** there are no tests for `StreakMath`, `TodayComposer`, `WorkoutProgression`, `NutritionMath`, `SkincareRotation`, `SeedData` backfills, `PeriodicTask` due logic, `GymDay`, or the late-night reset. There is no UI test target.
 - **Remediation (P):** start with `StreakMath` and `PeriodicTask`. Both are pure, so they're cheap to test.
 
@@ -79,6 +85,7 @@ The items below were observed during baseline initialization on 2026-12-06, at c
 - **Remediation (P):** after the backfill has run, remove the keys or mark the migration as complete.
 
 ### TD-009: Unused `PlaceholderTabView`
+- **Resolution:** PLAN-002 step 7. Deleted.
 - **Evidence:** the only reference is its own `#Preview`.
 - **Remediation (P):** delete it.
 

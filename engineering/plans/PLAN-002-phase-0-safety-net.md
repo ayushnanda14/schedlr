@@ -1,6 +1,6 @@
 # PLAN-002: Phase 0 — Safety net
 
-- **Status:** In progress
+- **Status:** Done (device check pending: user)
 - **Created:** 2026-12-06
 - **Approved:** 2026-12-06. The user replied "Approve as recommended". Approved options: keep `AGENTS.md`/`docs/` tracked (remove them from `.gitignore`), add a store-open error screen, include the dead-code cleanup. ADR-001 still needs the user to accept it once it is drafted, before step 4.
 - **Related:** PLAN-001 §4 Phase 0. Tech-debt items TD-001, TD-003, TD-004, TD-005, TD-006, TD-007, TD-009. ADR candidate C-03. `.claude/rules/swiftdata.md`, `.claude/rules/testing-and-build.md`.
@@ -164,6 +164,17 @@ Each step is its own commit and can be reviewed on its own.
   - Full run: 110 tests, 1 skipped, only the 2 known TD-012 failures.
 - **Step 7 (2026-12-06):** removed the unused `DailyChecklistItem.toggleCompletion` / `completeToday` / `undoTodayCompletion`. Kept the persisted `streakIncrementedOn` and documented why. Deleted `PlaceholderTabView.swift`. No model properties changed, and the migration tests pass. Full run: 110 tests, 1 skipped, 2 known TD-012 failures.
 
+- **Step 8 (2026-12-06):**
+  - Independent review by the `reviewer` agent found no Critical or High issues.
+  - **M1 (possible open failure for stores older than `8da4ee3`) tested and disproven.** The schema is identical from `595db7d` to `8da4ee3`. A fixture generated from the first commit, `92a465f` (20 models), opens as V1. The test and fixture were added.
+  - **L1:** removed the stray empty `DevelopmentTeam` target attribute. The pbxproj diff against `8da4ee3` now contains only the fixtures resources phase, plus xcodegen's harmless switch of `Anchor.app` from `explicitFileType` to `lastKnownFileType`.
+  - **L2:** a rollback test was added, and the ADR-001 amendment records it.
+  - **L3:** the fixture generator now needs an explicit `ANCHOR_FIXTURE_NAME`.
+  - **L4:** pre-existing. Noted under TD-005 for Phase 1.
+  - Final run: **112 tests, 1 skipped, 2 failed (only the known TD-012 failures)**. The baseline was 89 tests with 87 passing.
+
 ## Outcome
 
-_(filled at Done)_
+Phase 0 is complete on branch `phase-0-safety-net`. See the change record `engineering/changes/2026-12-06-phase-0-safety-net.md`.
+- All acceptance criteria are met except the device check. You do that by installing over the existing build, after a backup.
+- Remaining debt: TD-002, TD-004 (user feedback on failed saves), TD-005, TD-007 (partial), TD-008, TD-010, TD-011, TD-012.
