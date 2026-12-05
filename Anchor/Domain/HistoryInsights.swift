@@ -113,6 +113,10 @@ enum AnchorAID {
     static let historyEmpty = "history.empty"
     static let historyFilterPrefix = "history.filter."
     static let todayAdd = "today.add"
-    static let todayHistory = "today.history"
+    static let tabToday = "tab.today"
+    static let tabPlan = "tab.plan"
+    static let tabProgress = "tab.progress"
+    static let tabSettings = "tab.settings"
+    static let planWorkout = "plan.workout"
     static let nutritionSave = "nutrition.save"
 }

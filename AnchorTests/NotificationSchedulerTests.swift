@@ -439,7 +439,7 @@ final class NotificationSchedulerTests: XCTestCase {
         )
 
         XCTAssertEqual(result, .openWorkout)
-        XCTAssertEqual(inbox.requestedTab, .workout)
+        XCTAssertEqual(inbox.requestedRoute, .workout)
         let event = try XCTUnwrap(try actionEvents().first)
         XCTAssertEqual(event.outcome, .started)
     }

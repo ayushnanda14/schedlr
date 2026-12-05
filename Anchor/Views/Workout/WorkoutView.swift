@@ -35,66 +35,64 @@ struct WorkoutView: View {
     }
 
     var body: some View {
-        NavigationStack {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 12) {
-                    header
-                    if profile?.currentMode == .away {
-                        awayNote
-                    }
-                    if WorkoutProgression.shouldNudgeDeload(sessions: sessions) {
-                        deloadBanner
-                    }
-
-                    if activeSplit == .rest {
-                        restState
-                    } else {
-                        ForEach(todayExercises, id: \.persistentModelID) { exercise in
-                            ExerciseLogCard(
-                                exercise: exercise,
-                                todaySession: todaySession,
-                                lastSets: WorkoutProgression.lastSets(
-                                    for: exercise.name,
-                                    in: sessions
-                                ),
-                                onEnsureSession: ensureTodaySession
-                            )
-                        }
-                        sessionNotes
-                    }
+        ScrollView {
+            VStack(alignment: .leading, spacing: 12) {
+                header
+                if profile?.currentMode == .away {
+                    awayNote
                 }
+                if WorkoutProgression.shouldNudgeDeload(sessions: sessions) {
+                    deloadBanner
+                }
+
+                if activeSplit == .rest {
+                    restState
+                } else {
+                    ForEach(todayExercises, id: \.persistentModelID) { exercise in
+                        ExerciseLogCard(
+                            exercise: exercise,
+                            todaySession: todaySession,
+                            lastSets: WorkoutProgression.lastSets(
+                                for: exercise.name,
+                                in: sessions
+                            ),
+                            onEnsureSession: ensureTodaySession
+                        )
+                    }
+                    sessionNotes
+                }
+            }
+            .padding(.horizontal, 16)
+            .padding(.top, 8)
+            .padding(.bottom, 12)
+        }
+        .scrollDismissesKeyboard(.interactively)
+        .background(AnchorScreenBackground())
+        .navigationTitle("Workout")
+        .anchorTabRoot()
+        .toolbar {
+            ToolbarItemGroup(placement: .keyboard) {
+                Spacer()
+                Button("Done") { hideKeyboard() }
+            }
+        }
+        .safeAreaInset(edge: .bottom) {
+            if activeSplit != .rest {
+                CompactGymLogger(
+                    split: activeSplit,
+                    exercises: todayExercises,
+                    sessions: sessions,
+                    showsChrome: false,
+                    onEnsureSession: ensureTodaySession
+                )
                 .padding(.horizontal, 16)
                 .padding(.top, 8)
-                .padding(.bottom, 12)
+                .padding(.bottom, 8)
+                .background(AnchorColor.background)
             }
-            .scrollDismissesKeyboard(.interactively)
-            .background(AnchorScreenBackground())
-            .navigationTitle("Workout")
-            .anchorTabRoot()
-            .toolbar {
-                ToolbarItemGroup(placement: .keyboard) {
-                    Spacer()
-                    Button("Done") { hideKeyboard() }
-                }
-            }
-            .safeAreaInset(edge: .bottom) {
-                if activeSplit != .rest {
-                    CompactGymLogger(
-                        split: activeSplit,
-                        exercises: todayExercises,
-                        sessions: sessions,
-                        showsChrome: false,
-                        onEnsureSession: ensureTodaySession
-                    )
-                    .padding(.horizontal, 16)
-                    .padding(.top, 8)
-                    .padding(.bottom, 8)
-                    .background(AnchorColor.background)
-                }
-            }
-            .onAppear { syncNotes() }
-            .onChange(of: activeSplit) { _, _ in syncNotes() }
         }
+        .onAppear { syncNotes() }
+        .onChange(of: activeSplit) { _, _ in syncNotes() }
     }
 
     // MARK: - Header

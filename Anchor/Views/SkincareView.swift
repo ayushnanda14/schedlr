@@ -56,25 +56,23 @@ struct SkincareView: View {
     }
 
     var body: some View {
-        NavigationStack {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 14) {
-                    amSection
-                    pmSection
-                }
-                .padding(.horizontal, 16)
-                .padding(.top, 8)
-                .padding(.bottom, 20)
+        ScrollView {
+            VStack(alignment: .leading, spacing: 14) {
+                amSection
+                pmSection
             }
-            .background(AnchorScreenBackground())
-            .navigationTitle("Skincare")
-            .anchorTabRoot()
-            .anchorHardScrollEdge([.bottom])
-            .onAppear {
-                store.ensureRoutineCatalog()
-                store.backfillRoutineCompletions()
-                syncTodayChecklist()
-            }
+            .padding(.horizontal, 16)
+            .padding(.top, 8)
+            .padding(.bottom, 20)
+        }
+        .background(AnchorScreenBackground())
+        .navigationTitle("Skincare")
+        .anchorTabRoot()
+        .anchorHardScrollEdge([.bottom])
+        .onAppear {
+            store.ensureRoutineCatalog()
+            store.backfillRoutineCompletions()
+            syncTodayChecklist()
         }
     }
 

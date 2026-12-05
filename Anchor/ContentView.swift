@@ -1,69 +1,72 @@
 import SwiftUI
 import SwiftData
 
+/// The four tabs (PLAN-001 D-06): Today · Plan · Progress · Settings.
 enum AppTab: Hashable {
     case today
+    case plan
+    case progress
+    case settings
+}
+
+/// Screens pushed under the Plan tab. Notification actions deep-link to these.
+enum PlanRoute: Hashable {
     case workout
-    case tasks
     case nutrition
     case skincare
+    case houseTasks
 }
 
 struct ContentView: View {
-    @State private var showSettings = false
     @State private var selectedTab: AppTab = .today
+    @State private var planPath: [PlanRoute] = []
     @State private var capture = AnchorCapturePresentation()
     @Environment(DeepLinkInbox.self) private var deepLinks: DeepLinkInbox?
 
     var body: some View {
         tabChrome
             .environment(capture)
-            .sheet(isPresented: $showSettings) {
-                SettingsView()
-            }
             .onAppear(perform: consumeDeepLink)
-            .onChange(of: deepLinks?.requestedTab) { _, _ in consumeDeepLink() }
+            .onChange(of: deepLinks?.requestedRoute) { _, _ in consumeDeepLink() }
     }
 
-    /// A notification action (gym Start) may ask for a tab, including on a cold launch.
+    /// A notification action (gym Start) may ask for a screen, including on a cold launch.
     private func consumeDeepLink() {
-        guard let tab = deepLinks?.requestedTab else { return }
-        selectedTab = tab
-        deepLinks?.requestedTab = nil
+        guard let route = deepLinks?.requestedRoute else { return }
+        selectedTab = .plan
+        planPath = [route]
+        deepLinks?.requestedRoute = nil
     }
 
     @ViewBuilder
     private var tabChrome: some View {
         let tabs = TabView(selection: $selectedTab) {
-            TodayView(showSettings: $showSettings)
-                .tabItem {
-                    Label("Today", systemImage: "sun.max")
-                }
-                .tag(AppTab.today)
+            Tab("Today", systemImage: "sun.max", value: AppTab.today) {
+                TodayView()
+            }
+            .accessibilityIdentifier(AnchorAID.tabToday)
 
-            WorkoutView()
-                .tabItem {
-                    Label("Workout", systemImage: "dumbbell")
+            Tab("Plan", systemImage: "calendar", value: AppTab.plan) {
+                NavigationStack(path: $planPath) {
+                    PlanHomeView()
+                        .navigationDestination(for: PlanRoute.self) { route in
+                            PlanRouteDestination(route: route)
+                        }
                 }
-                .tag(AppTab.workout)
+            }
+            .accessibilityIdentifier(AnchorAID.tabPlan)
 
-            TasksView()
-                .tabItem {
-                    Label("Tasks", systemImage: "checklist")
+            Tab("Progress", systemImage: "chart.line.uptrend.xyaxis", value: AppTab.progress) {
+                NavigationStack {
+                    ProgressHomeView()
                 }
-                .tag(AppTab.tasks)
+            }
+            .accessibilityIdentifier(AnchorAID.tabProgress)
 
-            NutritionView()
-                .tabItem {
-                    Label("Nutrition", systemImage: "fork.knife")
-                }
-                .tag(AppTab.nutrition)
-
-            SkincareView()
-                .tabItem {
-                    Label("Skincare", systemImage: "drop")
-                }
-                .tag(AppTab.skincare)
+            Tab("Settings", systemImage: "gearshape", value: AppTab.settings) {
+                SettingsView()
+            }
+            .accessibilityIdentifier(AnchorAID.tabSettings)
         }
         .tint(AnchorColor.accentStrong)
         .background(AnchorColor.background)
@@ -79,6 +82,20 @@ struct ContentView: View {
                     TodayBottomBar()
                 }
             }
+        }
+    }
+}
+
+/// Maps a Plan route to its existing screen.
+struct PlanRouteDestination: View {
+    let route: PlanRoute
+
+    var body: some View {
+        switch route {
+        case .workout: WorkoutView()
+        case .nutrition: NutritionView()
+        case .skincare: SkincareView()
+        case .houseTasks: TasksView()
         }
     }
 }

@@ -2,7 +2,6 @@ import SwiftUI
 import SwiftData
 
 struct TodayView: View {
-    @Binding var showSettings: Bool
 
     @Environment(\.modelContext) private var modelContext
     @Environment(LocalSwiftDataStore.self) private var store
@@ -148,25 +147,6 @@ struct TodayView: View {
             .background(AnchorScreenBackground())
             .navigationTitle("Today")
             .anchorTabRoot()
-            .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
-                    NavigationLink {
-                        HistoryView()
-                    } label: {
-                        Image(systemName: "clock")
-                    }
-                    .accessibilityLabel("History")
-                    .accessibilityIdentifier(AnchorAID.todayHistory)
-                }
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button {
-                        showSettings = true
-                    } label: {
-                        Image(systemName: "gearshape")
-                    }
-                    .accessibilityLabel("Settings")
-                }
-            }
             .sheet(isPresented: Bindable(capture).showCapture) {
                 QuickCaptureSheet(store: store) { confirmation in
                     handleScheduleMutation(confirmation)
@@ -700,6 +680,6 @@ struct TodayBottomBar: View {
 }
 
 #Preview {
-    TodayView(showSettings: .constant(false))
+    TodayView()
         .anchorPreview()
 }

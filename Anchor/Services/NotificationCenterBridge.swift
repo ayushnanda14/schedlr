@@ -85,7 +85,7 @@ final class NotificationCenterBridge: NSObject, UNUserNotificationCenterDelegate
         case .snoozed(let snooze):
             await NotificationScheduler.scheduleSnooze(snooze, center: center, calendar: calendar)
         case .openWorkout:
-            deepLinks?.requestedTab = .workout
+            deepLinks?.requestedRoute = .workout
         case .ignored, .completed, .opened, .dismissed, .skipped:
             break
         }

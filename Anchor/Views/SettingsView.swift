@@ -2,7 +2,6 @@ import SwiftUI
 import SwiftData
 
 struct SettingsView: View {
-    @Environment(\.dismiss) private var dismiss
     @Environment(\.modelContext) private var modelContext
     @Environment(LocalSwiftDataStore.self) private var store
     @Query(filter: #Predicate<UserProfile> { $0.isDeleted == false }) private var profiles: [UserProfile]
@@ -31,7 +30,6 @@ struct SettingsView: View {
                 gymScheduleSection
                 cadenceSection
                 notificationsSection
-                insightsSection
                 #if DEBUG
                 Section("Debug") {
                     NavigationLink("Design gallery") { ComponentGallery() }
@@ -39,14 +37,10 @@ struct SettingsView: View {
                 #endif
             }
             .navigationTitle("Settings")
+            .anchorTabRoot()
             .scrollContentBackground(.hidden)
             .background(AnchorScreenBackground())
             .toolbarBackground(AnchorColor.background, for: .navigationBar)
-            .toolbar {
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Done") { dismiss() }
-                }
-            }
             .onAppear {
                 NotificationScheduler.ensurePreferences(in: modelContext)
                 _ = SuggestionCoordinator(store: store).suggestionPreferences()
@@ -162,24 +156,6 @@ struct SettingsView: View {
                     }
                 }
             }
-        }
-    }
-
-    private var insightsSection: some View {
-        Section("Insights") {
-            NavigationLink {
-                InsightsView()
-            } label: {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text("Learned assumptions")
-                        .font(AnchorFont.bodyEmphasized)
-                        .foregroundStyle(AnchorColor.textPrimary)
-                    Text("Inspect evidence and reset experiments")
-                        .font(AnchorFont.caption)
-                        .foregroundStyle(AnchorColor.textSecondary)
-                }
-            }
-            .accessibilityIdentifier("settings.insights")
         }
     }
 

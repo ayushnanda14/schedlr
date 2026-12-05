@@ -206,7 +206,21 @@ This phase changes **appearance, layout and navigation only**. Data and behavior
   - new `AnchorMetric`, `AnchorMetricStrip` and `anchorDetailSheet`
   - a Stats page and a sample detail sheet in the gallery
 
-  Contrast was rechecked by script. A Lato Light weight was not added: a new font file would need your approval. Gallery v2 screenshots replace v1 in [`PLAN-004-gallery/`](PLAN-004-gallery/). **Waiting at the P2-A / P2-B gate.**
+  Contrast was rechecked by script. A Lato Light weight was not added: a new font file would need your approval. Gallery v2 screenshots replace v1 in [`PLAN-004-gallery/`](PLAN-004-gallery/). Commit `7f4aa93`.
+- 2026-12-06: **P2-A and P2-B approved by you** on gallery v2: "Approve, continue". Palette, components and the proposed tab and empty-state wording are accepted.
+- 2026-12-06, step 4 (navigation):
+  - **Tabs:** Today · Plan · Progress · Settings, using the iOS 18+ `Tab` API.
+  - **Plan:** `PlanHomeView` lists Workout, Nutrition and Skincare (routines) and House tasks, each pushed through `PlanRoute` on a `NavigationStack(path:)`. Workout, Nutrition, Skincare and Tasks no longer own a `NavigationStack`.
+  - **Progress:** `ProgressHomeView` is History (with workout progression), with Insights as a toolbar link.
+  - **Settings:** now a tab. The Done button and the Insights section are removed (Insights moved to Progress).
+  - **Today:** its History and Settings toolbar buttons are removed.
+  - **Deep link:** `DeepLinkInbox.requestedRoute` replaces `requestedTab`. Gym Start opens Plan → Workout.
+  - **Workout reachability:** Today's existing "Log today's lifts" logger still logs in one tap.
+  - **Deferred, with reasons:**
+    - The timeline and capture on the Plan root: the capture sheet is owned by Today. That move goes with step 5/6.
+    - Splitting the weight trend from Nutrition into Progress: belongs with the Nutrition restyle in step 6.
+  - **Validation:** tests 166, 1 skipped, 2 failures (TD-012 only). Simulator: each tab opens, and Plan → Workout pushes and pops.
+  - **Not covered by an automated test:** routing the deep link through the tabs (only the inbox write is unit-tested). Planned for the step 7 UI tests.
 
 ## Outcome
 

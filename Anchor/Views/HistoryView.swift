@@ -1,6 +1,7 @@
 import SwiftUI
 
 struct HistoryView: View {
+    var title = "History"
     @Environment(LocalSwiftDataStore.self) private var store
     @State private var range: HistoryRange = .fourWeeks
     @State private var filter: HistoryFilter = .all
@@ -34,7 +35,7 @@ struct HistoryView: View {
             .padding(.bottom, 20)
         }
         .background(AnchorScreenBackground())
-        .navigationTitle("History")
+        .navigationTitle(title)
         .navigationBarTitleDisplayMode(.inline)
         .toolbarBackground(AnchorColor.background, for: .navigationBar)
         .accessibilityIdentifier(AnchorAID.historyRoot)

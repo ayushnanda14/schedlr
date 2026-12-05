@@ -23,28 +23,26 @@ struct NutritionView: View {
     }
 
     var body: some View {
-        NavigationStack {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 14) {
-                    if let profile {
-                        targetsCard(profile)
-                        proteinToggle
-                        weightCard(profile)
-                        chartCard
-                    }
-                }
-                .padding(.horizontal, 16)
-                .padding(.top, 8)
-                .padding(.bottom, 20)
-            }
-            .scrollDismissesKeyboard(.interactively)
-            .background(AnchorScreenBackground())
-            .navigationTitle("Nutrition")
-            .anchorTabRoot()
-            .onAppear {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 14) {
                 if let profile {
-                    weightInput = String(format: "%.1f", profile.weightKg)
+                    targetsCard(profile)
+                    proteinToggle
+                    weightCard(profile)
+                    chartCard
                 }
+            }
+            .padding(.horizontal, 16)
+            .padding(.top, 8)
+            .padding(.bottom, 20)
+        }
+        .scrollDismissesKeyboard(.interactively)
+        .background(AnchorScreenBackground())
+        .navigationTitle("Nutrition")
+        .anchorTabRoot()
+        .onAppear {
+            if let profile {
+                weightInput = String(format: "%.1f", profile.weightKg)
             }
         }
     }
