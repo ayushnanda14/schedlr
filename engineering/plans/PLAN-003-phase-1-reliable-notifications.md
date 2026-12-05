@@ -241,6 +241,25 @@ D-02 (iOS 26 target) is **not** needed for Phase 1. Everything here works on iOS
   - **D3 fixed** for everything the app knows at refresh time. Reminders now update whenever the app reconciles; step 6 adds background reconciliation.
   - **Tests:** 11 new planner and scheduler tests: horizon, every-night bedtime, late-night today only, task on its due morning or outside the horizon, ID stability, reconcile (unchanged, legacy removal, replace), second refresh adds nothing (scenario 7), and disabling keeps snoozes. Existing tests updated for the horizon: the cap test now uses `limit:`, the batched movement count is 6, and gym weekdays were moved off the already-passed Thursday.
   - Full run: **139 tests, 1 skipped, 2 failed**. The failures are only TD-012.
+- **Step 4 (2026-12-06):**
+  - **Planner inputs:** new `TimelineBlockReminder` (role: exercise, sleep, busy or buffer; `isDone`) and `gymSuppressedDays`. Both are passed through `NotificationPlanner.plan`, and the scheduler builds them from the store:
+    - `NotificationScheduler.timelineBlocks(in:context:skipEvents:)` titles blocks the same way Today does. A block counts as done if it was completed, skipped from a reminder, or its task is closed.
+    - `gymSuppressedDays` covers days with a workout that has at least one live set, plus days with a gym reminder the user skipped.
+    - New `NotificationKind.timeBlock`, and new outcomes `.skipped` and `.started` (string-backed, no schema change).
+  - **Gym (D2 fixed):**
+    - At most one reminder per day, 10 minutes before that day's first open exercise block, otherwise at `gymHour` on gym weekdays.
+    - Nothing on days that were trained, skipped, or have a completed or skipped exercise block.
+    - Block-based reminders aren't moved by quiet hours. The fallback copy is now "<split> is on today's plan."
+  - **Block reminders:** 10 minutes before each open busy block (commitment or task) in the horizon. These are sent in every mode, Away included, because the user planned them, and quiet hours don't move them. Buffers get none. Sleep blocks get none because bedtime covers them. Exercise blocks drive the gym reminder instead. The category stays `viewable` until step 5.
+  - **Movement (D8 fixed):** no break inside any non-buffer block.
+  - **Refresh triggers:** schedule writes (`saveScheduleChanges`), activity completion, correction and undo, and a logged set now call `refreshSoon`. `refreshSoon` now waits 300 ms and merges a burst into one refresh, and it keeps the container alive until it runs.
+    - The first test run crashed: a test's container was released before its fire-and-forget refresh ran. The cause predates this change, but the new triggers exposed it, and the fix above removes it.
+  - **Decisions applied, flagged for review:**
+    - Block reminders have no toggle of their own, because a stored toggle needs a schema version. They're on whenever any reminder type is on.
+    - Block reminders still fire in Away mode.
+    - Day exceptions are not used as reminder inputs yet.
+  - **Tests:** 9 new: gym follows the exercise block, the block replaces the fallback, fallback copy, trained/skipped/completed days, which blocks get reminders, movement suppression, store mapping of blocks, gym suppression from sets and skips, and a block reminder end to end.
+  - Full run: **148 tests, 1 skipped, 2 failed**. The failures are only TD-012. No restarts.
 
 ## Outcome
 

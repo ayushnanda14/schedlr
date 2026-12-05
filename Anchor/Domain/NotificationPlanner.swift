@@ -12,6 +12,8 @@ struct NotificationPlanner {
     static let horizonDays = 7
     /// Days ahead planned for movement breaks, which are the most numerous and least important.
     static let movementHorizonDays = 2
+    /// How long before a block starts its reminder fires (gym included, when it follows a block).
+    static let blockLeadMinutes = 10
     /// Planner-owned pending requests. iOS keeps at most 64 per app; the rest is room for snoozes.
     static let pendingCap = 48
 
@@ -28,6 +30,8 @@ struct NotificationPlanner {
         preferences: NotificationPreferenceSnapshot,
         gymDays: [GymReminderDay],
         tasks: [TaskReminder],
+        blocks: [TimelineBlockReminder] = [],
+        gymSuppressedDays: Set<Date> = [],
         limit: Int = NotificationPlanner.pendingCap
     ) -> [PlannedNotification] {
         guard preferences.anyEnabled else { return [] }
@@ -36,8 +40,17 @@ struct NotificationPlanner {
         let away = mode == .away
 
         if preferences.gymEnabled, !away {
-            planned.append(contentsOf: gymNotifications(now: now, preferences: preferences, gymDays: gymDays))
+            planned.append(contentsOf: gymNotifications(
+                now: now,
+                preferences: preferences,
+                gymDays: gymDays,
+                blocks: blocks,
+                suppressedDays: gymSuppressedDays
+            ))
         }
+        // Blocks are times the user planned, so they are reminded in every mode and aren't moved
+        // by quiet hours.
+        planned.append(contentsOf: blockNotifications(now: now, blocks: blocks))
         if preferences.bedtimeEnabled {
             planned.append(contentsOf: bedtimeNotifications(now: now, lateNight: lateNight, preferences: preferences))
         }
@@ -45,7 +58,7 @@ struct NotificationPlanner {
             planned.append(contentsOf: taskNotifications(now: now, mode: mode, preferences: preferences, tasks: tasks))
         }
         if preferences.movementEnabled, !away {
-            planned.append(contentsOf: movementNotifications(now: now, preferences: preferences))
+            planned.append(contentsOf: movementNotifications(now: now, preferences: preferences, blocks: blocks))
         }
 
         return cap(planned, limit: limit)
@@ -82,12 +95,41 @@ struct NotificationPlanner {
 
     // MARK: - Gym
 
+    /// One gym reminder per day at most. It follows the day's first open exercise block when there
+    /// is one, and otherwise falls back to `gymHour` on gym weekdays. Days already trained or
+    /// skipped get nothing.
     private func gymNotifications(
         now: Date,
         preferences: NotificationPreferenceSnapshot,
-        gymDays: [GymReminderDay]
+        gymDays: [GymReminderDay],
+        blocks: [TimelineBlockReminder],
+        suppressedDays: Set<Date>
     ) -> [PlannedNotification] {
-        horizon(from: now, days: Self.horizonDays).compactMap { day in
+        let suppressed = Set(suppressedDays.map { calendar.startOfDay(for: $0) })
+        return horizon(from: now, days: Self.horizonDays).compactMap { day in
+            guard !suppressed.contains(day) else { return nil }
+            let id = identifier(kind: "gym", key: "day", day: day)
+            let exerciseToday = blocks.filter { $0.role == .exercise && calendar.isDate($0.startAt, inSameDayAs: day) }
+            // A completed or skipped exercise block means the day's training is settled.
+            guard !exerciseToday.contains(where: \.isDone) else { return nil }
+            let exercise = exerciseToday
+                .filter { leadTime(before: $0.startAt) > now }
+                .min { $0.startAt < $1.startAt }
+            if let exercise {
+                return PlannedNotification(
+                    identifier: id,
+                    kind: .gym,
+                    title: exercise.title,
+                    body: "Starts in \(Self.blockLeadMinutes) minutes.",
+                    reason: "Your timeline has \(exercise.title) planned.",
+                    fireAt: leadTime(before: exercise.startAt),
+                    relatedRecordIDs: [exercise.id],
+                    actions: [.done, .snooze, .view],
+                    threadIdentifier: "gym",
+                    categoryID: .actionable
+                )
+            }
+
             let weekday = calendar.component(.weekday, from: day)
             guard let gymDay = gymDays.first(where: { $0.weekday == weekday }), !gymDay.isRest else { return nil }
             let fire = delayOutOfQuietHours(
@@ -97,13 +139,13 @@ struct NotificationPlanner {
             )
             guard fire > now else { return nil }
             let weekdaySymbols = calendar.weekdaySymbols
-            let weekdayName = weekdaySymbols.indices.contains(weekday - 1) ? weekdaySymbols[weekday - 1] : "This"
+            let weekdayName = weekdaySymbols.indices.contains(weekday - 1) ? weekdaySymbols[weekday - 1] : "Today"
             return PlannedNotification(
-                identifier: identifier(kind: "gym", key: "day", day: day),
+                identifier: id,
                 kind: .gym,
                 title: "Gym day",
-                body: "\(gymDay.title) this morning.",
-                reason: "It's a gym morning because \(weekdayName) is \(gymDay.title).",
+                body: "\(gymDay.title) is on today's plan.",
+                reason: "\(weekdayName) is \(gymDay.title), and there's no exercise block in your timeline.",
                 fireAt: fire,
                 relatedRecordIDs: [],
                 actions: [.done, .snooze, .view],
@@ -111,6 +153,34 @@ struct NotificationPlanner {
                 categoryID: .actionable
             )
         }
+    }
+
+    // MARK: - Timeline blocks
+
+    private func blockNotifications(now: Date, blocks: [TimelineBlockReminder]) -> [PlannedNotification] {
+        let horizonEnd = calendar.date(byAdding: .day, value: Self.horizonDays, to: calendar.startOfDay(for: now)) ?? now
+        return blocks
+            .filter { $0.role == .busy && !$0.isDone && $0.startAt < horizonEnd }
+            .compactMap { block in
+                let fire = leadTime(before: block.startAt)
+                guard fire > now else { return nil }
+                return PlannedNotification(
+                    identifier: identifier(kind: "block", key: block.id.uuidString, day: block.startAt),
+                    kind: .timeBlock,
+                    title: block.title,
+                    body: "Starts in \(Self.blockLeadMinutes) minutes.",
+                    reason: "\(block.title) is next in your timeline.",
+                    fireAt: fire,
+                    relatedRecordIDs: [block.id],
+                    actions: [.snooze, .view],
+                    threadIdentifier: "timeline",
+                    categoryID: .viewable
+                )
+            }
+    }
+
+    private func leadTime(before start: Date) -> Date {
+        start.addingTimeInterval(TimeInterval(-Self.blockLeadMinutes * 60))
     }
 
     // MARK: - Bedtime
@@ -234,10 +304,13 @@ struct NotificationPlanner {
 
     // MARK: - Movement
 
+    /// Movement breaks on weekdays, skipped while any planned block is underway (D8).
     private func movementNotifications(
         now: Date,
-        preferences: NotificationPreferenceSnapshot
+        preferences: NotificationPreferenceSnapshot,
+        blocks: [TimelineBlockReminder]
     ) -> [PlannedNotification] {
+        let occupied = blocks.filter(\.isOccupied)
         let weekdays: Set<Int> = [2, 3, 4, 5, 6]
         let times = movementTimes(preferences: preferences)
         return horizon(from: now, days: Self.movementHorizonDays).flatMap { day -> [PlannedNotification] in
@@ -248,7 +321,7 @@ struct NotificationPlanner {
                     preferences: preferences,
                     allowingBedtime: false
                 )
-                guard fire > now else { return nil }
+                guard fire > now, !occupied.contains(where: { $0.contains(fire) }) else { return nil }
                 let hhmm = String(format: "%02d%02d", time.hour, time.minute)
                 return PlannedNotification(
                     identifier: identifier(kind: "movement", key: hhmm, day: day),

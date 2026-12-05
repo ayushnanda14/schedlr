@@ -41,8 +41,19 @@ enum NotificationScheduler {
         center.setCategories(categories())
     }
 
+    private static var scheduledRefresh: Task<Void, Never>?
+
+    /// Coalesces bursts of writes (a replan saves many blocks) into one refresh shortly after the
+    /// last one. The task keeps the context's container alive until it has run.
     static func refreshSoon(context: ModelContext) {
-        Task { await refresh(context: context) }
+        scheduledRefresh?.cancel()
+        let container = context.container
+        scheduledRefresh = Task {
+            try? await Task.sleep(for: .milliseconds(300))
+            guard !Task.isCancelled else { return }
+            withExtendedLifetime(container) {}
+            await refresh(context: context)
+        }
     }
 
     static func refresh(
@@ -60,11 +71,19 @@ enum NotificationScheduler {
         let schedule = ((try? context.fetch(FetchDescriptor<GymScheduleDay>())) ?? []).filter { !$0.isDeleted }
         let tasks = ((try? context.fetch(FetchDescriptor<PeriodicTask>())) ?? []).filter { !$0.isDeleted }
 
+        let horizon = DateInterval(
+            start: calendar.startOfDay(for: now),
+            duration: TimeInterval(NotificationPlanner.horizonDays * 24 * 60 * 60)
+        )
+        let events = ((try? context.fetch(FetchDescriptor<NotificationEvent>())) ?? []).filter { !$0.isDeleted }
+
         await refresh(
             profile: profile,
             preferences: preferences,
             schedule: schedule,
             tasks: tasks,
+            blocks: timelineBlocks(in: horizon, context: context, skipEvents: events),
+            gymSuppressedDays: gymSuppressedDays(context: context, skipEvents: events, calendar: calendar),
             center: center,
             now: now,
             calendar: calendar
@@ -76,6 +95,8 @@ enum NotificationScheduler {
         preferences: NotificationPreferences?,
         schedule: [GymScheduleDay],
         tasks: [PeriodicTask],
+        blocks: [TimelineBlockReminder] = [],
+        gymSuppressedDays: Set<Date> = [],
         center: any NotificationCenterClient = SystemNotificationCenter.shared,
         now: Date = Date(),
         calendar: Calendar = .current
@@ -92,7 +113,9 @@ enum NotificationScheduler {
                 gymDays: schedule.map {
                     GymReminderDay(weekday: $0.weekday, title: $0.splitDay.displayName, isRest: $0.splitDay == .rest)
                 },
-                tasks: tasks.map { taskReminder($0, now: now, calendar: calendar) }
+                tasks: tasks.map { taskReminder($0, now: now, calendar: calendar) },
+                blocks: blocks,
+                gymSuppressedDays: gymSuppressedDays
             )
         } else {
             planned = []
@@ -201,6 +224,66 @@ enum NotificationScheduler {
             activeInModes: task.activeInModes,
             nextDueDate: task.nextDueDate(now: now, calendar: calendar)
         )
+    }
+
+    // MARK: - Plan inputs
+
+    /// Timeline blocks overlapping `interval`, titled the way Today titles them. A block is done when
+    /// it was completed, skipped from a reminder, or its task was closed.
+    static func timelineBlocks(
+        in interval: DateInterval,
+        context: ModelContext,
+        skipEvents: [NotificationEvent]
+    ) -> [TimelineBlockReminder] {
+        let store = LocalSwiftDataStore(context: context)
+        let completed = Set(store.activeActivityEvents().filter { $0.kind == .completed }.compactMap(\.timeBlockID))
+        let skipped = Set(skipEvents.filter { $0.kind == .timeBlock && $0.outcome == .skipped }.compactMap(\.relatedRecordID))
+        return store.fetchTimeBlocks(overlapping: interval).map { block in
+            var title: String
+            var role: TimelineBlockReminder.Role
+            var taskClosed = false
+            switch block.kind {
+            case .commitment:
+                let activity = block.activityID.flatMap { store.activity(id: $0) }
+                title = activity?.title ?? "Commitment"
+                switch activity?.kind {
+                case .exercise: role = .exercise
+                case .sleep: role = .sleep
+                default: role = .busy
+                }
+            case .task:
+                let task = block.planTaskID.flatMap { store.planTask(id: $0) }
+                title = task?.title ?? "Scheduled task"
+                role = .busy
+                taskClosed = task.map { $0.status != .open } ?? false
+            case .buffer:
+                title = "Buffer"
+                role = .buffer
+            }
+            return TimelineBlockReminder(
+                id: block.id,
+                title: title,
+                startAt: block.startAt,
+                endAt: block.endAt,
+                role: role,
+                isDone: completed.contains(block.id) || skipped.contains(block.id) || taskClosed
+            )
+        }
+    }
+
+    /// Days with a logged workout (at least one set) or a gym reminder the user skipped.
+    static func gymSuppressedDays(
+        context: ModelContext,
+        skipEvents: [NotificationEvent],
+        calendar: Calendar
+    ) -> Set<Date> {
+        let sessions = ((try? context.fetch(FetchDescriptor<WorkoutSession>())) ?? [])
+            .filter { session in !session.isDeleted && session.setLogs.contains { !$0.isDeleted } }
+            .map { calendar.startOfDay(for: $0.date) }
+        let skips = skipEvents
+            .filter { $0.kind == .gym && $0.outcome == .skipped }
+            .map { calendar.startOfDay(for: $0.plannedFireAt) }
+        return Set(sessions + skips)
     }
 
     // MARK: - Authorization

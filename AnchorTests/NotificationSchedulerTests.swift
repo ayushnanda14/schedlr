@@ -317,6 +317,85 @@ final class NotificationSchedulerTests: XCTestCase {
         XCTAssertEqual(status, NotificationStatus(state: .on, nextReminderAt: nil))
     }
 
+    // MARK: - Plan inputs from the store
+
+    func testTimelineBlocksMapRolesTitlesAndDoneState() throws {
+        let start = Self.date(year: 2026, month: 9, day: 11, hour: 10, minute: 0)
+        let gym = Activity(title: "Gym", kind: .exercise)
+        let sleep = Activity(title: "Sleep", kind: .sleep)
+        let meeting = Activity(title: "Standup", kind: .work)
+        let closed = PlanTask(title: "Taxes", estimatedDurationMinutes: 60)
+        closed.statusRaw = PlanTaskStatus.completed.rawValue
+        [gym, sleep, meeting].forEach(context.insert)
+        context.insert(closed)
+        let gymBlock = TimeBlock(startAt: start, endAt: start.addingTimeInterval(3600), kind: .commitment, activityID: gym.id)
+        let sleepBlock = TimeBlock(startAt: start.addingTimeInterval(7200), endAt: start.addingTimeInterval(9000), kind: .commitment, activityID: sleep.id)
+        let meetingBlock = TimeBlock(startAt: start.addingTimeInterval(10800), endAt: start.addingTimeInterval(12600), kind: .commitment, activityID: meeting.id)
+        let skippedBlock = TimeBlock(startAt: start.addingTimeInterval(14400), endAt: start.addingTimeInterval(16200), kind: .commitment, activityID: meeting.id)
+        let taskBlock = TimeBlock(startAt: start.addingTimeInterval(18000), endAt: start.addingTimeInterval(19800), kind: .task, planTaskID: closed.id)
+        let buffer = TimeBlock(startAt: start.addingTimeInterval(21600), endAt: start.addingTimeInterval(22500), kind: .buffer)
+        [gymBlock, sleepBlock, meetingBlock, skippedBlock, taskBlock, buffer].forEach(context.insert)
+        context.insert(ActivityCompletionEvent(kind: .completed, timeBlockID: gymBlock.id, plannedTitle: "Gym", actualTitle: "Gym"))
+        let skip = NotificationEvent(
+            requestIdentifier: "anchor.block.x", kind: .timeBlock, title: "", body: "", plannedFireAt: start,
+            relatedRecordID: skippedBlock.id, outcome: .skipped
+        )
+        context.insert(skip)
+        try context.save()
+
+        let blocks = NotificationScheduler.timelineBlocks(
+            in: DateInterval(start: Self.date(year: 2026, month: 9, day: 10, hour: 0, minute: 0), duration: 7 * 86400),
+            context: context,
+            skipEvents: [skip]
+        )
+        let byID = Dictionary(uniqueKeysWithValues: blocks.map { ($0.id, $0) })
+        XCTAssertEqual(byID[gymBlock.id]?.role, .exercise)
+        XCTAssertEqual(byID[gymBlock.id]?.isDone, true)
+        XCTAssertEqual(byID[sleepBlock.id]?.role, .sleep)
+        XCTAssertEqual(byID[meetingBlock.id]?.title, "Standup")
+        XCTAssertEqual(byID[meetingBlock.id]?.isDone, false)
+        XCTAssertEqual(byID[skippedBlock.id]?.isDone, true)
+        XCTAssertEqual(byID[taskBlock.id]?.title, "Taxes")
+        XCTAssertEqual(byID[taskBlock.id]?.isDone, true)
+        XCTAssertEqual(byID[buffer.id]?.role, .buffer)
+    }
+
+    func testGymSuppressedDaysComeFromLoggedSetsAndSkips() throws {
+        let trained = WorkoutSession(date: Self.date(year: 2026, month: 9, day: 10, hour: 18, minute: 0), splitDay: .upperA, notes: nil)
+        let empty = WorkoutSession(date: Self.date(year: 2026, month: 9, day: 11, hour: 18, minute: 0), splitDay: .lowerA, notes: nil)
+        context.insert(trained)
+        context.insert(empty)
+        let set = SetLog(exerciseName: "Bench Press", weightKg: 60, reps: 8, setNumber: 1, session: trained)
+        context.insert(set)
+        let skip = NotificationEvent(
+            requestIdentifier: "anchor.gym.day.20260914", kind: .gym, title: "", body: "",
+            plannedFireAt: Self.date(year: 2026, month: 9, day: 14, hour: 7, minute: 0), outcome: .skipped
+        )
+        try context.save()
+
+        let days = NotificationScheduler.gymSuppressedDays(context: context, skipEvents: [skip], calendar: Self.calendar)
+
+        XCTAssertEqual(days, [
+            Self.date(year: 2026, month: 9, day: 10, hour: 0, minute: 0),
+            Self.date(year: 2026, month: 9, day: 14, hour: 0, minute: 0)
+        ])
+    }
+
+    func testRefreshPlansBlockReminderFromTheTimeline() async throws {
+        try insertProfileAndPreferences(gymOnly: true)
+        let meeting = Activity(title: "Standup", kind: .work)
+        context.insert(meeting)
+        let start = Self.date(year: 2026, month: 9, day: 10, hour: 11, minute: 0)
+        context.insert(TimeBlock(startAt: start, endAt: start.addingTimeInterval(1800), kind: .commitment, activityID: meeting.id))
+        try context.save()
+
+        await NotificationScheduler.refresh(context: context, center: center, now: now, calendar: Self.calendar)
+
+        let block = try XCTUnwrap(center.pending.first { $0.payload.kind == .timeBlock })
+        XCTAssertEqual(block.title, "Standup")
+        XCTAssertEqual(block.fireAt, Self.date(year: 2026, month: 9, day: 10, hour: 10, minute: 50))
+    }
+
     // MARK: - Helpers
 
     private func insertProfileAndPreferences(gymOnly: Bool = false, tasksOnly: Bool = false) throws {

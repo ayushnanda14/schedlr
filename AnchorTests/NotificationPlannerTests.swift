@@ -221,6 +221,88 @@ final class NotificationPlannerTests: XCTestCase {
         XCTAssertEqual(Set(first.map(\.identifier)).count, first.count)
     }
 
+    // MARK: - Plan-driven gym and blocks (D2, D8)
+
+    func testGymFollowsAnExerciseBlockOnAnyDay() {
+        let block = timelineBlock("Leg day", day: 11, hour: 17, role: .exercise)
+        let planned = planner.plan(
+            now: now, mode: .normal, lateNight: false, preferences: only(\.gymEnabled),
+            gymDays: [], tasks: [], blocks: [block]
+        )
+        XCTAssertEqual(planned.map(\.identifier), ["anchor.gym.day.20260911"])
+        XCTAssertEqual(planned.first?.fireAt, date(year: 2026, month: 9, day: 11, hour: 16, minute: 50))
+        XCTAssertEqual(planned.first?.relatedRecordIDs, [block.id])
+        XCTAssertEqual(planned.first?.title, "Leg day")
+    }
+
+    func testExerciseBlockReplacesTheFallbackGymTime() {
+        let planned = planner.plan(
+            now: now, mode: .normal, lateNight: false, preferences: only(\.gymEnabled),
+            gymDays: [GymReminderDay(weekday: 2, title: "Upper A", isRest: false)],
+            tasks: [], blocks: [timelineBlock("Gym", day: 14, hour: 18, role: .exercise)]
+        )
+        XCTAssertEqual(planned.count, 1)
+        XCTAssertEqual(planned.first?.fireAt, date(year: 2026, month: 9, day: 14, hour: 17, minute: 50))
+    }
+
+    func testFallbackGymCopyNoLongerAssumesMorning() {
+        let planned = planner.plan(
+            now: now, mode: .normal, lateNight: false, preferences: only(\.gymEnabled),
+            gymDays: [GymReminderDay(weekday: 2, title: "Upper A", isRest: false)], tasks: []
+        )
+        XCTAssertEqual(planned.first?.body, "Upper A is on today's plan.")
+    }
+
+    func testTrainedSkippedOrCompletedDaysGetNoGymReminder() {
+        let gymDays = [2, 3, 4].map { GymReminderDay(weekday: $0, title: "Upper A", isRest: false) }
+        var done = timelineBlock("Gym", day: 16, hour: 18, role: .exercise)
+        done.isDone = true
+        let planned = planner.plan(
+            now: now, mode: .normal, lateNight: false, preferences: only(\.gymEnabled),
+            gymDays: gymDays, tasks: [], blocks: [done],
+            gymSuppressedDays: [date(year: 2026, month: 9, day: 14, hour: 0, minute: 0)]
+        )
+        // Mon 14 trained or skipped, Wed 16 block completed: only Tue 15 is left.
+        XCTAssertEqual(planned.map(\.identifier), ["anchor.gym.day.20260915"])
+    }
+
+    func testBusyBlocksGetAStartReminderAndOthersDoNot() {
+        let busy = timelineBlock("Deep work", day: 10, hour: 13, role: .busy)
+        var done = timelineBlock("Call", day: 10, hour: 15, role: .busy)
+        done.isDone = true
+        let blocks = [
+            busy,
+            done,
+            timelineBlock("Buffer", day: 10, hour: 16, role: .buffer),
+            timelineBlock("Sleep", day: 10, hour: 23, role: .sleep),
+            timelineBlock("Gym", day: 10, hour: 18, role: .exercise),
+            timelineBlock("Started", day: 10, hour: 9, role: .busy)
+        ]
+        // Away mode still reminds planned blocks; bedtime stays on so the plan isn't empty.
+        let planned = planner.plan(
+            now: now, mode: .away, lateNight: false, preferences: only(\.bedtimeEnabled),
+            gymDays: [], tasks: [], blocks: blocks
+        )
+        let reminders = planned.filter { $0.kind == .timeBlock }
+        XCTAssertEqual(reminders.map(\.title), ["Deep work"])
+        XCTAssertEqual(reminders.first?.fireAt, date(year: 2026, month: 9, day: 10, hour: 12, minute: 50))
+        XCTAssertEqual(reminders.first?.identifier, "anchor.block.\(busy.id.uuidString).20260910")
+    }
+
+    func testMovementIsSuppressedInsideOccupiedBlocks() {
+        let planned = planner.plan(
+            now: now, mode: .normal, lateNight: false, preferences: only(\.movementEnabled),
+            gymDays: [], tasks: [],
+            blocks: [
+                timelineBlock("Meeting", day: 10, hour: 10, role: .busy),
+                timelineBlock("Buffer", day: 10, hour: 14, role: .buffer)
+            ]
+        )
+        let today = planned.filter { calendar.isDate($0.fireAt, inSameDayAs: now) }.map(\.identifier)
+        XCTAssertFalse(today.contains("anchor.movement.1030.20260910"))
+        XCTAssertTrue(today.contains("anchor.movement.1430.20260910"))
+    }
+
     // MARK: - Reconciliation
 
     func testReconcileLeavesUnchangedRequestsAlone() {
@@ -265,6 +347,13 @@ final class NotificationPlannerTests: XCTestCase {
         preferences.periodicTasksEnabled = false
         preferences[keyPath: keyPath] = true
         return preferences
+    }
+
+    private func timelineBlock(_ title: String, day: Int, hour: Int, role: TimelineBlockReminder.Role) -> TimelineBlockReminder {
+        let start = date(year: 2026, month: 9, day: day, hour: hour, minute: 0)
+        return TimelineBlockReminder(
+            id: UUID(), title: title, startAt: start, endAt: start.addingTimeInterval(3600), role: role, isDone: false
+        )
     }
 
     private func pendingRequest(_ identifier: String) -> ScheduledNotification {

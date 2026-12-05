@@ -369,6 +369,8 @@ extension LocalSwiftDataStore: ScheduleRepository {
 
     private func saveScheduleChanges(_ operation: String = #function) {
         context.saveLogged(operation)
+        // Block and gym reminders follow the timeline (PLAN-003 step 4).
+        NotificationScheduler.refreshSoon(context: context)
     }
 
     private func isSoftDeleted(_ record: any SyncableRecord) -> Bool {

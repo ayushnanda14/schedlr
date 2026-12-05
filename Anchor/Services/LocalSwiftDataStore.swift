@@ -215,6 +215,8 @@ final class LocalSwiftDataStore: DataStore {
         }
         session.markDirty()
         save()
+        // A logged set means today's gym reminder is no longer needed.
+        NotificationScheduler.refreshSoon(context: context)
     }
 
     func updateWorkoutNotes(_ session: WorkoutSession, notes: String?) {

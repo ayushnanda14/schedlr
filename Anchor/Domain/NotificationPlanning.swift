@@ -6,6 +6,8 @@ enum NotificationKind: String, Codable, Equatable, CaseIterable {
     case bedtime
     case periodicTask
     case periodicTaskBatch
+    /// The start of a block in the Today timeline.
+    case timeBlock
     /// A kind this build doesn't recognize (for example, written by a newer build).
     /// Never triggers a completion write.
     case unknown
@@ -27,7 +29,7 @@ enum NotificationCategoryID: String, Equatable {
 
     static func forKind(_ kind: NotificationKind) -> NotificationCategoryID {
         switch kind {
-        case .periodicTaskBatch, .movement, .unknown:
+        case .periodicTaskBatch, .movement, .timeBlock, .unknown:
             return .viewable
         case .gym, .bedtime, .periodicTask:
             return .actionable
@@ -42,6 +44,10 @@ enum NotificationOutcome: String, Codable, Equatable {
     case snoozed
     case dismissed
     case rescheduled
+    /// The user chose Skip on the reminder.
+    case skipped
+    /// The user chose Start on the reminder.
+    case started
 }
 
 enum ActionEventSource: String, Codable, Equatable {
@@ -112,6 +118,33 @@ struct TaskReminder: Equatable, Sendable {
     var pausesDuringAway: Bool
     var activeInModes: [AppMode]
     var nextDueDate: Date?
+}
+
+/// A timeline block as the planner needs it: when it is, what it is, and whether it still matters.
+struct TimelineBlockReminder: Equatable, Sendable {
+    enum Role: Equatable, Sendable {
+        /// An exercise commitment: drives the gym reminder instead of a block reminder.
+        case exercise
+        /// A sleep commitment: covered by the bedtime reminder, so no block reminder.
+        case sleep
+        /// Any other commitment or task block.
+        case busy
+        /// Slack time: never reminded, never suppresses anything.
+        case buffer
+    }
+
+    var id: UUID
+    var title: String
+    var startAt: Date
+    var endAt: Date
+    var role: Role
+    /// Completed, skipped, or its task closed: no reminder.
+    var isDone: Bool
+
+    /// Blocks that make a movement break unwelcome.
+    var isOccupied: Bool { role != .buffer }
+
+    func contains(_ date: Date) -> Bool { startAt <= date && date < endAt }
 }
 
 struct PlannedNotification: Equatable, Identifiable, Sendable {

@@ -31,6 +31,7 @@ extension LocalSwiftDataStore {
             createdAt: clock.now
         ))
         save()
+        NotificationScheduler.refreshSoon(context: context)
         return .completed
     }
 
@@ -53,6 +54,7 @@ extension LocalSwiftDataStore {
             idempotencyKey: "activity.corrected.\(UUID().uuidString)"
         ))
         save()
+        NotificationScheduler.refreshSoon(context: context)
         return .completed
     }
 
@@ -72,6 +74,7 @@ extension LocalSwiftDataStore {
             }
         }
         save()
+        NotificationScheduler.refreshSoon(context: context)
     }
 
     func completedTimeBlockIDs(on day: Date) -> Set<UUID> {
