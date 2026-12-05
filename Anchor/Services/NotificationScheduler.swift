@@ -7,34 +7,37 @@ enum NotificationScheduler {
     static let identifierPrefix = NotificationPlanner.identifierPrefix
 
     static func categories() -> Set<UNNotificationCategory> {
-        let done = UNNotificationAction(
-            identifier: NotificationActionID.done.rawValue,
-            title: "Done",
-            options: []
-        )
-        let snooze = UNNotificationAction(
-            identifier: NotificationActionID.snooze.rawValue,
-            title: "Snooze",
-            options: []
-        )
-        let view = UNNotificationAction(
-            identifier: NotificationActionID.view.rawValue,
-            title: "View",
-            options: [.foreground]
-        )
-        let actionable = UNNotificationCategory(
-            identifier: NotificationCategoryID.actionable.rawValue,
-            actions: [done, snooze, view],
-            intentIdentifiers: [],
-            options: [.customDismissAction]
-        )
-        let viewable = UNNotificationCategory(
-            identifier: NotificationCategoryID.viewable.rawValue,
-            actions: [snooze, view],
-            intentIdentifiers: [],
-            options: [.customDismissAction]
-        )
-        return [actionable, viewable]
+        Set(NotificationCategoryID.allCases.map { category in
+            UNNotificationCategory(
+                identifier: category.rawValue,
+                actions: actions(for: category).map(action),
+                intentIdentifiers: [],
+                options: [.customDismissAction]
+            )
+        })
+    }
+
+    private static func actions(for category: NotificationCategoryID) -> [NotificationActionID] {
+        switch category {
+        case .actionable: return NotificationActionID.forKind(.periodicTask)
+        case .viewable: return NotificationActionID.forKind(.movement)
+        case .gym: return NotificationActionID.forKind(.gym)
+        case .block: return NotificationActionID.forKind(.timeBlock)
+        case .bedtime: return NotificationActionID.forKind(.bedtime)
+        }
+    }
+
+    /// Only View and Start open the app; every other action runs in the background.
+    private static func action(_ id: NotificationActionID) -> UNNotificationAction {
+        switch id {
+        case .done: return UNNotificationAction(identifier: id.rawValue, title: "Done", options: [])
+        case .snooze: return UNNotificationAction(identifier: id.rawValue, title: "Snooze", options: [])
+        case .view: return UNNotificationAction(identifier: id.rawValue, title: "View", options: [.foreground])
+        case .start: return UNNotificationAction(identifier: id.rawValue, title: "Start", options: [.foreground])
+        case .plus15: return UNNotificationAction(identifier: id.rawValue, title: "+15 min", options: [])
+        case .skip: return UNNotificationAction(identifier: id.rawValue, title: "Skip", options: [])
+        case .windDown: return UNNotificationAction(identifier: id.rawValue, title: "Winding down", options: [])
+        }
     }
 
     static func registerCategories(center: any NotificationCenterClient = SystemNotificationCenter.shared) {

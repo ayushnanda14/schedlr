@@ -31,6 +31,7 @@
 		27D931D1EEE0A2EE35605F12 /* SuggestionEditSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6C71F512B63A687E3EED3DC7 /* SuggestionEditSheet.swift */; };
 		2CA252998F15D75D8E7FA99C /* UserProfile.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3A3F6B437D156739FA55253F /* UserProfile.swift */; };
 		2DE9CFFE04C4C9CE05B19616 /* FakeNotificationCenter.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4F016B66B9A1D1FD3394FF7E /* FakeNotificationCenter.swift */; };
+		2E3E28D4B0A28D1AC68CF2FA /* DeepLinkInbox.swift in Sources */ = {isa = PBXBuildFile; fileRef = 999E9500E9E10CC388B5CBC8 /* DeepLinkInbox.swift */; };
 		3175710663B9985F0727277A /* Lato-Medium.ttf in Resources */ = {isa = PBXBuildFile; fileRef = C7E740677021C979C323C574 /* Lato-Medium.ttf */; };
 		31C0A0772049EB99AAD4AC27 /* OFL.txt in Resources */ = {isa = PBXBuildFile; fileRef = 43A9CA7098248C87A3C4DE18 /* OFL.txt */; };
 		33E03C8135048426DB0313A8 /* PeriodicTaskDueTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F4C7FF77B4520FEDF9A60EA4 /* PeriodicTaskDueTests.swift */; };
@@ -221,6 +222,7 @@
 		982550444199ADA0AC3CD7BC /* Lato-Bold.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; path = "Lato-Bold.ttf"; sourceTree = "<group>"; };
 		98EE2F7AB5E53B859DD1A23B /* DataStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DataStore.swift; sourceTree = "<group>"; };
 		99967C96C92A212B21AEA808 /* Exercise.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Exercise.swift; sourceTree = "<group>"; };
+		999E9500E9E10CC388B5CBC8 /* DeepLinkInbox.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DeepLinkInbox.swift; sourceTree = "<group>"; };
 		9ACEE14C7154DCE4F2C055DC /* NotificationCenterBridge.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NotificationCenterBridge.swift; sourceTree = "<group>"; };
 		9D020FC067B27AC9E5DF105B /* WorkoutProgression.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorkoutProgression.swift; sourceTree = "<group>"; };
 		9EF8968A8EFBE2DABD977C30 /* SettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsView.swift; sourceTree = "<group>"; };
@@ -359,6 +361,7 @@
 				27CCFC083B48ECC356452352 /* ActivityEventRepository.swift */,
 				B64E248C52C93BC418AF6958 /* CaptureCoordinator.swift */,
 				98EE2F7AB5E53B859DD1A23B /* DataStore.swift */,
+				999E9500E9E10CC388B5CBC8 /* DeepLinkInbox.swift */,
 				29AFDE45E4490197081F9820 /* HistoryComposer.swift */,
 				0FF71B89D25C863220430070 /* LocalSwiftDataStore.swift */,
 				F97260DFF262A25D21B7FF3E /* NotificationActionRouter.swift */,
@@ -671,6 +674,7 @@
 				F555A586575BD91A0DE56C67 /* DataStore.swift in Sources */,
 				20967F6E84DF57B14E97A467 /* DayException.swift in Sources */,
 				3E4D9CAB8A09AEE627D59E05 /* DayScopedFlag.swift in Sources */,
+				2E3E28D4B0A28D1AC68CF2FA /* DeepLinkInbox.swift in Sources */,
 				01F5F34AD582CAB51A2971B4 /* DurationFormatting.swift in Sources */,
 				7885A1D96630A4C3193F0112 /* DurationPicker.swift in Sources */,
 				5CCB58763C2993ADC226C346 /* Enums.swift in Sources */,

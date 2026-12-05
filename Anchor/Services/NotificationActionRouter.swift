@@ -22,7 +22,18 @@ struct NotificationActionRouter {
         case .done:
             return complete(request, now: now)
         case .snooze:
-            return snooze(request, now: now)
+            return snooze(request, minutes: preferences.snoozeMinutes, now: now)
+        case .plus15:
+            return snooze(request, minutes: 15, now: now)
+        case .skip:
+            return skip(request, now: now)
+        case .start:
+            record(outcome: .started, request: request, now: now)
+            return .openWorkout
+        case .windDown:
+            // Acknowledged only; there is no sleep model yet (Phase 2).
+            record(outcome: .completed, request: request, now: now)
+            return .completed(title: request.title)
         case .view:
             record(outcome: .opened, request: request, now: now)
             return .opened
@@ -47,18 +58,28 @@ struct NotificationActionRouter {
         if request.kind == .periodicTask, let taskID = request.relatedIDs.first {
             _ = store.logPeriodicTaskCompletion(taskID: taskID)
         }
+        if request.kind == .timeBlock, let blockID = request.relatedIDs.first, let item = timelineItem(blockID: blockID) {
+            _ = store.logActivityCompletion(item: item)
+        }
         record(outcome: .completed, request: request, now: now, source: .notification)
         return .completed(title: request.title)
     }
 
-    private func snooze(_ request: NotificationActionRequest, now: Date) -> NotificationActionResult {
-        let fireAt = planner.snoozeFireDate(from: now, preferences: preferences)
+    /// Gym: the day's remaining gym reminders stop. Block: the block's reminder stops. The skip is
+    /// recorded as an outcome, which the next refresh reads.
+    private func skip(_ request: NotificationActionRequest, now: Date) -> NotificationActionResult {
+        record(outcome: .skipped, request: request, now: now)
+        return .skipped
+    }
+
+    private func snooze(_ request: NotificationActionRequest, minutes: Int, now: Date) -> NotificationActionResult {
+        let fireAt = planner.snoozeFireDate(from: now, minutes: minutes, kind: request.kind, preferences: preferences)
         record(
             outcome: .snoozed,
             request: request,
             now: now,
             source: .notification,
-            snoozeMinutes: preferences.snoozeMinutes
+            snoozeMinutes: minutes
         )
         return .snoozed(ScheduledNotification(
             identifier: Self.snoozeIdentifier(for: request.requestIdentifier),
@@ -83,6 +104,36 @@ struct NotificationActionRouter {
             ? String(requestIdentifier.dropFirst(prefix.count))
             : requestIdentifier
         return prefix + original
+    }
+
+    /// The block as Today shows it, so a notification Done writes the same completion as Today.
+    private func timelineItem(blockID: UUID) -> TodayTimelineItem? {
+        guard let block = store.timeBlock(id: blockID) else { return nil }
+        let kind: TodayTimelineItem.Kind
+        let title: String
+        switch block.kind {
+        case .commitment:
+            kind = .fixedCommitment
+            title = block.activityID.flatMap { store.activity(id: $0)?.title } ?? "Commitment"
+        case .task:
+            kind = .taskBlock
+            title = block.planTaskID.flatMap { store.planTask(id: $0)?.title } ?? "Scheduled task"
+        case .buffer:
+            kind = .buffer
+            title = "Buffer"
+        }
+        return TodayTimelineItem(
+            id: block.id,
+            title: title,
+            detail: "",
+            startAt: block.startAt,
+            endAt: block.endAt,
+            kind: kind,
+            isLocked: block.isLocked,
+            timeBlockID: block.id,
+            activityID: block.activityID,
+            planTaskID: block.planTaskID
+        )
     }
 
     private func record(

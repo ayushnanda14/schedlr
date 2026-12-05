@@ -21,18 +21,42 @@ enum NotificationActionID: String, Equatable {
     case done = "anchor.done"
     case snooze = "anchor.snooze"
     case view = "anchor.view"
+    /// Gym: open the Workout tab.
+    case start = "anchor.start"
+    /// A fixed 15-minute snooze that keeps the reminder's actions.
+    case plus15 = "anchor.plus15"
+    /// Gym: skip today. Block: skip this block.
+    case skip = "anchor.skip"
+    /// Bedtime acknowledgement.
+    case windDown = "anchor.winddown"
+
+    /// The actions each kind offers (PLAN-003 "Actions").
+    static func forKind(_ kind: NotificationKind) -> [NotificationActionID] {
+        switch kind {
+        case .gym: return [.start, .plus15, .skip]
+        case .timeBlock: return [.done, .plus15, .skip]
+        case .bedtime: return [.windDown, .plus15]
+        case .periodicTask: return [.done, .snooze, .view]
+        case .periodicTaskBatch, .movement, .unknown: return [.snooze, .view]
+        }
+    }
 }
 
-enum NotificationCategoryID: String, Equatable {
+enum NotificationCategoryID: String, Equatable, CaseIterable {
+    /// Periodic task: Done, Snooze, View. Also used by requests from earlier builds.
     case actionable = "anchor.actionable"
     case viewable = "anchor.viewable"
+    case gym = "anchor.gym"
+    case block = "anchor.block"
+    case bedtime = "anchor.bedtime"
 
     static func forKind(_ kind: NotificationKind) -> NotificationCategoryID {
         switch kind {
-        case .periodicTaskBatch, .movement, .timeBlock, .unknown:
-            return .viewable
-        case .gym, .bedtime, .periodicTask:
-            return .actionable
+        case .periodicTaskBatch, .movement, .unknown: return .viewable
+        case .periodicTask: return .actionable
+        case .gym: return .gym
+        case .timeBlock: return .block
+        case .bedtime: return .bedtime
         }
     }
 }
@@ -268,6 +292,9 @@ enum NotificationActionResult: Equatable, Sendable {
     case ignored
     case completed(title: String)
     case snoozed(ScheduledNotification)
+    case skipped
+    /// Gym Start: the app should open on the Workout tab.
+    case openWorkout
     case opened
     case dismissed
 }

@@ -260,6 +260,19 @@ D-02 (iOS 26 target) is **not** needed for Phase 1. Everything here works on iOS
     - Day exceptions are not used as reminder inputs yet.
   - **Tests:** 9 new: gym follows the exercise block, the block replaces the fallback, fallback copy, trained/skipped/completed days, which blocks get reminders, movement suppression, store mapping of blocks, gym suppression from sets and skips, and a block reminder end to end.
   - Full run: **148 tests, 1 skipped, 2 failed**. The failures are only TD-012. No restarts.
+- **Step 5 (2026-12-06):**
+  - **Categories:** new `anchor.gym` (Start, +15 min, Skip), `anchor.block` (Done, +15 min, Skip) and `anchor.bedtime` (Winding down, +15 min). `actionable` (periodic task, and requests from earlier builds) and `viewable` are unchanged. Only View and Start open the app.
+  - **Router effects (D1 fixed):**
+    - **Skip** records a `.skipped` outcome. The next refresh drops the rest of today's gym reminders, or that block's reminder.
+    - **Block Done** writes the same `logActivityCompletion` as Today.
+    - **Start** records `.started` and returns `.openWorkout`.
+    - **Winding down** records `.completed` only.
+    - **+15** is a 15-minute snooze that keeps the reminder's category and actions. Bedtime snoozes ignore quiet hours; others are delayed out of them as before.
+    - Every action ends in a reconcile, through the bridge.
+  - **Deep link:** new `DeepLinkInbox` (`@Observable`). `AnchorApp` owns it and passes it to the bridge and the environment. `ContentView` switches to the Workout tab on appear and on change, so a cold launch from Start also works.
+  - **Deviation from the plan text:** Start opens the Workout tab but does **not** create an empty `WorkoutSession`. An empty session would show in history and wouldn't count as training. The session is still created when the first set is logged.
+  - **Tests:** 7 new: category action sets, gym Skip, gym Start (deep link and outcome), block Done without opening the app (scenario 10), block Skip surviving a re-plan, +15 on bedtime and on a block, and Winding down. The step 1 category assertion was updated to `anchor.gym`.
+  - Full run: **155 tests, 1 skipped, 2 failed**. The failures are only TD-012. No restarts.
 
 ## Outcome
 

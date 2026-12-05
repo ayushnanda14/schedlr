@@ -9,6 +9,7 @@ struct AnchorApp: App {
     private let sharedModelContainer: ModelContainer?
     private let storeErrorCode: String?
     private let notificationBridge: NotificationCenterBridge?
+    private let deepLinks = DeepLinkInbox()
 
     init() {
         let schema = AnchorSchema.make()
@@ -21,7 +22,7 @@ struct AnchorApp: App {
             )
             sharedModelContainer = container
             storeErrorCode = nil
-            let bridge = NotificationCenterBridge(context: container.mainContext)
+            let bridge = NotificationCenterBridge(context: container.mainContext, deepLinks: deepLinks)
             notificationBridge = bridge
             UNUserNotificationCenter.current().delegate = bridge
         } catch {
@@ -39,6 +40,7 @@ struct AnchorApp: App {
         WindowGroup {
             if let sharedModelContainer {
                 RootView()
+                    .environment(deepLinks)
                     .modelContainer(sharedModelContainer)
             } else {
                 StoreUnavailableView(errorCode: storeErrorCode ?? "unknown")

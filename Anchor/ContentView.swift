@@ -13,6 +13,7 @@ struct ContentView: View {
     @State private var showSettings = false
     @State private var selectedTab: AppTab = .today
     @State private var capture = AnchorCapturePresentation()
+    @Environment(DeepLinkInbox.self) private var deepLinks: DeepLinkInbox?
 
     var body: some View {
         tabChrome
@@ -21,6 +22,15 @@ struct ContentView: View {
             .sheet(isPresented: $showSettings) {
                 SettingsView()
             }
+            .onAppear(perform: consumeDeepLink)
+            .onChange(of: deepLinks?.requestedTab) { _, _ in consumeDeepLink() }
+    }
+
+    /// A notification action (gym Start) may ask for a tab, including on a cold launch.
+    private func consumeDeepLink() {
+        guard let tab = deepLinks?.requestedTab else { return }
+        selectedTab = tab
+        deepLinks?.requestedTab = nil
     }
 
     private var usesTabAccessory: Bool {

@@ -60,7 +60,7 @@ final class NotificationSchedulerTests: XCTestCase {
         await NotificationScheduler.refresh(context: context, center: center, now: now, calendar: Self.calendar)
 
         let gym = try XCTUnwrap(center.pending.first { $0.payload.kind == .gym })
-        XCTAssertEqual(gym.payload.categoryID, NotificationCategoryID.actionable.rawValue)
+        XCTAssertEqual(gym.payload.categoryID, NotificationCategoryID.gym.rawValue)
         XCTAssertEqual(gym.payload.plannedAt, gym.fireAt)
         XCTAssertNotNil(gym.fireAt)
         XCTAssertTrue(center.categoryIdentifiers.contains(NotificationCategoryID.actionable.rawValue))
@@ -396,7 +396,139 @@ final class NotificationSchedulerTests: XCTestCase {
         XCTAssertEqual(block.fireAt, Self.date(year: 2026, month: 9, day: 10, hour: 10, minute: 50))
     }
 
+    // MARK: - Actions with effects (D1, scenario 10)
+
+    func testCategoriesOfferThePlannedActions() {
+        NotificationScheduler.registerCategories(center: center)
+        XCTAssertEqual(center.categoryIdentifiers, Set(NotificationCategoryID.allCases.map(\.rawValue)))
+        let byID = Dictionary(uniqueKeysWithValues: NotificationScheduler.categories().map { ($0.identifier, $0.actions.map(\.identifier)) })
+        XCTAssertEqual(byID["anchor.gym"], ["anchor.start", "anchor.plus15", "anchor.skip"])
+        XCTAssertEqual(byID["anchor.block"], ["anchor.done", "anchor.plus15", "anchor.skip"])
+        XCTAssertEqual(byID["anchor.bedtime"], ["anchor.winddown", "anchor.plus15"])
+        XCTAssertEqual(byID["anchor.actionable"], ["anchor.done", "anchor.snooze", "anchor.view"])
+    }
+
+    func testGymSkipStopsTodaysGymReminder() async throws {
+        try insertProfileAndPreferences(gymOnly: true)
+        let exercise = try insertBlock("Gym", kind: .exercise, hour: 11)
+        await NotificationScheduler.refresh(context: context, center: center, now: now, calendar: Self.calendar)
+        let gym = try XCTUnwrap(center.pending.first { $0.identifier == "anchor.gym.day.20260910" })
+        XCTAssertEqual(gym.payload.relatedIDs, [exercise.id])
+        XCTAssertEqual(gym.payload.categoryID, NotificationCategoryID.gym.rawValue)
+
+        let delivered = try XCTUnwrap(center.deliver(gym.identifier, at: now))
+        let result = await NotificationCenterBridge(context: context, center: center)
+            .handle(actionIdentifier: NotificationActionID.skip.rawValue, delivered: delivered, now: now, calendar: Self.calendar)
+
+        XCTAssertEqual(result, .skipped)
+        XCTAssertFalse(center.pending.contains { $0.identifier == "anchor.gym.day.20260910" })
+        let events = try context.fetch(FetchDescriptor<NotificationEvent>())
+        XCTAssertTrue(events.contains { $0.kind == .gym && $0.outcome == .skipped })
+    }
+
+    func testGymStartOpensWorkoutAndRecordsStarted() async throws {
+        try insertProfileAndPreferences(gymOnly: true)
+        let inbox = DeepLinkInbox()
+        let bridge = NotificationCenterBridge(context: context, center: center, deepLinks: inbox)
+
+        let result = await bridge.handle(
+            actionIdentifier: NotificationActionID.start.rawValue,
+            delivered: delivered(identifier: "anchor.gym.day.20260910", kind: .gym, category: .gym, plannedAt: now),
+            now: now,
+            calendar: Self.calendar
+        )
+
+        XCTAssertEqual(result, .openWorkout)
+        XCTAssertEqual(inbox.requestedTab, .workout)
+        let event = try XCTUnwrap(try context.fetch(FetchDescriptor<NotificationEvent>()).first)
+        XCTAssertEqual(event.outcome, .started)
+    }
+
+    func testBlockDoneCompletesTheBlockWithoutOpeningTheApp() async throws {
+        try insertProfileAndPreferences(gymOnly: true)
+        let block = try insertBlock("Standup", kind: .work, hour: 11)
+        await NotificationScheduler.refresh(context: context, center: center, now: now, calendar: Self.calendar)
+        let reminder = try XCTUnwrap(center.pending.first { $0.payload.kind == .timeBlock })
+        XCTAssertEqual(reminder.payload.categoryID, NotificationCategoryID.block.rawValue)
+
+        let delivered = try XCTUnwrap(center.deliver(reminder.identifier, at: now))
+        let result = await NotificationCenterBridge(context: context, center: center)
+            .handle(actionIdentifier: NotificationActionID.done.rawValue, delivered: delivered, now: now, calendar: Self.calendar)
+
+        XCTAssertEqual(result, .completed(title: "Standup"))
+        let completions = LocalSwiftDataStore(context: context).activeActivityEvents()
+        XCTAssertEqual(completions.filter { $0.kind == .completed }.compactMap(\.timeBlockID), [block.id])
+        XCTAssertFalse(center.pending.contains { $0.payload.kind == .timeBlock })
+    }
+
+    func testBlockSkipStopsItsReminder() async throws {
+        try insertProfileAndPreferences(gymOnly: true)
+        _ = try insertBlock("Standup", kind: .work, hour: 11)
+        _ = try insertBlock("Review", kind: .work, hour: 15)
+        await NotificationScheduler.refresh(context: context, center: center, now: now, calendar: Self.calendar)
+        let first = try XCTUnwrap(center.pending.filter { $0.payload.kind == .timeBlock }.min { ($0.fireAt ?? now) < ($1.fireAt ?? now) })
+
+        let delivered = try XCTUnwrap(center.deliver(first.identifier, at: now))
+        await NotificationCenterBridge(context: context, center: center)
+            .handle(actionIdentifier: NotificationActionID.skip.rawValue, delivered: delivered, now: now, calendar: Self.calendar)
+        // Re-plan from earlier in the day: the skipped block must not come back.
+        await NotificationScheduler.refresh(context: context, center: center, now: now, calendar: Self.calendar)
+
+        XCTAssertEqual(center.pending.filter { $0.payload.kind == .timeBlock }.map(\.title), ["Review"])
+    }
+
+    func testPlus15KeepsActionsAndBedtimeIgnoresQuietHours() async throws {
+        try insertProfileAndPreferences(gymOnly: true)
+        let bridge = NotificationCenterBridge(context: context, center: center)
+        let bedtimeAt = Self.date(year: 2026, month: 9, day: 10, hour: 22, minute: 30)
+
+        await bridge.handle(
+            actionIdentifier: NotificationActionID.plus15.rawValue,
+            delivered: delivered(identifier: "anchor.bedtime.night.20260910", kind: .bedtime, category: .bedtime, plannedAt: bedtimeAt),
+            now: bedtimeAt,
+            calendar: Self.calendar
+        )
+        await bridge.handle(
+            actionIdentifier: NotificationActionID.plus15.rawValue,
+            delivered: delivered(identifier: "anchor.block.x.20260910", kind: .timeBlock, category: .block, plannedAt: now),
+            now: now,
+            calendar: Self.calendar
+        )
+
+        let bedtime = try XCTUnwrap(center.pending.first { $0.identifier == "anchor.snooze.anchor.bedtime.night.20260910" })
+        XCTAssertEqual(bedtime.fireAt, Self.date(year: 2026, month: 9, day: 10, hour: 22, minute: 45))
+        XCTAssertEqual(bedtime.payload.categoryID, NotificationCategoryID.bedtime.rawValue)
+        let block = try XCTUnwrap(center.pending.first { $0.identifier == "anchor.snooze.anchor.block.x.20260910" })
+        XCTAssertEqual(block.fireAt, Self.date(year: 2026, month: 9, day: 10, hour: 9, minute: 15))
+        XCTAssertEqual(block.payload.categoryID, NotificationCategoryID.block.rawValue)
+    }
+
+    func testWindDownIsAcknowledgedOnly() async throws {
+        try insertProfileAndPreferences(gymOnly: true)
+        let result = await NotificationCenterBridge(context: context, center: center).handle(
+            actionIdentifier: NotificationActionID.windDown.rawValue,
+            delivered: delivered(identifier: "anchor.bedtime.night.20260910", kind: .bedtime, category: .bedtime, plannedAt: now),
+            now: now,
+            calendar: Self.calendar
+        )
+        XCTAssertEqual(result, .completed(title: "Reminder"))
+        let event = try XCTUnwrap(try context.fetch(FetchDescriptor<NotificationEvent>()).first)
+        XCTAssertEqual(event.kind, .bedtime)
+        XCTAssertEqual(event.outcome, .completed)
+    }
+
     // MARK: - Helpers
+
+    @discardableResult
+    private func insertBlock(_ title: String, kind: ActivityKind, hour: Int) throws -> TimeBlock {
+        let activity = Activity(title: title, kind: kind)
+        context.insert(activity)
+        let start = Self.date(year: 2026, month: 9, day: 10, hour: hour, minute: 0)
+        let block = TimeBlock(startAt: start, endAt: start.addingTimeInterval(3600), kind: .commitment, activityID: activity.id)
+        context.insert(block)
+        try context.save()
+        return block
+    }
 
     private func insertProfileAndPreferences(gymOnly: Bool = false, tasksOnly: Bool = false) throws {
         context.insert(UserProfile(currentMode: .normal))

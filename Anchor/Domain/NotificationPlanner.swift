@@ -85,8 +85,18 @@ struct NotificationPlanner {
     }
 
     func snoozeFireDate(from now: Date, preferences: NotificationPreferenceSnapshot) -> Date {
-        let raw = now.addingTimeInterval(TimeInterval(preferences.snoozeMinutes * 60))
-        return delayOutOfQuietHours(raw, preferences: preferences, allowingBedtime: false)
+        snoozeFireDate(from: now, minutes: preferences.snoozeMinutes, kind: .periodicTask, preferences: preferences)
+    }
+
+    /// Bedtime snoozes ignore quiet hours, since bedtime itself sits at their boundary.
+    func snoozeFireDate(
+        from now: Date,
+        minutes: Int,
+        kind: NotificationKind,
+        preferences: NotificationPreferenceSnapshot
+    ) -> Date {
+        let raw = now.addingTimeInterval(TimeInterval(minutes * 60))
+        return delayOutOfQuietHours(raw, preferences: preferences, allowingBedtime: kind == .bedtime)
     }
 
     func identifier(kind: String, key: String, day: Date) -> String {
@@ -124,9 +134,9 @@ struct NotificationPlanner {
                     reason: "Your timeline has \(exercise.title) planned.",
                     fireAt: leadTime(before: exercise.startAt),
                     relatedRecordIDs: [exercise.id],
-                    actions: [.done, .snooze, .view],
+                    actions: NotificationActionID.forKind(.gym),
                     threadIdentifier: "gym",
-                    categoryID: .actionable
+                    categoryID: .forKind(.gym)
                 )
             }
 
@@ -148,9 +158,9 @@ struct NotificationPlanner {
                 reason: "\(weekdayName) is \(gymDay.title), and there's no exercise block in your timeline.",
                 fireAt: fire,
                 relatedRecordIDs: [],
-                actions: [.done, .snooze, .view],
+                actions: NotificationActionID.forKind(.gym),
                 threadIdentifier: "gym",
-                categoryID: .actionable
+                categoryID: .forKind(.gym)
             )
         }
     }
@@ -172,9 +182,9 @@ struct NotificationPlanner {
                     reason: "\(block.title) is next in your timeline.",
                     fireAt: fire,
                     relatedRecordIDs: [block.id],
-                    actions: [.snooze, .view],
+                    actions: NotificationActionID.forKind(.timeBlock),
                     threadIdentifier: "timeline",
-                    categoryID: .viewable
+                    categoryID: .forKind(.timeBlock)
                 )
             }
     }
@@ -208,9 +218,9 @@ struct NotificationPlanner {
                     : "This is the evening wind-down reminder.",
                 fireAt: fire,
                 relatedRecordIDs: [],
-                actions: [.done, .snooze, .view],
+                actions: NotificationActionID.forKind(.bedtime),
                 threadIdentifier: "bedtime",
-                categoryID: .actionable
+                categoryID: .forKind(.bedtime)
             )
         }
     }

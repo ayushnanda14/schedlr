@@ -6,10 +6,16 @@ import SwiftData
 final class NotificationCenterBridge: NSObject, UNUserNotificationCenterDelegate {
     private let context: ModelContext
     private let center: any NotificationCenterClient
+    private let deepLinks: DeepLinkInbox?
 
-    init(context: ModelContext, center: any NotificationCenterClient = SystemNotificationCenter.shared) {
+    init(
+        context: ModelContext,
+        center: any NotificationCenterClient = SystemNotificationCenter.shared,
+        deepLinks: DeepLinkInbox? = nil
+    ) {
         self.context = context
         self.center = center
+        self.deepLinks = deepLinks
         super.init()
     }
 
@@ -73,8 +79,13 @@ final class NotificationCenterBridge: NSObject, UNUserNotificationCenterDelegate
         let preferences = NotificationScheduler.ensurePreferences(in: context).snapshot
         let router = NotificationActionRouter(store: store, preferences: preferences, calendar: calendar)
         let result = router.handle(request, now: now)
-        if case .snoozed(let snooze) = result {
+        switch result {
+        case .snoozed(let snooze):
             await NotificationScheduler.scheduleSnooze(snooze, center: center, calendar: calendar)
+        case .openWorkout:
+            deepLinks?.requestedTab = .workout
+        case .ignored, .completed, .opened, .dismissed, .skipped:
+            break
         }
         await NotificationScheduler.refresh(context: context, center: center, now: now, calendar: calendar)
         return result
