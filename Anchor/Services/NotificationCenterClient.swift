@@ -1,0 +1,127 @@
+import Foundation
+import UserNotifications
+
+enum NotificationAuthorization: Equatable, Sendable {
+    case notDetermined
+    case denied
+    case authorized
+    case provisional
+    case ephemeral
+
+    var allowsScheduling: Bool {
+        switch self {
+        case .authorized, .provisional, .ephemeral: return true
+        case .notDetermined, .denied: return false
+        }
+    }
+}
+
+struct DeliveredNotification: Equatable, Sendable {
+    var identifier: String
+    var deliveredAt: Date
+    var title: String
+    var body: String
+    var payload: NotificationPayload
+}
+
+/// The slice of `UNUserNotificationCenter` that Anchor uses. It exists so the scheduler and bridge
+/// can be tested with an in-memory fake (PLAN-003, "Testing the scheduler").
+@MainActor
+protocol NotificationCenterClient: AnyObject {
+    func authorizationStatus() async -> NotificationAuthorization
+    func requestAuthorization() async throws -> Bool
+    func setCategories(_ categories: Set<UNNotificationCategory>)
+    func pendingNotifications() async -> [ScheduledNotification]
+    func deliveredNotifications() async -> [DeliveredNotification]
+    /// Adds or replaces the request with the same identifier.
+    func add(_ notification: ScheduledNotification, calendar: Calendar) async throws
+    func removePending(identifiers: [String])
+}
+
+@MainActor
+final class SystemNotificationCenter: NotificationCenterClient {
+    /// Nonisolated so it can be a default argument; the instance holds no state.
+    nonisolated static let shared = SystemNotificationCenter()
+
+    nonisolated init() {}
+
+    private var center: UNUserNotificationCenter { .current() }
+
+    func authorizationStatus() async -> NotificationAuthorization {
+        switch await center.notificationSettings().authorizationStatus {
+        case .authorized: return .authorized
+        case .provisional: return .provisional
+        case .ephemeral: return .ephemeral
+        case .denied: return .denied
+        case .notDetermined: return .notDetermined
+        @unknown default: return .denied
+        }
+    }
+
+    func requestAuthorization() async throws -> Bool {
+        try await center.requestAuthorization(options: [.alert, .sound, .badge])
+    }
+
+    func setCategories(_ categories: Set<UNNotificationCategory>) {
+        center.setNotificationCategories(categories)
+    }
+
+    func pendingNotifications() async -> [ScheduledNotification] {
+        await center.pendingNotificationRequests().map { request in
+            let calendarTrigger = request.trigger as? UNCalendarNotificationTrigger
+            return ScheduledNotification(
+                identifier: request.identifier,
+                title: request.content.title,
+                body: request.content.body,
+                threadIdentifier: request.content.threadIdentifier,
+                payload: NotificationPayload(
+                    userInfo: request.content.userInfo,
+                    fallbackCategoryID: request.content.categoryIdentifier
+                ),
+                fireAt: calendarTrigger?.nextTriggerDate(),
+                repeatsWeekly: calendarTrigger?.repeats ?? false
+            )
+        }
+    }
+
+    func deliveredNotifications() async -> [DeliveredNotification] {
+        await center.deliveredNotifications().map { notification in
+            let content = notification.request.content
+            return DeliveredNotification(
+                identifier: notification.request.identifier,
+                deliveredAt: notification.date,
+                title: content.title,
+                body: content.body,
+                payload: NotificationPayload(
+                    userInfo: content.userInfo,
+                    fallbackCategoryID: content.categoryIdentifier
+                )
+            )
+        }
+    }
+
+    func add(_ notification: ScheduledNotification, calendar: Calendar) async throws {
+        guard let fireAt = notification.fireAt else { return }
+        let content = UNMutableNotificationContent()
+        content.title = notification.title
+        content.body = notification.body
+        content.sound = .default
+        content.categoryIdentifier = notification.payload.categoryID
+        content.threadIdentifier = notification.threadIdentifier
+        content.userInfo = notification.payload.userInfo
+        let components: DateComponents
+        if notification.repeatsWeekly {
+            var weekly = calendar.dateComponents([.weekday, .hour, .minute], from: fireAt)
+            weekly.second = 0
+            components = weekly
+        } else {
+            components = calendar.dateComponents([.year, .month, .day, .hour, .minute], from: fireAt)
+        }
+        let trigger = UNCalendarNotificationTrigger(dateMatching: components, repeats: notification.repeatsWeekly)
+        try await center.add(UNNotificationRequest(identifier: notification.identifier, content: content, trigger: trigger))
+    }
+
+    func removePending(identifiers: [String]) {
+        center.removePendingNotificationRequests(withIdentifiers: identifiers)
+    }
+}

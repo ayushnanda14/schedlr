@@ -18,7 +18,7 @@ final class NotificationEvent {
     var syncStatusRaw: String
 
     var kind: NotificationKind {
-        get { NotificationKind(rawValue: kindRaw) ?? .periodicTask }
+        get { NotificationKind(decoding: kindRaw) }
         set { kindRaw = newValue.rawValue }
     }
 

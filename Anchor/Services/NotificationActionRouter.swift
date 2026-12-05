@@ -40,6 +40,10 @@ struct NotificationActionRouter {
     }
 
     private func complete(_ request: NotificationActionRequest, now: Date) -> NotificationActionResult {
+        guard request.kind != .unknown else {
+            record(outcome: .opened, request: request, now: now)
+            return .ignored
+        }
         if request.kind == .periodicTask, let taskID = request.relatedIDs.first {
             _ = store.logPeriodicTaskCompletion(taskID: taskID)
         }
@@ -49,7 +53,6 @@ struct NotificationActionRouter {
 
     private func snooze(_ request: NotificationActionRequest, now: Date) -> NotificationActionResult {
         let fireAt = planner.snoozeFireDate(from: now, preferences: preferences)
-        let identifier = "\(NotificationPlanner.snoozePrefix)\(UUID().uuidString)"
         record(
             outcome: .snoozed,
             request: request,
@@ -57,12 +60,30 @@ struct NotificationActionRouter {
             source: .notification,
             snoozeMinutes: preferences.snoozeMinutes
         )
-        return .snoozed(
-            identifier: identifier,
+        return .snoozed(ScheduledNotification(
+            identifier: Self.snoozeIdentifier(for: request.requestIdentifier),
             title: request.title,
             body: request.body,
-            fireAt: fireAt
-        )
+            threadIdentifier: "snooze",
+            payload: NotificationPayload(
+                kind: request.kind,
+                reason: request.reason,
+                relatedIDs: request.relatedIDs,
+                plannedAt: request.plannedAt ?? now,
+                categoryID: request.categoryID
+            ),
+            fireAt: fireAt,
+            repeatsWeekly: false
+        ))
+    }
+
+    /// One snooze per original reminder: snoozing a snooze reuses the same identifier.
+    static func snoozeIdentifier(for requestIdentifier: String) -> String {
+        let prefix = NotificationPlanner.snoozePrefix
+        let original = requestIdentifier.hasPrefix(prefix)
+            ? String(requestIdentifier.dropFirst(prefix.count))
+            : requestIdentifier
+        return prefix + original
     }
 
     private func record(
@@ -77,7 +98,7 @@ struct NotificationActionRouter {
             kind: request.kind,
             title: request.title,
             body: request.body,
-            plannedFireAt: now,
+            plannedFireAt: request.plannedAt ?? now,
             relatedRecordID: request.relatedIDs.first,
             outcome: outcome,
             source: source,

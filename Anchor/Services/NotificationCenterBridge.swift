@@ -5,9 +5,11 @@ import SwiftData
 @MainActor
 final class NotificationCenterBridge: NSObject, UNUserNotificationCenterDelegate {
     private let context: ModelContext
+    private let center: any NotificationCenterClient
 
-    init(context: ModelContext) {
+    init(context: ModelContext, center: any NotificationCenterClient = SystemNotificationCenter.shared) {
         self.context = context
+        self.center = center
         super.init()
     }
 
@@ -15,7 +17,14 @@ final class NotificationCenterBridge: NSObject, UNUserNotificationCenterDelegate
         _ center: UNUserNotificationCenter,
         willPresent notification: UNNotification
     ) async -> UNNotificationPresentationOptions {
-        recordDelivery(notification)
+        let content = notification.request.content
+        recordDelivery(DeliveredNotification(
+            identifier: notification.request.identifier,
+            deliveredAt: notification.date,
+            title: content.title,
+            body: content.body,
+            payload: NotificationPayload(userInfo: content.userInfo, fallbackCategoryID: content.categoryIdentifier)
+        ))
         return [.banner, .sound]
     }
 
@@ -23,49 +32,63 @@ final class NotificationCenterBridge: NSObject, UNUserNotificationCenterDelegate
         _ center: UNUserNotificationCenter,
         didReceive response: UNNotificationResponse
     ) async {
-        let content = response.notification.request.content
-        let userInfo = content.userInfo
-        let kind = NotificationKind(rawValue: userInfo["kind"] as? String ?? "") ?? .periodicTask
-        let related = (userInfo["relatedIDs"] as? String ?? "")
-            .split(separator: ",")
-            .compactMap { UUID(uuidString: String($0)) }
-        let request = NotificationActionRequest(
+        let notification = response.notification
+        let content = notification.request.content
+        await handle(
             actionIdentifier: response.actionIdentifier,
-            kind: kind,
-            relatedIDs: related,
-            requestIdentifier: response.notification.request.identifier,
-            title: content.title,
-            body: content.body
+            delivered: DeliveredNotification(
+                identifier: notification.request.identifier,
+                deliveredAt: notification.date,
+                title: content.title,
+                body: content.body,
+                payload: NotificationPayload(userInfo: content.userInfo, fallbackCategoryID: content.categoryIdentifier)
+            ),
+            now: Date()
+        )
+    }
+
+    /// Handles an action on a delivered notification: routes it, schedules a snooze if needed,
+    /// then reconciles reminders. Separate from the delegate method so it can be tested.
+    @discardableResult
+    func handle(
+        actionIdentifier: String,
+        delivered: DeliveredNotification,
+        now: Date,
+        calendar: Calendar = .current
+    ) async -> NotificationActionResult {
+        let payload = delivered.payload
+        let request = NotificationActionRequest(
+            actionIdentifier: actionIdentifier,
+            kind: payload.kind,
+            relatedIDs: payload.relatedIDs,
+            requestIdentifier: delivered.identifier,
+            title: delivered.title,
+            body: delivered.body,
+            reason: payload.reason,
+            categoryID: payload.categoryID,
+            // Requests from older builds carry no planned time; their delivery time is the closest record.
+            plannedAt: payload.plannedAt ?? delivered.deliveredAt
         )
         let store = LocalSwiftDataStore(context: context)
         let preferences = NotificationScheduler.ensurePreferences(in: context).snapshot
-        let router = NotificationActionRouter(store: store, preferences: preferences)
-        let result = router.handle(request, now: Date())
-        if case .snoozed(let identifier, let title, let body, let fireAt) = result {
-            await NotificationScheduler.scheduleSnooze(
-                identifier: identifier,
-                title: title,
-                body: body,
-                fireAt: fireAt
-            )
+        let router = NotificationActionRouter(store: store, preferences: preferences, calendar: calendar)
+        let result = router.handle(request, now: now)
+        if case .snoozed(let snooze) = result {
+            await NotificationScheduler.scheduleSnooze(snooze, center: center, calendar: calendar)
         }
-        await NotificationScheduler.refresh(context: context)
+        await NotificationScheduler.refresh(context: context, center: center, now: now, calendar: calendar)
+        return result
     }
 
-    private func recordDelivery(_ notification: UNNotification) {
+    private func recordDelivery(_ delivered: DeliveredNotification) {
         let store = LocalSwiftDataStore(context: context)
-        let content = notification.request.content
-        let kind = NotificationKind(rawValue: content.userInfo["kind"] as? String ?? "") ?? .periodicTask
-        let related = (content.userInfo["relatedIDs"] as? String ?? "")
-            .split(separator: ",")
-            .compactMap { UUID(uuidString: String($0)) }
         store.recordNotificationOutcome(
-            requestIdentifier: notification.request.identifier,
-            kind: kind,
-            title: content.title,
-            body: content.body,
-            plannedFireAt: notification.date,
-            relatedRecordID: related.first,
+            requestIdentifier: delivered.identifier,
+            kind: delivered.payload.kind,
+            title: delivered.title,
+            body: delivered.body,
+            plannedFireAt: delivered.payload.plannedAt ?? delivered.deliveredAt,
+            relatedRecordID: delivered.payload.relatedIDs.first,
             outcome: .delivered,
             source: .notification,
             snoozeMinutes: 0,

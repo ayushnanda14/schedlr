@@ -70,10 +70,10 @@ final class NotificationActionRouterTests: XCTestCase {
             ),
             now: clock.now
         )
-        guard case .snoozed(_, _, _, let fireAt) = result else {
+        guard case .snoozed(let snooze) = result else {
             return XCTFail("Expected snooze")
         }
-        XCTAssertEqual(fireAt, date(year: 2026, month: 9, day: 10, hour: 9, minute: 30))
+        XCTAssertEqual(snooze.fireAt, date(year: 2026, month: 9, day: 10, hour: 9, minute: 30))
     }
 
     private var calendar: Calendar {

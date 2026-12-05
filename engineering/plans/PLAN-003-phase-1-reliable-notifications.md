@@ -188,6 +188,23 @@ D-02 (iOS 26 target) is **not** needed for Phase 1. Everything here works on iOS
 | More reminder types mean more noise | Suppression rules, the cap, block reminders only for blocks you created, and movement reviewed after a week (P1-C) |
 | `+15` snoozes pile up | One active snooze per original request ID. A new one replaces the old. |
 
+## Progress log
+
+- **Step 1 (2026-12-06):**
+  - Added `NotificationCenterClient` (`Services/NotificationCenterClient.swift`). `SystemNotificationCenter` is the `UNUserNotificationCenter` adapter, and `AnchorTests/FakeNotificationCenter.swift` is the in-memory fake. The scheduler and bridge take the client as a parameter, with the system center as the default.
+  - New domain types in `NotificationPlanning.swift`:
+    - `NotificationPayload` carries kind, reason, related IDs, planned time and category in `userInfo`.
+    - `ScheduledNotification` is a request value that doesn't depend on UserNotifications types.
+    - `NotificationKind.unknown`, with a lenient `init(decoding:)`. `NotificationEvent.kind` now falls back to `.unknown` instead of `.periodicTask`.
+  - **D4 fixed.** A snooze keeps its kind, related IDs, category and original planned time. Its identifier is `anchor.snooze.<original id>`, so snoozing again replaces the earlier snooze rather than stacking.
+  - **D5 fixed.** Outcomes record the payload's planned time. For requests from older builds, which carry no planned time, they fall back to the delivery time.
+  - **Unknown kinds:** Done on an unknown kind records "opened" and writes no completion.
+  - **D9 fixed.** `refresh(context:)` and `refresh(profile:…)` take `now:` and `calendar:`. Task due state is computed with them through `NotificationScheduler.taskReminder`.
+  - The bridge's response handling moved into `handle(actionIdentifier:delivered:now:calendar:)` so it can be tested.
+  - **New finding, D10 (verified):** bedtime was planned as a "daily" repeat, but the old `add` built weekly trigger components (`weekday`, `hour`, `minute`) for every repeating item. Bedtime therefore fired once a week, on the weekday of its first fire date. Step 1 keeps the behavior the same; step 3's one-shot horizon fixes it.
+  - New `NotificationSchedulerTests` has 11 tests. The router snooze test was updated for the new result shape.
+  - Full run: **123 tests, 1 skipped, 2 failed**. The failures are only the known TD-012 `CaptureInterpreterTests` cases. No new warnings in the changed files.
+
 ## Outcome
 
 _(filled at Done)_

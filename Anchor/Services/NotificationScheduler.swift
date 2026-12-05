@@ -6,7 +6,7 @@ import SwiftData
 enum NotificationScheduler {
     static let identifierPrefix = NotificationPlanner.identifierPrefix
 
-    static func registerCategories() {
+    static func categories() -> Set<UNNotificationCategory> {
         let done = UNNotificationAction(
             identifier: NotificationActionID.done.rawValue,
             title: "Done",
@@ -34,17 +34,26 @@ enum NotificationScheduler {
             intentIdentifiers: [],
             options: [.customDismissAction]
         )
-        UNUserNotificationCenter.current().setNotificationCategories([actionable, viewable])
+        return [actionable, viewable]
+    }
+
+    static func registerCategories(center: any NotificationCenterClient = SystemNotificationCenter.shared) {
+        center.setCategories(categories())
     }
 
     static func refreshSoon(context: ModelContext) {
         Task { await refresh(context: context) }
     }
 
-    static func refresh(context: ModelContext) async {
+    static func refresh(
+        context: ModelContext,
+        center: any NotificationCenterClient = SystemNotificationCenter.shared,
+        now: Date = Date(),
+        calendar: Calendar = .current
+    ) async {
         ensurePreferences(in: context)
         ensureReminderKeys(in: context)
-        registerCategories()
+        registerCategories(center: center)
 
         let profile = fetchFirst(UserProfile.self, context: context)
         let preferences = fetchFirst(NotificationPreferences.self, context: context)
@@ -55,7 +64,10 @@ enum NotificationScheduler {
             profile: profile,
             preferences: preferences,
             schedule: schedule,
-            tasks: tasks
+            tasks: tasks,
+            center: center,
+            now: now,
+            calendar: calendar
         )
     }
 
@@ -64,10 +76,10 @@ enum NotificationScheduler {
         preferences: NotificationPreferences?,
         schedule: [GymScheduleDay],
         tasks: [PeriodicTask],
+        center: any NotificationCenterClient = SystemNotificationCenter.shared,
         now: Date = Date(),
         calendar: Calendar = .current
     ) async {
-        let center = UNUserNotificationCenter.current()
         let planner = NotificationPlanner(calendar: calendar)
         let snapshot = preferences?.snapshot ?? .default
         let planned: [PlannedNotification]
@@ -80,58 +92,37 @@ enum NotificationScheduler {
                 gymDays: schedule.map {
                     GymReminderDay(weekday: $0.weekday, title: $0.splitDay.displayName, isRest: $0.splitDay == .rest)
                 },
-                tasks: tasks.map { task in
-                    TaskReminder(
-                        id: task.id,
-                        reminderKey: task.reminderKey,
-                        title: task.title,
-                        isDueTodayOrOverdue: task.isDueTodayOrOverdue(calendar: calendar),
-                        isOverdue: task.isOverdue,
-                        pausesDuringAway: task.pausesDuringAway,
-                        activeInModes: task.activeInModes,
-                        nextDueDate: task.nextDueDate
-                    )
-                }
+                tasks: tasks.map { taskReminder($0, now: now, calendar: calendar) }
             )
         } else {
             planned = []
         }
 
-        let pending = await center.pendingNotificationRequests()
+        let pending = await center.pendingNotifications()
         let stale = planner.staleIdentifiers(
             pending: pending.map(\.identifier),
             planned: planned
         )
         if !stale.isEmpty {
-            center.removePendingNotificationRequests(withIdentifiers: stale)
+            center.removePending(identifiers: stale)
         }
 
-        guard let profile, let preferences, preferences.anyEnabled else { return }
+        guard profile != nil, let preferences, preferences.anyEnabled else { return }
         guard await isAuthorized(center: center) else { return }
 
         for item in planned {
-            await add(center: center, item: item, calendar: calendar)
+            try? await center.add(item.scheduled, calendar: calendar)
         }
-        _ = profile
     }
 
+    /// Schedules a snooze. It keeps the original kind, related IDs, category and planned time (D4),
+    /// and replaces any earlier snooze of the same reminder because the identifier is reused.
     static func scheduleSnooze(
-        identifier: String,
-        title: String,
-        body: String,
-        fireAt: Date,
+        _ snooze: ScheduledNotification,
+        center: any NotificationCenterClient = SystemNotificationCenter.shared,
         calendar: Calendar = .current
     ) async {
-        let center = UNUserNotificationCenter.current()
-        let content = UNMutableNotificationContent()
-        content.title = title
-        content.body = body
-        content.sound = .default
-        content.categoryIdentifier = NotificationCategoryID.viewable.rawValue
-        content.threadIdentifier = "snooze"
-        let components = calendar.dateComponents([.year, .month, .day, .hour, .minute], from: fireAt)
-        let trigger = UNCalendarNotificationTrigger(dateMatching: components, repeats: false)
-        await add(center: center, identifier: identifier, content: content, trigger: trigger)
+        try? await center.add(snooze, calendar: calendar)
     }
 
     @discardableResult
@@ -161,71 +152,37 @@ enum NotificationScheduler {
         now: Date = Date()
     ) -> Date? {
         NotificationPlanner(calendar: calendar).nextTaskFireDate(
-            for: TaskReminder(
-                id: task.id,
-                reminderKey: task.reminderKey,
-                title: task.title,
-                isDueTodayOrOverdue: task.isDueTodayOrOverdue(calendar: calendar),
-                isOverdue: task.isOverdue,
-                pausesDuringAway: task.pausesDuringAway,
-                activeInModes: task.activeInModes,
-                nextDueDate: task.nextDueDate
-            ),
+            for: taskReminder(task, now: now, calendar: calendar),
             now: now,
             preferences: .default
         )
     }
 
+    /// Due state is computed from the given `now` and `calendar`, never the real clock (D9).
+    static func taskReminder(_ task: PeriodicTask, now: Date, calendar: Calendar) -> TaskReminder {
+        TaskReminder(
+            id: task.id,
+            reminderKey: task.reminderKey,
+            title: task.title,
+            isDueTodayOrOverdue: task.isDueTodayOrOverdue(now: now, calendar: calendar),
+            isOverdue: task.isOverdue(now: now, calendar: calendar),
+            pausesDuringAway: task.pausesDuringAway,
+            activeInModes: task.activeInModes,
+            nextDueDate: task.nextDueDate(now: now, calendar: calendar)
+        )
+    }
+
     // MARK: - Authorization
 
-    private static func isAuthorized(center: UNUserNotificationCenter) async -> Bool {
-        let settings = await center.notificationSettings()
-        switch settings.authorizationStatus {
+    private static func isAuthorized(center: any NotificationCenterClient) async -> Bool {
+        switch await center.authorizationStatus() {
         case .authorized, .provisional, .ephemeral:
             return true
         case .notDetermined:
-            return (try? await center.requestAuthorization(options: [.alert, .sound, .badge])) ?? false
-        default:
+            return (try? await center.requestAuthorization()) ?? false
+        case .denied:
             return false
         }
-    }
-
-    private static func add(
-        center: UNUserNotificationCenter,
-        item: PlannedNotification,
-        calendar: Calendar
-    ) async {
-        let content = UNMutableNotificationContent()
-        content.title = item.title
-        content.body = item.body
-        content.sound = .default
-        content.categoryIdentifier = item.categoryID.rawValue
-        content.threadIdentifier = item.threadIdentifier
-        content.userInfo = [
-            "kind": item.kind.rawValue,
-            "reason": item.reason,
-            "relatedIDs": item.relatedRecordIDs.map(\.uuidString).joined(separator: ",")
-        ]
-        let trigger: UNNotificationTrigger
-        if item.repeats {
-            var components = calendar.dateComponents([.weekday, .hour, .minute], from: item.fireAt)
-            components.second = 0
-            trigger = UNCalendarNotificationTrigger(dateMatching: components, repeats: true)
-        } else {
-            let components = calendar.dateComponents([.year, .month, .day, .hour, .minute], from: item.fireAt)
-            trigger = UNCalendarNotificationTrigger(dateMatching: components, repeats: false)
-        }
-        await add(center: center, identifier: item.identifier, content: content, trigger: trigger)
-    }
-
-    private static func add(
-        center: UNUserNotificationCenter,
-        identifier: String,
-        content: UNMutableNotificationContent,
-        trigger: UNNotificationTrigger
-    ) async {
-        let request = UNNotificationRequest(identifier: identifier, content: content, trigger: trigger)
-        try? await center.add(request)
     }
 
     private static func fetchFirst<T: PersistentModel>(_ type: T.Type, context: ModelContext) -> T? {

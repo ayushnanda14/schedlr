@@ -305,7 +305,7 @@ struct NotificationPlanner {
         case .periodicTask, .periodicTaskBatch: return 0
         case .bedtime: return 1
         case .gym: return 2
-        case .movement: return 3
+        case .movement, .unknown: return 3
         }
     }
 

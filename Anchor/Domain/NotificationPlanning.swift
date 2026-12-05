@@ -6,6 +6,13 @@ enum NotificationKind: String, Codable, Equatable, CaseIterable {
     case bedtime
     case periodicTask
     case periodicTaskBatch
+    /// A kind this build doesn't recognize (for example, written by a newer build).
+    /// Never triggers a completion write.
+    case unknown
+
+    init(decoding raw: String?) {
+        self = raw.flatMap(NotificationKind.init(rawValue:)) ?? .unknown
+    }
 }
 
 enum NotificationActionID: String, Equatable {
@@ -20,7 +27,7 @@ enum NotificationCategoryID: String, Equatable {
 
     static func forKind(_ kind: NotificationKind) -> NotificationCategoryID {
         switch kind {
-        case .periodicTaskBatch, .movement:
+        case .periodicTaskBatch, .movement, .unknown:
             return .viewable
         case .gym, .bedtime, .periodicTask:
             return .actionable
@@ -124,6 +131,93 @@ struct PlannedNotification: Equatable, Identifiable, Sendable {
     var categoryID: NotificationCategoryID
 }
 
+extension PlannedNotification {
+    var scheduled: ScheduledNotification {
+        ScheduledNotification(
+            identifier: identifier,
+            title: title,
+            body: body,
+            threadIdentifier: threadIdentifier,
+            payload: NotificationPayload(
+                kind: kind,
+                reason: reason,
+                relatedIDs: relatedRecordIDs,
+                plannedAt: fireAt,
+                categoryID: categoryID.rawValue
+            ),
+            fireAt: fireAt,
+            repeatsWeekly: repeats
+        )
+    }
+}
+
+/// Metadata carried in a notification's `userInfo`, so any later handler (an action, a snooze,
+/// delivery history) knows what the reminder was for and when it was planned to fire.
+struct NotificationPayload: Equatable, Sendable {
+    enum Key {
+        static let kind = "kind"
+        static let reason = "reason"
+        static let relatedIDs = "relatedIDs"
+        static let plannedAt = "plannedAt"
+        static let category = "category"
+    }
+
+    var kind: NotificationKind
+    var reason: String
+    var relatedIDs: [UUID]
+    /// When the original reminder was planned to fire. Nil for requests scheduled by older builds.
+    var plannedAt: Date?
+    var categoryID: String
+
+    /// Property-list values only, as `userInfo` requires.
+    var userInfo: [AnyHashable: Any] {
+        var info: [AnyHashable: Any] = [
+            Key.kind: kind.rawValue,
+            Key.reason: reason,
+            Key.relatedIDs: relatedIDs.map(\.uuidString).joined(separator: ","),
+            Key.category: categoryID
+        ]
+        if let plannedAt {
+            info[Key.plannedAt] = plannedAt.timeIntervalSince1970
+        }
+        return info
+    }
+
+    /// Decodes leniently: unknown kinds become `.unknown`, malformed IDs are dropped, and a missing
+    /// category falls back to the one the request was posted with.
+    init(userInfo: [AnyHashable: Any], fallbackCategoryID: String) {
+        kind = NotificationKind(decoding: userInfo[Key.kind] as? String)
+        reason = userInfo[Key.reason] as? String ?? ""
+        relatedIDs = (userInfo[Key.relatedIDs] as? String ?? "")
+            .split(separator: ",")
+            .compactMap { UUID(uuidString: String($0)) }
+        plannedAt = (userInfo[Key.plannedAt] as? Double).map(Date.init(timeIntervalSince1970:))
+        let category = userInfo[Key.category] as? String ?? ""
+        categoryID = category.isEmpty ? fallbackCategoryID : category
+    }
+
+    init(kind: NotificationKind, reason: String, relatedIDs: [UUID], plannedAt: Date?, categoryID: String) {
+        self.kind = kind
+        self.reason = reason
+        self.relatedIDs = relatedIDs
+        self.plannedAt = plannedAt
+        self.categoryID = categoryID
+    }
+}
+
+/// A notification request as Anchor schedules it, independent of UserNotifications types.
+struct ScheduledNotification: Equatable, Sendable {
+    var identifier: String
+    var title: String
+    var body: String
+    var threadIdentifier: String
+    var payload: NotificationPayload
+    /// Next fire date. Nil when a pending system request has no calendar trigger.
+    var fireAt: Date?
+    /// Legacy weekly repeat (weekday, hour, minute). Removed by the rolling horizon in PLAN-003 step 3.
+    var repeatsWeekly: Bool
+}
+
 struct NotificationActionRequest: Equatable, Sendable {
     var actionIdentifier: String
     var kind: NotificationKind
@@ -131,12 +225,16 @@ struct NotificationActionRequest: Equatable, Sendable {
     var requestIdentifier: String
     var title: String
     var body: String
+    var reason: String = ""
+    var categoryID: String = NotificationCategoryID.viewable.rawValue
+    /// When the reminder was planned to fire; recorded as the outcome's planned time.
+    var plannedAt: Date? = nil
 }
 
 enum NotificationActionResult: Equatable, Sendable {
     case ignored
     case completed(title: String)
-    case snoozed(identifier: String, title: String, body: String, fireAt: Date)
+    case snoozed(ScheduledNotification)
     case opened
     case dismissed
 }
