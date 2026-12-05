@@ -31,6 +31,9 @@ The items below were observed during baseline initialization on 2026-12-06, at c
 | TD-010 | `uniquifyAllRecordIDs` skips the 6 schedule models | Open | Low (U) |
 | TD-011 | AGENTS.md has guidance written for the web | Open | Low |
 | TD-012 | Two CaptureInterpreter tests depend on the real current date | Open | Low |
+| TD-013 | `NotificationPreferences.maxPendingRequests` is stored but unused | Open | Low |
+| TD-014 | Block reminders have no on/off setting of their own | Open | Low |
+| TD-015 | Notification day attribution near midnight; repeat snooze deliveries not recorded | Open | Low |
 
 ### TD-001: Build artifacts and ignored docs tracked in git
 - **Resolution:** PLAN-002 step 2 (`d359caf`). `.derivedData/` untracked; `AGENTS.md` and `docs/` kept tracked.
@@ -55,7 +58,7 @@ The items below were observed during baseline initialization on 2026-12-06, at c
 - **Remediation (P):** at minimum, log failures with `os.Logger` (this stays on the device). Decide where to show errors to the user.
 
 ### TD-005: Date logic bypasses the injectable `AnchorClock`
-- **Progress:** PLAN-002 step 6 added clock-injectable forms for `PeriodicTask`. The other sites listed below remain. `NotificationScheduler` (around lines 88 and 168) already has a `now` value but still calls the real-clock forms. It should pass `now:` when Phase 1 touches it.
+- **Progress:** PLAN-002 step 6 added clock-injectable forms for `PeriodicTask`. PLAN-003 step 1 made `NotificationScheduler.refresh` pass `now:`/`calendar:` all the way through (task due state included). The other sites listed below remain.
 - **Evidence:** these call `Date()` or `Calendar.current` directly:
   - `PeriodicTask.nextDueDate`, `isOverdue`, `isDueTodayOrOverdue`, `daysOverdue`
   - `DailyChecklistItem.isCompletedToday`
@@ -63,7 +66,7 @@ The items below were observed during baseline initialization on 2026-12-06, at c
   - `WorkoutProgression`
   - `LocalSwiftDataStore` weight, skincare and workout writes
   - `SmartTodayList`
-  - the `NotificationScheduler` default `now`
+  - the `NotificationScheduler` default `now` at call sites (`refreshSoon`, the bridge's `Date()`); everything below the entry point is injectable
   - the `StreakMath` default calendar
 - **Impact:** behavior at the day boundary can't be tested deterministically. Different paths can disagree about what "today" is.
 - **Remediation (P):** thread `clock` or `calendar` through, one area at a time. Add tests alongside each change.
@@ -102,3 +105,21 @@ The items below were observed during baseline initialization on 2026-12-06, at c
 - **Evidence:** `AnchorTests/CaptureInterpreterTests.swift:24` and `:63` use `calendar.isDateInTomorrow` / `isDateInToday`. Those compare against the real current date, not the fixed test `now`. Both have been failing since the fixed date passed; this was found in the PLAN-002 baseline on 2026-12-06.
 - **Impact:** a permanently red suite hides real regressions.
 - **Remediation (P):** compare `draft.day` against `now`-relative dates. This is a test-only change.
+
+### TD-013: `NotificationPreferences.maxPendingRequests` is stored but unused
+- **Evidence:** since PLAN-003 step 3 the planner caps pending requests with `NotificationPlanner.pendingCap` (48). The stored property (default 24) is no longer read. It has a comment in `Models/NotificationPreferences.swift`.
+- **Impact:** none at runtime. It's a dead field in the schema.
+- **Remediation (P):** remove it in the next schema version (ADR-001: freeze V1, add V2 with a fixture and migration test).
+
+### TD-014: Block reminders have no on/off setting of their own
+- **Evidence:** PLAN-003 step 4 added block-start reminders, which are on whenever any reminder type is on and also fire in Away mode. Adding a toggle needs a new stored preference, which needs a schema version (PLAN-003 has no schema change).
+- **Impact:** a user who wants gym and task reminders but no block reminders can't turn block reminders off on their own.
+- **Remediation (P):** add `blockRemindersEnabled` with the next schema version, or decide that Phase 2's settings work covers it. Review after the device check.
+
+### TD-015: Notification day attribution near midnight; repeat snooze deliveries not recorded
+- **Evidence:** PLAN-003 review, findings L7 and L9.
+  - The gym reminder ID and a gym skip's day come from the horizon day or `plannedFireAt`, not the training day (`NotificationPlanner.gymNotifications`, `NotificationScheduler.gymSuppressedDays`). So a block at 00:05 gets a reminder at 23:55 the day before, and skipping it suppresses the wrong day. Likewise, a fallback `gymHour` inside quiet hours moves to the next morning but keeps the earlier day's ID.
+  - A snooze reuses one identifier and the original planned time, so its second delivery counts as a duplicate in `recordDeliveryIfMissing`.
+- **Impact:** rare wrong-day suppression, and slightly undercounted delivery history (which matters for Phase 6 learning).
+- **Remediation (P):** carry the training day in `NotificationPayload` and use it for suppression. Include the fire minute in the delivery de-duplication key for snoozes.
+

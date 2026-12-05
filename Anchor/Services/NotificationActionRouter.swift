@@ -73,7 +73,9 @@ struct NotificationActionRouter {
     }
 
     private func snooze(_ request: NotificationActionRequest, minutes: Int, now: Date) -> NotificationActionResult {
-        let fireAt = planner.snoozeFireDate(from: now, minutes: minutes, kind: request.kind, preferences: preferences)
+        let fireAt = planner.snoozeFireDate(
+            from: now, minutes: minutes, kind: request.kind, relatedIDs: request.relatedIDs, preferences: preferences
+        )
         record(
             outcome: .snoozed,
             request: request,

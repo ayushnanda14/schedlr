@@ -266,6 +266,27 @@ final class NotificationPlannerTests: XCTestCase {
         XCTAssertEqual(planned.map(\.identifier), ["anchor.gym.day.20260915"])
     }
 
+    /// Review H1: once an exercise block's reminder time has passed, the day doesn't fall back to gymHour.
+    func testPassedExerciseBlockDoesNotFallBackToGymHour() {
+        let early = date(year: 2026, month: 9, day: 14, hour: 5, minute: 55)
+        let planned = planner.plan(
+            now: early, mode: .normal, lateNight: false, preferences: only(\.gymEnabled),
+            gymDays: [GymReminderDay(weekday: 2, title: "Upper A", isRest: false)],
+            tasks: [], blocks: [timelineBlock("Gym", day: 14, hour: 6, role: .exercise)]
+        )
+        XCTAssertFalse(planned.contains { $0.identifier == "anchor.gym.day.20260914" })
+    }
+
+    func testBlockSnoozeIsNotMovedByQuietHours() {
+        let late = date(year: 2026, month: 9, day: 10, hour: 22, minute: 20)
+        let block = planner.snoozeFireDate(from: late, minutes: 15, kind: .timeBlock, preferences: .default)
+        let blockGym = planner.snoozeFireDate(from: late, minutes: 15, kind: .gym, relatedIDs: [UUID()], preferences: .default)
+        let fallbackGym = planner.snoozeFireDate(from: late, minutes: 15, kind: .gym, preferences: .default)
+        XCTAssertEqual(block, date(year: 2026, month: 9, day: 10, hour: 22, minute: 35))
+        XCTAssertEqual(blockGym, block)
+        XCTAssertEqual(fallbackGym, date(year: 2026, month: 9, day: 11, hour: 6, minute: 0))
+    }
+
     func testBusyBlocksGetAStartReminderAndOthersDoNot() {
         let busy = timelineBlock("Deep work", day: 10, hour: 13, role: .busy)
         var done = timelineBlock("Call", day: 10, hour: 15, role: .busy)

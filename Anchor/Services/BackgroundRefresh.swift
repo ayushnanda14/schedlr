@@ -24,6 +24,6 @@ enum BackgroundRefresh {
 
     static func run(container: ModelContainer) async {
         schedule()
-        await NotificationScheduler.refresh(context: container.mainContext)
+        await NotificationScheduler.refresh(context: container.mainContext, mayRequestAuthorization: false)
     }
 }

@@ -1,6 +1,6 @@
 # PLAN-003: Phase 1 — Reliable, plan-driven notifications
 
-- **Status:** In progress
+- **Status:** Done (device check pending: user; Today banner pending copy approval)
 - **Created:** 2026-12-06
 - **Approved:** 2026-12-06. The user replied "Approve as recommended". P1-A: background refresh yes. P1-B: set the time-sensitive level in code; add the entitlement only after D-03. P1-C: movement stays on, with suppression. P1-D: merge Phase 0 into `main` locally after the device check. Until then, Phase 1 builds on `phase-1-notifications`, branched from the Phase 0 tip.
 - **Related:** PLAN-001 §2 hypotheses, §4 Phase 1; PLAN-002 (done); decisions D-02 and D-03 (open); TD-005 (NotificationScheduler clock); `docs/product-context.md` contracts 1–3; `docs/smart-scheduling.md` "Learning from notifications"
@@ -285,7 +285,36 @@ D-02 (iOS 26 target) is **not** needed for Phase 1. Everything here works on iOS
   - Full run: **158 tests, 1 skipped, 2 failed**. The failures are only TD-012.
   - Can't be verified in the simulator: whether and when iOS runs the refresh. That's part of the device check (leave the app closed for a day).
 - **Step 7 (2026-12-06):** `NotificationKind.isTimeSensitive` is true for gym and timeBlock. The adapter sets `interruptionLevel = .timeSensitive` for those and `.active` for the rest. No entitlement and no capability change (P1-B), so until D-03 is decided iOS delivers these as normal. 1 new test. Full run: **159 tests, 1 skipped, 2 failed**. The failures are only TD-012.
+- **Step 8 (2026-12-06):** independent `reviewer` pass over `36bc16a..fa3c499`. It found no Critical issues, 2 High, 4 Medium and 4 Low. Fixed (with regression tests unless noted):
+  - **H1:** a gym day with an exercise block whose reminder time had passed fell back to `gymHour`, causing a second ping mid-workout. Now the block decides, and there's no fallback.
+  - **H2:** overlapping refreshes (scene active, settings ticks, actions, background) could interleave and leave a stale request. `refresh(context:)` now runs one at a time. The test checks that the latest settings win; whether it fails without the fix was **not** confirmed.
+  - **M3:** store writes in unit tests started real refreshes against the system center. `refreshSoon` is now off in the XCTest host (`automaticRefreshEnabled`), and tests call `refresh` with the fake.
+  - **M4:** snoozes now go away once their reason has gone: a gym day trained or skipped, a block done or skipped, a task no longer due (`NotificationPlanner.staleSnoozes`).
+  - **M5:** snoozes of block reminders and of block-based gym reminders are no longer pushed out of quiet hours.
+  - **M6:** D7 is marked **partial** below, because the Today banner isn't built.
+  - **L8:** the block horizon uses calendar days, so it's DST-safe (no test).
+  - **L10:** background refresh never asks for permission.
+  - **Deferred to TD-015:** L7 (a training day near midnight is attributed to the wrong day) and L9 (a second delivery of the same snooze isn't recorded).
+  - Docs updated: `DATA_FLOWS.md` §9, `MODULES.md`, `SYSTEM.md`, `QUALITY.md`, debt TD-005, TD-013, TD-014 and TD-015, the change record, and `CHANGELOG`.
+  - Full run: **165 tests, 1 skipped, 2 failed**. The failures are only TD-012. No restarts.
 
 ## Outcome
 
-_(filled at Done)_
+- **Defects:**
+  - D1–D6, D8, D9 and D10 are fixed, each with regression tests.
+  - D7 is **partial**. Status, failures and the fix actions are visible in Settings → Notifications and in the log. The calm Today banner waits for your copy approval.
+- **Acceptance criteria:**
+  - Timeline and gym rules: met.
+  - One-shot rolling horizon: met.
+  - Every action has an effect without opening the app: met, except Start, which opens the app by design.
+  - App tells the user when reminders are off: partial, Settings only.
+  - Reconciliation triggers, including background refresh: met.
+  - No schema change: met.
+  - Scenario tests 7–10 with the fake center: met.
+  - **Device check: pending, by you.** The steps are in `engineering/changes/2026-12-06-phase-1-notifications.md`.
+- **Deviations:**
+  - Start doesn't create an empty workout session.
+  - Block reminders have no toggle (TD-014) and fire in Away mode.
+  - Day exceptions are not used as inputs.
+  - Old `maxPendingRequests` is unused (TD-013).
+- **Tests:** 112 (start of phase) → 165. The 2 TD-012 failures are pre-existing and unchanged.

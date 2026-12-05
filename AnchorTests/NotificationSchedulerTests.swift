@@ -522,6 +522,75 @@ final class NotificationSchedulerTests: XCTestCase {
         XCTAssertEqual(Set(sensitive), [.gym, .timeBlock])
     }
 
+    // MARK: - Review fixes
+
+    func testAutomaticRefreshIsOffInUnitTests() {
+        XCTAssertFalse(NotificationScheduler.automaticRefreshEnabled)
+    }
+
+    /// Review H2: overlapping refreshes run one after another, so the last settings win.
+    func testOverlappingRefreshesEndWithTheLatestPlan() async throws {
+        try insertProfileAndPreferences(gymOnly: true)
+        let preferences = try XCTUnwrap(try context.fetch(FetchDescriptor<NotificationPreferences>()).first)
+        preferences.gymEnabled = false
+        preferences.bedtimeEnabled = true
+        preferences.bedtimeMinute = 45
+        try context.save()
+        let first = Task { await NotificationScheduler.refresh(context: context, center: center, now: now, calendar: Self.calendar) }
+        preferences.bedtimeHour = 23
+        preferences.bedtimeMinute = 0
+        try context.save()
+        let second = Task { await NotificationScheduler.refresh(context: context, center: center, now: now, calendar: Self.calendar) }
+        await first.value
+        await second.value
+        await NotificationScheduler.refresh(context: context, center: center, now: now, calendar: Self.calendar)
+
+        let tonight = try XCTUnwrap(center.pending.first { $0.identifier == "anchor.bedtime.night.20260910" })
+        XCTAssertEqual(tonight.fireAt, Self.date(year: 2026, month: 9, day: 10, hour: 23, minute: 0))
+        XCTAssertEqual(center.pending.filter { $0.payload.kind == .bedtime }.count, NotificationPlanner.horizonDays)
+    }
+
+    func testBackgroundRefreshNeverAsksForPermission() async throws {
+        try insertProfileAndPreferences(gymOnly: true)
+        context.insert(GymScheduleDay(weekday: 2, splitDay: .upperA))
+        try context.save()
+        center.status = .notDetermined
+
+        await NotificationScheduler.refresh(
+            context: context, center: center, now: now, calendar: Self.calendar, mayRequestAuthorization: false
+        )
+
+        XCTAssertEqual(center.authorizationRequests, 0)
+        XCTAssertEqual(center.addCount, 0)
+    }
+
+    /// Review M4: a snooze whose reason has gone is removed on the next refresh.
+    func testSnoozesAreRemovedOnceTheirReasonIsGone() async throws {
+        try insertProfileAndPreferences(gymOnly: true)
+        let block = try insertBlock("Standup", kind: .work, hour: 11)
+        let bridge = NotificationCenterBridge(context: context, center: center)
+        await bridge.handle(
+            actionIdentifier: NotificationActionID.plus15.rawValue,
+            delivered: delivered(identifier: "anchor.gym.day.20260910", kind: .gym, category: .gym, plannedAt: now),
+            now: now, calendar: Self.calendar
+        )
+        await bridge.handle(
+            actionIdentifier: NotificationActionID.plus15.rawValue,
+            delivered: delivered(identifier: "anchor.block.b.20260910", kind: .timeBlock, relatedIDs: [block.id], category: .block, plannedAt: now),
+            now: now, calendar: Self.calendar
+        )
+        XCTAssertEqual(center.pending.filter { $0.identifier.hasPrefix(NotificationPlanner.snoozePrefix) }.count, 2)
+
+        let session = WorkoutSession(date: now, splitDay: .upperA, notes: nil)
+        context.insert(session)
+        context.insert(SetLog(exerciseName: "Bench Press", weightKg: 60, reps: 8, setNumber: 1, session: session))
+        context.insert(ActivityCompletionEvent(kind: .completed, timeBlockID: block.id, plannedTitle: "Standup", actualTitle: "Standup"))
+        try context.save()
+        await NotificationScheduler.refresh(context: context, center: center, now: now, calendar: Self.calendar)
+
+        XCTAssertTrue(center.pending.filter { $0.identifier.hasPrefix(NotificationPlanner.snoozePrefix) }.isEmpty)
+    }
+
     // MARK: - Delivery history (D6)
 
     func testDeliveredNotificationsAreRecordedOnceAcrossRefreshes() async throws {

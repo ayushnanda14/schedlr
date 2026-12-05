@@ -95,19 +95,48 @@ Each flow below lists the trigger, who owns the state, the operation, what is re
 3. **Insights.** `InsightsView` lists learned preferences, lets the user reset them, and has the per-type toggles from `SuggestionPreferences`.
 - **Tests:** `ObservationEngineTests`, `SuggestionCoordinatorTests`.
 
-## 9. Notification scheduling and response (V)
+## 9. Notification scheduling and response (V, PLAN-003)
 
-1. **Refresh.** `refreshSoon` (from launch, foreground, writes and settings) starts `refresh`, which:
-   - removes stale requests owned by the planner (the `anchor.` prefix)
-   - exits early if there is no profile or every reminder type is off
-   - requests authorization lazily when the status is `.notDetermined`
-   - builds a plan with `NotificationPlanner.plan`, capped by `maxPendingRequests` (24)
-   - schedules `UNCalendarNotificationTrigger` requests
-2. **Respond.** `NotificationCenterBridge`:
-   - **willPresent:** records `.delivered` and shows a banner and sound.
-   - **didReceive:** `NotificationActionRouter.handle` maps the action. Done completes the periodic task, snooze schedules `anchor.snooze.*`, and view or tap records `.opened`. Every outcome is stored as a `NotificationEvent` / `ActionEvent`. After that, `refreshSoon` runs.
-- **Background tasks:** none. Reminders only change when the app runs or the user acts on a notification.
-- **Tests:** `NotificationPlannerTests`, `NotificationActionRouterTests`.
+1. **Triggers.** `refreshSoon` waits 300 ms and merges a burst into one `refresh(context:)`. It is called from:
+   - launch and foreground (`RootView`)
+   - settings and mode changes
+   - periodic and activity completions and undo
+   - schedule writes (`saveScheduleChanges`)
+   - logged sets
+   - every notification action (the bridge calls `refresh` directly)
+   - background app refresh (`BackgroundRefresh`, `.backgroundTask(.appRefresh)`; iOS decides when it runs)
+2. **Refresh** (`NotificationScheduler.refresh`):
+   - Syncs delivery history: records a `.delivered` outcome for each delivered `anchor.*` notification that doesn't have one yet.
+   - Builds the planner inputs:
+     - profile, preferences, gym schedule and periodic tasks (due state from the injected `now`/`calendar`)
+     - timeline blocks for the next 7 days (`timelineBlocks`: role, and done when completed, skipped or the task is closed)
+     - gym-suppressed days (`gymSuppressedDays`: a workout with at least one set, or a gym reminder skipped)
+   - `NotificationPlanner.plan` produces **one-shot** requests over a rolling horizon:
+     - Gym, bedtime, blocks and tasks are planned 7 days ahead; movement 2 days ahead.
+     - Identifiers are stable per occurrence: `anchor.<kind>.<key>.<yyyyMMdd>`.
+     - Gym fires 10 minutes before the day's first open exercise block, otherwise at `gymHour` on gym weekdays. Nothing on trained or skipped days.
+     - Busy blocks get a reminder 10 minutes before they start, in every mode.
+     - Movement breaks are suppressed inside non-buffer blocks.
+     - Quiet hours delay everything except bedtime and block-timed reminders.
+     - Capped at 48: movement is dropped first, then the latest reminders.
+   - `NotificationPlanner.reconcile` diffs the plan against pending requests:
+     - removes planner-owned requests that aren't in the plan (including the weekly identifiers of older builds)
+     - adds new or changed requests
+     - leaves unchanged requests, snoozes and other apps' requests alone
+   - Requests are added only when authorized. Authorization is asked once, when the status is `.notDetermined`. Failures are logged to `AnchorLog.notifications`.
+3. **Respond** (`NotificationCenterBridge`, then `NotificationActionRouter`). Each request carries a `NotificationPayload` in `userInfo`: kind, reason, related IDs, planned time and category.
+   - **gym** (Start, +15, Skip): Start records `.started` and opens the Workout tab through `DeepLinkInbox`. Skip records `.skipped`, and the next refresh drops the day.
+   - **block** (Done, +15, Skip): Done calls `logActivityCompletion` (the same write as Today). Skip records `.skipped`.
+   - **bedtime** (Winding down, +15): records `.completed` only.
+   - **periodic task** (Done, Snooze, View): Done logs the completion.
+   - **movement and task batch:** Snooze, View.
+   - Snoozes keep the payload. There is one per original request (`anchor.snooze.<original>`), and bedtime snoozes ignore quiet hours.
+   - Outcomes record the payload's planned time. Unknown kinds never write completions.
+   - Every action records the delivery if it is missing, then reconciles.
+4. **Status.** `NotificationScheduler.status` gives on, not asked yet, denied in Settings, or all off, plus the next reminder. `NotificationSettingsView` shows it, with Open iOS Settings and Allow reminders actions.
+- **Interruption level:** gym and block reminders request `.timeSensitive`. Without the capability (D-03) iOS delivers them as normal.
+- **Tests:** `NotificationPlannerTests`, `NotificationSchedulerTests` (scheduler and bridge against `FakeNotificationCenter`), `NotificationActionRouterTests`.
+- **Not verifiable in the simulator:** real delivery timing, background refresh scheduling, lock-screen actions, Focus behavior.
 
 ## 10. History (V)
 

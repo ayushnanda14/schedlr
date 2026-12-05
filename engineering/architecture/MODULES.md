@@ -7,7 +7,7 @@ Labels: V = Verified · D = Documented · P = Proposed · U = Unknown. Paths are
 
 | Component | Source | Responsibility | Depends on | Label |
 |---|---|---|---|---|
-| `AnchorApp` | `AnchorApp.swift` | Creates the container. Installs the notification delegate, the notification categories and the theme. | AnchorSchema, NotificationCenterBridge, NotificationScheduler, AnchorTheme | V |
+| `AnchorApp` | `AnchorApp.swift` | Creates the container. Installs the notification delegate, the notification categories and the theme. Owns `DeepLinkInbox` and registers background app refresh. | AnchorSchema, NotificationCenterBridge, NotificationScheduler, BackgroundRefresh, DeepLinkInbox, AnchorTheme | V |
 | `RootView` | `Views/RootView.swift` | Owns `LocalSwiftDataStore` and `UndoCoordinator`. Seeds data, gates onboarding, refreshes notifications. | SeedData, NotificationScheduler, OnboardingView, ContentView | V |
 | `ContentView` / `AppTab` | `ContentView.swift` | TabView for the 5 tabs, the Settings sheet and the capture presentation state. | Tab views, AnchorChrome | V |
 
@@ -21,7 +21,7 @@ Labels: V = Verified · D = Documented · P = Proposed · U = Unknown. Paths are
 | `CaptureInterpreter` (+ `CaptureDraft.swift`) | `Domain/CaptureInterpreter.swift` | Local regex parsing of free text into a draft. Keeps edits the user already made. No NLP, LLM or network. | CaptureInterpreterTests | V |
 | `ObservationEngine` | `Domain/ObservationEngine.swift` | Turns facts into `[RoutineObservation]`. | ObservationEngineTests | V |
 | `SuggestionEngine` (+ `SuggestionDomain.swift`) | `Domain/SuggestionEngine.swift` | Turns observations into `RoutineSuggestion?`, with evidence and confidence bands. | indirectly via SuggestionCoordinatorTests | V |
-| `NotificationPlanner` (+ `NotificationPlanning.swift`) | `Domain/NotificationPlanner.swift` | Builds the notification plan from a preference snapshot: quiet hours, cap, batching, removal of stale requests. | NotificationPlannerTests | V |
+| `NotificationPlanner` (+ `NotificationPlanning.swift`) | `Domain/NotificationPlanner.swift` | Builds one-shot reminders over a rolling 7-day horizon (movement: 2 days) from preferences, gym days, tasks, timeline blocks and gym-suppressed days. Handles quiet hours, batching and the cap of 48, and `reconcile` diffs against pending requests. `NotificationPlanning.swift` holds kinds, actions, categories, outcomes, `NotificationPayload`, `ScheduledNotification` and `TimelineBlockReminder`. | NotificationPlannerTests | V |
 | `HistoryInsightQuery` (+ `HistoryInsights.swift`) | `Domain/HistoryInsightQuery.swift` | Builds the history insight snapshot. | HistoryInsightQueryTests | V |
 | Schedule / routine enums | `Domain/ScheduleDomain.swift`, `Domain/RoutineDomain.swift` | Enums plus `RoutineCatalog` (6 skincare steps). | — | V |
 | `TodaySnapshot`, `UndoToken`, `DurationFormatting` | `Domain/` | Value types and formatting. | — | V |
@@ -54,9 +54,12 @@ Labels: V = Verified · D = Documented · P = Proposed · U = Unknown. Paths are
 
 | Component | Source | Responsibility | Label |
 |---|---|---|---|
-| `NotificationScheduler` | `Services/NotificationScheduler.swift` | Registers categories, `refresh`/`refreshSoon`, asks for authorization lazily, schedules snoozes. | V |
-| `NotificationCenterBridge` | `Services/NotificationCenterBridge.swift` | `UNUserNotificationCenterDelegate`. Creates a store for each callback. | V |
-| `NotificationActionRouter` | `Services/NotificationActionRouter.swift` | Maps an action to a completion, snooze or outcome record. | V (NotificationActionRouterTests) |
+| `NotificationScheduler` | `Services/NotificationScheduler.swift` | Registers categories. `refreshSoon` merges bursts of calls; `refresh` syncs delivery history, builds planner inputs from the store, and reconciles. Also asks for authorization (once), reports `status`, and schedules snoozes. | V (NotificationSchedulerTests) |
+| `NotificationCenterClient` | `Services/NotificationCenterClient.swift` | The slice of `UNUserNotificationCenter` Anchor uses. `SystemNotificationCenter` is the adapter; `AnchorTests/FakeNotificationCenter.swift` is the in-memory fake. Also defines `NotificationAuthorization`, `NotificationStatus` and `DeliveredNotification`. | V |
+| `NotificationCenterBridge` | `Services/NotificationCenterBridge.swift` | `UNUserNotificationCenterDelegate`. `handle(actionIdentifier:delivered:now:calendar:)` records the delivery, routes the action, schedules snoozes, sets deep links, then reconciles. | V (NotificationSchedulerTests) |
+| `NotificationActionRouter` | `Services/NotificationActionRouter.swift` | Maps an action to its effect: periodic or block completion, skip, start, wind-down acknowledgement, or a snooze that keeps metadata. Records the outcome with the planned time. | V (NotificationActionRouterTests, NotificationSchedulerTests) |
+| `BackgroundRefresh` | `Services/BackgroundRefresh.swift` | Submits and runs the `BGAppRefreshTask` (`com.ayushnanda.Anchor.refresh`) that reconciles reminders. | V (code); scheduling by iOS is untested (U) |
+| `DeepLinkInbox` | `Services/DeepLinkInbox.swift` | `@Observable` tab request, from a notification action to `ContentView`. | V |
 
 ## Views (by tab)
 

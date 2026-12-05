@@ -16,7 +16,7 @@ Labels: **V** = Verified in source/config · **D** = Documented only · **P** = 
 | Persistence is SwiftData, with a store on disk at the default location. | `Anchor/AnchorApp.swift:11-18` | V |
 | Data stays local: no networking, CloudKit, analytics, Keychain, App Groups, entitlements or third-party SDKs. | grep for `URLSession`, `CloudKit`, `cloudKitDatabase`, `http`, `Analytics`, `groupContainer`, and no `*.entitlements` | V |
 | No SPM packages or other external dependencies. | `project.yml` and pbxproj | V |
-| The app uses local notifications (`UNUserNotificationCenter`), but there are no background tasks, App Intents or location access. | grep for `BGTaskScheduler`, `AppIntent`, `CoreLocation` (all empty) | V |
+| The app uses local notifications (`UNUserNotificationCenter`) and one background app refresh task (`com.ayushnanda.Anchor.refresh`, `UIBackgroundModes: fetch`, added by PLAN-003) that only reconciles reminders on the device. There are no App Intents and no location access. | `Services/BackgroundRefresh.swift`, `project.yml` info properties; grep for `AppIntent`, `CoreLocation` (empty) | V |
 | The UI uses iOS 26 APIs (tab bottom accessory) behind `#available` checks, with fallbacks. | `Anchor/ContentView.swift:68-80` | V |
 
 ## Project and build configuration
@@ -48,18 +48,19 @@ Results are in QUALITY.md.
 ```text
 AnchorApp (@main)
  ├─ init: ModelContainer(AnchorSchema.make(), on disk)  → fatalError on failure
- ├─ NotificationCenterBridge(context: mainContext)      → UNUserNotificationCenter.delegate
+ ├─ NotificationCenterBridge(context: mainContext, deepLinks) → UNUserNotificationCenter.delegate
  ├─ NotificationScheduler.registerCategories(); AnchorTheme.install()
- └─ WindowGroup { RootView() }.modelContainer(...)
+ ├─ WindowGroup { RootView().environment(deepLinks).modelContainer(...) }
+ └─ .backgroundTask(.appRefresh(BackgroundRefresh.identifier)) → reconcile reminders
       RootView
        ├─ @State store = LocalSwiftDataStore(context)    → .environment(store)
        ├─ @State undoCoordinator = UndoCoordinator()     → .environment(undoCoordinator)
        ├─ onAppear: SeedData.seedIfNeeded; onboarding gate; NotificationScheduler.refreshSoon
-       ├─ scenePhase .active → NotificationScheduler.refreshSoon
+       ├─ scenePhase .active → NotificationScheduler.refreshSoon; .background → BackgroundRefresh.schedule
        ├─ fullScreenCover(OnboardingView) while no non-deleted UserProfile
        └─ ContentView
             ├─ @State capture = AnchorCapturePresentation → .environment(capture)
-            ├─ TabView: Today · Workout · Tasks · Nutrition · Skincare
+            ├─ TabView: Today · Workout · Tasks · Nutrition · Skincare (DeepLinkInbox can select a tab)
             ├─ sheet: SettingsView (→ NotificationSettingsView, InsightsView)
             └─ iOS 26+: tabViewBottomAccessory(TodayBottomBar) on Today
 ```

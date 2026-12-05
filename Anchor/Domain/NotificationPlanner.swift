@@ -88,15 +88,46 @@ struct NotificationPlanner {
         snoozeFireDate(from: now, minutes: preferences.snoozeMinutes, kind: .periodicTask, preferences: preferences)
     }
 
-    /// Bedtime snoozes ignore quiet hours, since bedtime itself sits at their boundary.
+    /// Snoozes of reminders that quiet hours don't move (bedtime, and anything tied to a planned
+    /// block) aren't moved either; the rest are delayed out of quiet hours.
     func snoozeFireDate(
         from now: Date,
         minutes: Int,
         kind: NotificationKind,
+        relatedIDs: [UUID] = [],
         preferences: NotificationPreferenceSnapshot
     ) -> Date {
         let raw = now.addingTimeInterval(TimeInterval(minutes * 60))
-        return delayOutOfQuietHours(raw, preferences: preferences, allowingBedtime: kind == .bedtime)
+        let followsPlannedTime = kind == .bedtime || kind == .timeBlock || (kind == .gym && !relatedIDs.isEmpty)
+        return delayOutOfQuietHours(raw, preferences: preferences, allowingBedtime: followsPlannedTime)
+    }
+
+    /// Pending snoozes whose reason has gone: the gym day was trained or skipped, the block was
+    /// done or skipped, or the task is no longer due.
+    func staleSnoozes(
+        pending: [ScheduledNotification],
+        blocks: [TimelineBlockReminder],
+        gymSuppressedDays: Set<Date>,
+        tasks: [TaskReminder]
+    ) -> [String] {
+        let suppressed = Set(gymSuppressedDays.map { calendar.startOfDay(for: $0) })
+        let doneBlocks = Set(blocks.filter(\.isDone).map(\.id))
+        let notDueTasks = Set(tasks.filter { !$0.isDueTodayOrOverdue }.map(\.id))
+        return pending.filter { snooze in
+            guard snooze.identifier.hasPrefix(Self.snoozePrefix) else { return false }
+            let related = snooze.payload.relatedIDs
+            switch snooze.payload.kind {
+            case .gym:
+                let day = snooze.payload.plannedAt.map { calendar.startOfDay(for: $0) }
+                return day.map(suppressed.contains) == true || related.contains(where: doneBlocks.contains)
+            case .timeBlock:
+                return related.contains(where: doneBlocks.contains)
+            case .periodicTask:
+                return related.contains(where: notDueTasks.contains)
+            case .bedtime, .movement, .periodicTaskBatch, .unknown:
+                return false
+            }
+        }.map(\.identifier)
     }
 
     func identifier(kind: String, key: String, day: Date) -> String {
@@ -122,10 +153,13 @@ struct NotificationPlanner {
             let exerciseToday = blocks.filter { $0.role == .exercise && calendar.isDate($0.startAt, inSameDayAs: day) }
             // A completed or skipped exercise block means the day's training is settled.
             guard !exerciseToday.contains(where: \.isDone) else { return nil }
-            let exercise = exerciseToday
-                .filter { leadTime(before: $0.startAt) > now }
-                .min { $0.startAt < $1.startAt }
-            if let exercise {
+            if !exerciseToday.isEmpty {
+                // The block decides the time. Once its reminder time has passed there is nothing
+                // left to send; falling back to `gymHour` would ping mid-workout.
+                guard let exercise = exerciseToday
+                    .filter({ leadTime(before: $0.startAt) > now })
+                    .min(by: { $0.startAt < $1.startAt })
+                else { return nil }
                 return PlannedNotification(
                     identifier: id,
                     kind: .gym,

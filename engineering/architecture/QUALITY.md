@@ -11,7 +11,7 @@ Labels: V = Verified · D = Documented · P = Proposed · U = Unknown.
 | SwiftUI + SwiftData, iOS 17+, iPhone portrait | `project.yml` | V |
 | XcodeGen spec in `project.yml` | file present, `xcodegen` installed | V |
 | Reversibility: completions, captures, proposals and accepted suggestions can be undone | `UndoCoordinator`, undo methods in the store and coordinators, `rollbackJSON` | V |
-| Calm notifications: quiet hours, a cap of 24 pending, low-priority tasks batched, gentler wording in late-night mode | `NotificationPlanner` | V |
+| Calm notifications: quiet hours, a cap of 48 pending (movement dropped first), low-priority tasks batched, gentler wording tonight in late-night mode, movement suppressed during planned blocks, nothing for days already trained or skipped (PLAN-003) | `NotificationPlanner` | V |
 | Dynamic Type through Lato `relativeTo:` scaling; Reduce Motion respected | `AnchorFont`, `AnchorMotion` | V |
 | Accessibility identifiers (`AnchorAID`) for future UI tests | `docs/accessibility-qa.md`, used in the views | V/D |
 
@@ -20,7 +20,7 @@ Labels: V = Verified · D = Documented · P = Proposed · U = Unknown.
 | Goal | Current state | Label |
 |---|---|---|
 | **Data integrity**: routines and history must not disappear unexpectedly | Soft delete and event-sourced completions help. Since PLAN-002: versioned schema with fixture migration tests (ADR-001), a non-destructive error screen if the store can't open, and save failures logged. | V |
-| **Predictable date behavior** | `AnchorClock` is injectable and used in the store and coordinators. `PeriodicTask` due logic now has `now:`/`calendar:` forms (PLAN-002), but the properties still use the real clock. Many other sites bypass it with `Date()` / `Calendar.current`, so those paths cannot be tested with a fixed clock: the `PeriodicTask` convenience properties, `DailyChecklistItem.isCompletedToday`, `GymDay.split`, `WorkoutProgression`, weight/skincare/workout writes, `SmartTodayList`, and the `NotificationScheduler` default. | V |
+| **Predictable date behavior** | `AnchorClock` is injectable and used in the store and coordinators. `PeriodicTask` due logic now has `now:`/`calendar:` forms (PLAN-002), but the properties still use the real clock. Many other sites bypass it with `Date()` / `Calendar.current`, so those paths cannot be tested with a fixed clock: the `PeriodicTask` convenience properties, `DailyChecklistItem.isCompletedToday`, `GymDay.split`, `WorkoutProgression`, weight/skincare/workout writes, `SmartTodayList`, and the `NotificationScheduler` default `now` at call sites (it now passes `now`/`calendar` through, PLAN-003). | V |
 | **Time-zone and DST behavior** | Not analysed. | U |
 | **Responsiveness** | Composers and engines are called from view code. No profiling has been done. | U |
 | **Accessibility** | Manual QA script exists (`docs/accessibility-qa.md`). No automated checks. | D |
@@ -29,11 +29,11 @@ Labels: V = Verified · D = Documented · P = Proposed · U = Unknown.
 
 ## Test inventory (V)
 
-As of PLAN-002 there are 18 test classes and 112 tests: 1 skipped (the fixture generator) and 2 known failures (TD-012). The baseline at `8da4ee3` was 89 tests, with 87 passing. They are in-memory containers plus `FixedAnchorClock` for the repository and coordinator tests, and pure inputs for the engine tests.
+As of PLAN-003 there are 19 test classes and 165 tests: 1 skipped (the fixture generator) and 2 known failures (TD-012). PLAN-002 ended at 112. The baseline at `8da4ee3` was 89 tests, with 87 passing. They are in-memory containers plus `FixedAnchorClock` for the repository and coordinator tests, and pure inputs for the engine tests.
 
 | Covered | Not covered |
 |---|---|
-| AvailabilityCalculator, PlannerEngine, CaptureInterpreter, ObservationEngine, NotificationPlanner, HistoryInsightQuery, Capture/Proposal/Suggestion coordinators, ScheduleRepository, completion undo, routine history, notification action router; **since PLAN-002:** StreakMath, PeriodicTask due logic, SeedData idempotency and backfills, schema migration from the v0 and init-commit fixtures, plus rollback to the pre-versioning container | TodayComposer, WorkoutProgression, NutritionMath, SkincareRotation, SuggestionEngine on its own, GymDay, late-night reset. There is no UI test target. |
+| AvailabilityCalculator, PlannerEngine, CaptureInterpreter, ObservationEngine, NotificationPlanner, HistoryInsightQuery, Capture/Proposal/Suggestion coordinators, ScheduleRepository, completion undo, routine history, notification action router; **since PLAN-002:** StreakMath, PeriodicTask due logic, SeedData idempotency and backfills, schema migration from the v0 and init-commit fixtures, plus rollback to the pre-versioning container; **since PLAN-003:** notification scheduler and bridge against a fake center (reconciliation, snoozes, actions, delivery history, authorization), horizon and plan-driven planner rules | TodayComposer, WorkoutProgression, NutritionMath, SkincareRotation, SuggestionEngine on its own, GymDay, late-night reset. There is no UI test target. |
 
 These numbers were last run 2026-12-06 on `platform=iOS Simulator,name=iPhone 17,OS=26.5`.
 

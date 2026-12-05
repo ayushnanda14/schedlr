@@ -45,10 +45,18 @@ enum NotificationScheduler {
     }
 
     private static var scheduledRefresh: Task<Void, Never>?
+    /// The latest refresh. Each refresh waits for the one before it, so two never interleave their
+    /// reads of pending requests with each other's adds and removes.
+    private static var lastRefresh: Task<Void, Never>?
+
+    /// Off inside the unit-test host, so store writes in tests never reach the real notification
+    /// center. Tests call `refresh` directly with a fake center.
+    static let automaticRefreshEnabled = ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] == nil
 
     /// Coalesces bursts of writes (a replan saves many blocks) into one refresh shortly after the
     /// last one. The task keeps the context's container alive until it has run.
     static func refreshSoon(context: ModelContext) {
+        guard automaticRefreshEnabled else { return }
         scheduledRefresh?.cancel()
         let container = context.container
         scheduledRefresh = Task {
@@ -59,11 +67,36 @@ enum NotificationScheduler {
         }
     }
 
+    /// Reconciles reminders with the store. Calls are serialized: each one starts after the previous
+    /// has finished. `mayRequestAuthorization` is false in the background, where no prompt can show.
     static func refresh(
         context: ModelContext,
         center: any NotificationCenterClient = SystemNotificationCenter.shared,
         now: Date = Date(),
-        calendar: Calendar = .current
+        calendar: Calendar = .current,
+        mayRequestAuthorization: Bool = true
+    ) async {
+        let previous = lastRefresh
+        let current = Task {
+            await previous?.value
+            await performRefresh(
+                context: context,
+                center: center,
+                now: now,
+                calendar: calendar,
+                mayRequestAuthorization: mayRequestAuthorization
+            )
+        }
+        lastRefresh = current
+        await current.value
+    }
+
+    private static func performRefresh(
+        context: ModelContext,
+        center: any NotificationCenterClient,
+        now: Date,
+        calendar: Calendar,
+        mayRequestAuthorization: Bool
     ) async {
         ensurePreferences(in: context)
         ensureReminderKeys(in: context)
@@ -75,10 +108,10 @@ enum NotificationScheduler {
         let schedule = ((try? context.fetch(FetchDescriptor<GymScheduleDay>())) ?? []).filter { !$0.isDeleted }
         let tasks = ((try? context.fetch(FetchDescriptor<PeriodicTask>())) ?? []).filter { !$0.isDeleted }
 
-        let horizon = DateInterval(
-            start: calendar.startOfDay(for: now),
-            duration: TimeInterval(NotificationPlanner.horizonDays * 24 * 60 * 60)
-        )
+        // Calendar days, not 24-hour multiples, so a DST change doesn't shorten the horizon.
+        let start = calendar.startOfDay(for: now)
+        let end = calendar.date(byAdding: .day, value: NotificationPlanner.horizonDays, to: start) ?? start
+        let horizon = DateInterval(start: start, end: max(start, end))
         let events = ((try? context.fetch(FetchDescriptor<NotificationEvent>())) ?? []).filter { !$0.isDeleted }
 
         await refresh(
@@ -90,7 +123,8 @@ enum NotificationScheduler {
             gymSuppressedDays: gymSuppressedDays(context: context, skipEvents: events, calendar: calendar),
             center: center,
             now: now,
-            calendar: calendar
+            calendar: calendar,
+            mayRequestAuthorization: mayRequestAuthorization
         )
     }
 
@@ -103,9 +137,11 @@ enum NotificationScheduler {
         gymSuppressedDays: Set<Date> = [],
         center: any NotificationCenterClient = SystemNotificationCenter.shared,
         now: Date = Date(),
-        calendar: Calendar = .current
+        calendar: Calendar = .current,
+        mayRequestAuthorization: Bool = true
     ) async {
         let planner = NotificationPlanner(calendar: calendar)
+        let taskReminders = tasks.map { taskReminder($0, now: now, calendar: calendar) }
         let snapshot = preferences?.snapshot ?? .default
         let planned: [PlannedNotification]
         if let profile, let preferences, preferences.anyEnabled {
@@ -117,7 +153,7 @@ enum NotificationScheduler {
                 gymDays: schedule.map {
                     GymReminderDay(weekday: $0.weekday, title: $0.splitDay.displayName, isRest: $0.splitDay == .rest)
                 },
-                tasks: tasks.map { taskReminder($0, now: now, calendar: calendar) },
+                tasks: taskReminders,
                 blocks: blocks,
                 gymSuppressedDays: gymSuppressedDays
             )
@@ -127,12 +163,19 @@ enum NotificationScheduler {
 
         let pending = await center.pendingNotifications()
         let changes = planner.reconcile(pending: pending, planned: planned)
-        if !changes.remove.isEmpty {
-            center.removePending(identifiers: changes.remove)
+        let staleSnoozes = planner.staleSnoozes(
+            pending: pending,
+            blocks: blocks,
+            gymSuppressedDays: gymSuppressedDays,
+            tasks: taskReminders
+        )
+        let remove = changes.remove + staleSnoozes
+        if !remove.isEmpty {
+            center.removePending(identifiers: remove)
         }
 
         guard profile != nil, let preferences, preferences.anyEnabled else { return }
-        guard await isAuthorized(center: center) else { return }
+        guard await isAuthorized(center: center, mayRequest: mayRequestAuthorization) else { return }
 
         for item in changes.add {
             do {
@@ -333,11 +376,12 @@ enum NotificationScheduler {
 
     // MARK: - Authorization
 
-    private static func isAuthorized(center: any NotificationCenterClient) async -> Bool {
+    private static func isAuthorized(center: any NotificationCenterClient, mayRequest: Bool) async -> Bool {
         switch await center.authorizationStatus() {
         case .authorized, .provisional, .ephemeral:
             return true
         case .notDetermined:
+            guard mayRequest else { return false }
             do {
                 return try await center.requestAuthorization()
             } catch {
