@@ -38,4 +38,5 @@ A plan is not approval. "Approved" requires an explicit yes from the user. Appro
 
 | Plan | Title | Status | ADRs | Change record |
 |---|---|---|---|---|
-| — | _No plans yet_ | — | — | — |
+| [PLAN-001](PLAN-001-adaptive-execution-roadmap.md) | Adaptive execution roadmap (phases 0–6, spikes S-1…S-3, decisions D-01…D-07) | Approved (direction) | to be drafted per decision | — |
+| [PLAN-002](PLAN-002-phase-0-safety-net.md) | Phase 0: safety net (versioned schema, failure visibility, tests, repo hygiene) | In progress | ADR-001 (to draft) | — |

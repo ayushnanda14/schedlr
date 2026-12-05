@@ -1,0 +1,136 @@
+# PLAN-002: Phase 0 — Safety net
+
+- **Status:** In progress
+- **Created:** 2026-12-06
+- **Approved:** 2026-12-06. The user replied "Approve as recommended". Approved options: keep `AGENTS.md`/`docs/` tracked (remove them from `.gitignore`), add a store-open error screen, include the dead-code cleanup. ADR-001 still needs the user to accept it once it is drafted, before step 4.
+- **Related:** PLAN-001 §4 Phase 0. Tech-debt items TD-001, TD-003, TD-004, TD-005, TD-006, TD-007, TD-009. ADR candidate C-03. `.claude/rules/swiftdata.md`, `.claude/rules/testing-and-build.md`.
+
+## Goal
+
+Make the later phases safe for the data already on the phone. Version the schema before any model changes. Make save and open failures visible instead of silent. Pin down the date and streak logic with tests. Clean up the repo so builds don't dirty git.
+
+Normal app behavior should not change. The only new user-visible surface appears when the store can't be opened (step 5).
+
+## Acceptance criteria
+
+- [ ] A baseline build and test run is recorded before any change, with exact results.
+- [ ] `.derivedData/` is no longer tracked, and building no longer changes `git status`.
+- [ ] The app opens its store through `Schema(versionedSchema: AnchorSchemaV1.self)` and `AnchorMigrationPlan`, and the V1 model list is identical to today's 27 models.
+- [ ] A test opens a **store file created by the current, pre-change build** with the new versioned container, and confirms the representative records survive.
+- [ ] Every save site either handles errors or logs them with `os.Logger`. No `try? …save()` remains.
+- [ ] If the container can't open, the app logs the error and shows a non-destructive error screen. It does not crash, and it never deletes or resets the store.
+- [ ] There are new deterministic tests for `StreakMath`, `PeriodicTask` due logic, and `SeedData` idempotency, all using a fixed clock or calendar.
+- [ ] All existing tests still pass, or any failure that was already in the baseline is recorded and left alone.
+
+## Current state (evidence, verified 2026-12-06 at `8da4ee3`)
+
+- **Container:** `AnchorApp.swift:11-18` builds `Schema` from `AnchorSchema.make()` (a flat list of 27 models). Errors go to `fatalError`. There is no `VersionedSchema` or `SchemaMigrationPlan` anywhere.
+- **Other `AnchorSchema.make()` callers:** `PreviewContainer.swift:7-10` (`try!`, in memory) and every test `setUp` (in memory).
+- **Save sites, 10 direct plus 10 indirect:**
+  - `LocalSwiftDataStore.swift:58, 117, 512` (`try?`)
+  - `ScheduleRepository.swift:371` (`try?`)
+  - `NotificationScheduler.swift:144, 155` (`try?`)
+  - `TodayView.swift:623, 675` (`try?`)
+  - `RootView.swift:54` (throws)
+  - `SeedData.swift:26` (throws, but its caller `RootView.swift:34` uses `try?`)
+  - `SuggestionCoordinator` calls `store.save()` 10 times. That routes through `LocalSwiftDataStore.save()` at :512.
+- **Logging:** none. Nothing uses `os.Logger`.
+- **PeriodicTask due logic:** `nextDueDate`, `isOverdue`, `isDueTodayOrOverdue`, `daysOverdue` and `isSeverelyOverdue` call `Date()` and `Calendar.current` directly. There are 30 references outside the model.
+- **StreakMath:** pure, with `calendar` defaulting to `.current`. It has no tests.
+- **Dead code:** `DailyChecklistItem.toggleCompletion`, `completeToday` and `undoTodayCompletion` have no callers. `PlaceholderTabView` is only referenced by its own preview.
+- **Git:** `.derivedData/` has 4,351 tracked files. `AGENTS.md` and `docs/` are tracked but listed in `.gitignore`.
+- **Tests:** XCTest only. In-memory containers. `FixedAnchorClock`. The `AnchorTests` target has no resources configured in `project.yml`.
+
+## Impact
+
+- **Direct:**
+  - `AnchorApp.swift`
+  - `Models/AnchorSchema.swift`, which becomes the versioned schema plus the migration plan
+  - `Utilities/PreviewContainer.swift`
+  - `Services/LocalSwiftDataStore.swift`, `ScheduleRepository.swift`, `NotificationScheduler.swift`, `SeedData.swift` (save handling)
+  - `Views/RootView.swift`, `Views/TodayView.swift` (save handling)
+  - `Models/PeriodicTask.swift` (new `now:`/`calendar:` overloads, behavior unchanged)
+  - `Models/DailyChecklistItem.swift`, where the dead methods are removed. The **persisted property `streakIncrementedOn` stays**.
+  - `Views/PlaceholderTabView.swift`, which is deleted
+  - a new `Utilities/AnchorLog.swift`
+  - a new store-error view
+  - `project.yml`, which gains test resources
+  - `.gitignore`
+- **Indirect:** every test `setUp` that calls `AnchorSchema.make()`. This keeps working if `make()` is kept as a wrapper.
+- **Persistence:** **this touches the on-disk store.** If V1 differs from the current store in any way, the app won't open its data. Mitigations: V1 lists exactly the same types; the fixture test runs before the app change ships; there is no destructive fallback.
+- **Dates and time:** no behavior change. The new overloads only add injection points.
+- **Notifications, permissions, privacy:** none. `os.Logger` writes to the device's unified log only, so there is no network use. Logs must not contain personal record content, only error descriptions and model type names.
+- **Accessibility and UX states:** the new store-error screen needs Dynamic Type, VoiceOver and light/dark support.
+
+## Options considered
+
+### Versioning approach
+- **A. V1 lists the existing top-level model types (recommended).** `enum AnchorSchemaV1: VersionedSchema { static let versionIdentifier = Schema.Version(1, 0, 0); static var models = [UserProfile.self, …] }`. This is a small diff, and the model code stays where it is. Cost: when V2 arrives, V1 must first be **frozen** by copying the V1 model definitions into the `AnchorSchemaV1` namespace. The V2 plan must do that, and the ADR will record the rule.
+- **B. Freeze now.** Move all 27 `@Model` classes inside `AnchorSchemaV1` and add `typealias`es. The diff is large. There is also a risk (**U**) that nesting changes SwiftData's entity names and breaks store compatibility. Rejected for Phase 0.
+
+### Container open failure
+- **A. Non-destructive error screen plus log (recommended).** The screen says "Anchor couldn't open your data. Nothing has been deleted." and shows the error code. There is no reset button.
+- **B. Keep `fatalError`, add a log line first.** No UI work, but the app stays in a crash loop.
+
+### Migration fixture
+- **A. Commit a binary fixture store (recommended).** A one-time generator test is skipped by default and is enabled with an environment variable. It writes a store with representative records, made from the **current** code before any schema change. The store is checkpointed into one `.store` file and added as an `AnchorTests` resource through `project.yml`, followed by `xcodegen generate`.
+- **B. Build the fixture at test time.** Rejected: it would be built with the new code, so it can't prove that old stores open.
+
+## Decisions required
+
+| Decision | Recommendation | Status |
+|---|---|---|
+| ADR-001: Versioned SwiftData schema and migration policy (C-03): V1 approach A, freeze-on-V2 rule, migration test required for every schema change, no destructive fallback | Accept | ADR to draft as Proposed in step 3. It needs your approval before step 4. |
+| `AGENTS.md` and `docs/`: keep them tracked by removing them from `.gitignore`, or untrack them? | Keep them tracked. `CLAUDE.md` and the engineering docs cite them. | Approved 2026-12-06 |
+| Store-open failure behavior | Option A (error screen) | Approved 2026-12-06 |
+| Include the dead-code cleanup (TD-006 methods, TD-009 `PlaceholderTabView`) in this phase | Include it. It's small and has been verified unused. | Approved 2026-12-06 |
+
+## Implementation steps
+
+Each step is its own commit and can be reviewed on its own.
+
+1. **Baseline (read-only).** Run `xcodebuild test -project Anchor.xcodeproj -scheme Anchor -destination 'platform=iOS Simulator,name=iPhone 15' -derivedDataPath /tmp/anchor-dd`. Record the exact results in this plan. Any test that already fails gets a note and is left as is.
+2. **Repo hygiene.** Run `git rm -r --cached .derivedData` and apply the agreed `.gitignore` change. Only the git index changes; no source changes.
+3. **Fixture first.**
+   - Add the skipped fixture-generator test.
+   - Generate the fixture with the **unchanged** schema: profile, checklist items with completion events, periodic tasks with events, a workout session with set logs, one TimeBlock/PlanTask, preferences, and a suggestion record.
+   - Add it as a test resource in `project.yml` and run `xcodegen generate`. Check that the generated diff contains only the resource. Re-check that the signing team is unchanged.
+   - Draft ADR-001 as Proposed.
+4. **Versioned schema** (after ADR-001 is accepted).
+   - Add `AnchorSchemaV1` and `AnchorMigrationPlan` (schemas `[V1]`, stages `[]`).
+   - Keep `AnchorSchema.make()` returning `Schema(versionedSchema: AnchorSchemaV1.self)`, so tests and previews don't change.
+   - Pass `migrationPlan:` in `AnchorApp`.
+   - Add a test that opens a copy of the fixture with the new container and checks record counts and key fields, including the `WorkoutSession` → `SetLog` relationship.
+5. **Failure visibility.**
+   - Add `AnchorLog` with `Logger(subsystem: "com.ayushnanda.Anchor", category: "persistence")`.
+   - Replace every `try? …save()` with a do/catch that logs. Keep current control flow (no new user-facing errors), except for container open.
+   - Replace the `fatalError` with the store-error screen.
+6. **Tests for date and streak logic.**
+   - Add `PeriodicTask` overloads `nextDueDate(now:calendar:)` and the rest. The existing properties delegate to them with `Date()`, so behavior is unchanged.
+   - Add tests for `StreakMath` (consecutive days, gap, undo, deleted events), `PeriodicTask` (never completed, due today, overdue, severely overdue), and `SeedData` (seeding twice adds no duplicates; backfills are idempotent).
+7. **Dead-code cleanup** (if approved). Remove the unused `DailyChecklistItem` methods (keep the property) and `PlaceholderTabView`.
+8. **Close.**
+   - Run the full test run again and compare with step 1.
+   - Have the `reviewer` agent check the diff.
+   - Update `PERSISTENCE.md` (versioned schema), `QUALITY.md` (tests), and TD-001/003/004/006/007/009 statuses.
+   - Write the change record.
+
+## Validation
+
+- Run the full `AnchorTests` suite after each step from 3 onward, using the step 1 command.
+- The fixture migration test must pass before step 4 is considered done.
+- **Device check (manual, by you):** install the step 4 build over the current build on your iPhone. Confirm that existing history, streaks and workouts are intact before continuing. Back up the phone first. I can't do this check from here.
+- Run `git status` after a build and confirm `.derivedData/` no longer shows up.
+
+## Risks and rollback
+
+| Risk | Mitigation and rollback |
+|---|---|
+| V1 doesn't match the existing on-device store, so the store won't open | The fixture test catches this before install, and the device check catches it before you rely on the build. The error screen (step 5) means no crash loop and no deletion. Rollback: reinstall the previous build. The store is untouched because no migration stage ran. |
+| SwiftData's behavior when an unversioned store is opened through a migration plan whose only schema is V1 is **U** | Proven or disproven by the fixture test in step 4. If it fails, stop and revisit the approach. Don't work around it. |
+| The `xcodegen generate` diff resets the signing team or other settings | Inspect the generated diff, as AGENTS.md notes. You re-select the team. |
+| The fixture captures personal data | It is built from synthetic records only, never from your device store. |
+
+## Outcome
+
+_(filled at Done)_
