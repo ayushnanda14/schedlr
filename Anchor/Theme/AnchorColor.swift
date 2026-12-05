@@ -2,56 +2,59 @@ import SwiftUI
 import UIKit
 
 enum AnchorColor {
-    // Vermillion isolate: near-neutral surfaces, one saturated accent.
-    static let background = adaptive(light: 0xF6F4F1, dark: 0x0D0D0E)
-    static let backgroundWash = background
-    static let surface = adaptive(light: 0xFFFFFF, dark: 0x161617)
-    static let surfaceMuted = adaptive(light: 0xEFECE7, dark: 0x1C1C1D)
-    static let textPrimary = adaptive(light: 0x292724, dark: 0xE5E4E1)
-    static let textSecondary = adaptive(light: 0x96938C, dark: 0x7A7873)
-    static let border = adaptive(light: 0xE6E3DE, dark: 0x262627)
-    static let brand = adaptive(light: 0xB8451F, dark: 0xE0522E)
-    static let brandSoft = adaptive(light: 0xFBE6DE, dark: 0x211613)
-    static let brandDeep = brand
-    static let onBrand = adaptive(light: 0xFFF8F5, dark: 0xFFF4F0)
-    static let accentAttention = adaptive(light: 0xB86A1C, dark: 0xE0A15A)
-    static let accentAttentionSoft = adaptive(light: 0xF4E4CC, dark: 0x3A2F20)
-    static let accentInfo = textSecondary
-    static let danger = adaptive(light: 0xA43B32, dark: 0xE08B84)
-    static let focusRing = brand
-
-    static var uiBackground: UIColor { ui(light: 0xF6F4F1, dark: 0x0D0D0E) }
-    static var uiSurface: UIColor { ui(light: 0xFFFFFF, dark: 0x161617) }
-    static var uiSurfaceMuted: UIColor { ui(light: 0xEFECE7, dark: 0x1C1C1D) }
-    static var uiBrand: UIColor { ui(light: 0xB8451F, dark: 0xE0522E) }
-    static var uiBrandSoft: UIColor { ui(light: 0xFBE6DE, dark: 0x211613) }
-    static var uiOnBrand: UIColor { ui(light: 0xFFF8F5, dark: 0xFFF4F0) }
-    static var uiTextPrimary: UIColor { ui(light: 0x292724, dark: 0xE5E4E1) }
-    static var uiTextSecondary: UIColor { ui(light: 0x96938C, dark: 0x7A7873) }
-    static var uiBorder: UIColor { ui(light: 0xE6E3DE, dark: 0x262627) }
-
-    static let isolatePage = background
-    static let isolateSurface = surface
-    static let isolateBorder = border
-    static let isolateBorderAccent = brand
-    static let isolateTextPrimary = textPrimary
-    static let isolateTextSecondary = textSecondary
-    static let isolateAccent = brand
-    static let isolateAccentTint = brandSoft
-
-    static var uiIsolatePage: UIColor { uiBackground }
-    static var uiIsolateSurface: UIColor { uiSurface }
-    static var uiIsolateBorder: UIColor { uiBorder }
-    static var uiIsolateAccent: UIColor { uiBrand }
-    static var uiIsolateAccentTint: UIColor { uiBrandSoft }
-
-    static func adaptive(light: UInt32, dark: UInt32) -> Color {
-        Color(uiColor: ui(light: light, dark: dark))
+    // Light green identity on quiet, faintly green neutrals. See docs/design-system.md.
+    // Contrast (WCAG): every text token is at least 4.5:1 on background and surface,
+    // in light and dark. `accent` is a fill only: never text, never the sole signal.
+    private enum Hex {
+        static let background: (UInt32, UInt32) = (0xF5F7F3, 0x0D110E)
+        static let surface: (UInt32, UInt32) = (0xFFFFFF, 0x161B17)
+        static let surfaceMuted: (UInt32, UInt32) = (0xECF0E9, 0x1D231E)
+        static let textPrimary: (UInt32, UInt32) = (0x1D2620, 0xE4EAE4)
+        static let textSecondary: (UInt32, UInt32) = (0x5F6A61, 0x9AA59C)
+        static let border: (UInt32, UInt32) = (0xDFE5DC, 0x283029)
+        static let accent: (UInt32, UInt32) = (0xA6DD8F, 0x6FBF5E)
+        static let accentStrong: (UInt32, UInt32) = (0x2E7A3C, 0x8FD67E)
+        static let accentSoft: (UInt32, UInt32) = (0xE4F3DD, 0x1B2A1C)
+        static let onAccent: (UInt32, UInt32) = (0x1D2620, 0x0F1E10)
+        static let onAccentStrong: (UInt32, UInt32) = (0xFFFFFF, 0x0F1E10)
+        static let attention: (UInt32, UInt32) = (0x9A5A0E, 0xE2A660)
+        static let attentionSoft: (UInt32, UInt32) = (0xF6EAD6, 0x33281A)
+        static let danger: (UInt32, UInt32) = (0xA83A30, 0xEE8F86)
     }
 
-    static func ui(light: UInt32, dark: UInt32) -> UIColor {
+    static let background = adaptive(Hex.background)
+    static let surface = adaptive(Hex.surface)
+    static let surfaceMuted = adaptive(Hex.surfaceMuted)
+    static let textPrimary = adaptive(Hex.textPrimary)
+    static let textSecondary = adaptive(Hex.textSecondary)
+    static let border = adaptive(Hex.border)
+    /// Light green fill: progress, the Now marker, selected chips (with `onAccent` text).
+    static let accent = adaptive(Hex.accent)
+    /// Deep green for text, icons, tint and the primary button.
+    static let accentStrong = adaptive(Hex.accentStrong)
+    /// Faint green wash for selected rows and the Now card.
+    static let accentSoft = adaptive(Hex.accentSoft)
+    static let onAccent = adaptive(Hex.onAccent)
+    static let onAccentStrong = adaptive(Hex.onAccentStrong)
+    static let attention = adaptive(Hex.attention)
+    static let attentionSoft = adaptive(Hex.attentionSoft)
+    static let danger = adaptive(Hex.danger)
+
+    static var uiBackground: UIColor { ui(Hex.background) }
+    static var uiSurface: UIColor { ui(Hex.surface) }
+    static var uiSurfaceMuted: UIColor { ui(Hex.surfaceMuted) }
+    static var uiAccentStrong: UIColor { ui(Hex.accentStrong) }
+    static var uiTextPrimary: UIColor { ui(Hex.textPrimary) }
+    static var uiTextSecondary: UIColor { ui(Hex.textSecondary) }
+    static var uiBorder: UIColor { ui(Hex.border) }
+
+    private static func adaptive(_ pair: (light: UInt32, dark: UInt32)) -> Color {
+        Color(uiColor: ui(pair))
+    }
+
+    private static func ui(_ pair: (light: UInt32, dark: UInt32)) -> UIColor {
         UIColor { traits in
-            UIColor(hex: traits.userInterfaceStyle == .dark ? dark : light)
+            UIColor(hex: traits.userInterfaceStyle == .dark ? pair.dark : pair.light)
         }
     }
 }

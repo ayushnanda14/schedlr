@@ -9,7 +9,7 @@ struct StoreUnavailableView: View {
             VStack(alignment: .leading, spacing: AnchorSpacing.md) {
                 Image(systemName: "externaldrive.badge.exclamationmark")
                     .font(.system(size: 40))
-                    .foregroundStyle(AnchorColor.accentAttention)
+                    .foregroundStyle(AnchorColor.attention)
                     .accessibilityHidden(true)
 
                 Text("Anchor couldn't open your data")

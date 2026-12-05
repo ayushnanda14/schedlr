@@ -471,10 +471,10 @@ private struct FlowChips: View {
                     .font(.caption)
                     .padding(.horizontal, 10)
                     .padding(.vertical, 6)
-                    .background(item.inferred ? AnchorColor.brandSoft : AnchorColor.surfaceMuted)
+                    .background(item.inferred ? AnchorColor.accentSoft : AnchorColor.surfaceMuted)
                     .clipShape(Capsule())
                     .overlay(
-                        Capsule().strokeBorder(item.inferred ? AnchorColor.brand.opacity(0.25) : AnchorColor.border, lineWidth: 1)
+                        Capsule().strokeBorder(item.inferred ? AnchorColor.accentStrong.opacity(0.25) : AnchorColor.border, lineWidth: 1)
                     )
                 }
                 .buttonStyle(.plain)

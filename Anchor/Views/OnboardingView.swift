@@ -53,7 +53,7 @@ struct OnboardingView: View {
             .background(AnchorScreenBackground())
             .navigationBarTitleDisplayMode(.inline)
         }
-        .tint(AnchorColor.brand)
+        .tint(AnchorColor.accentStrong)
     }
 }
 

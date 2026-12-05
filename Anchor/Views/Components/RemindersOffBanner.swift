@@ -10,9 +10,9 @@ struct RemindersOffBanner: View {
             HStack(alignment: .center, spacing: 8) {
                 Image(systemName: "bell.slash")
                     .font(AnchorFont.captionEmphasized)
-                    .foregroundStyle(AnchorColor.brand)
+                    .foregroundStyle(AnchorColor.accentStrong)
                     .frame(width: 28, height: 28)
-                    .background(AnchorColor.brandSoft)
+                    .background(AnchorColor.accentSoft)
                     .clipShape(Circle())
                     .accessibilityHidden(true)
                 Text("Reminders are off. Turn them on in Settings.")

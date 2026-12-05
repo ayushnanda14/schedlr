@@ -65,7 +65,7 @@ struct ContentView: View {
                 }
                 .tag(AppTab.skincare)
         }
-        .tint(AnchorColor.brand)
+        .tint(AnchorColor.accentStrong)
         .background(AnchorColor.background)
         .anchorTabViewChrome()
 

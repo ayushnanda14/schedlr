@@ -22,7 +22,7 @@ struct RootView: View {
                     }
             } else {
                 ProgressView()
-                    .tint(AnchorColor.brand)
+                    .tint(AnchorColor.accentStrong)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .background(AnchorScreenBackground())
             }

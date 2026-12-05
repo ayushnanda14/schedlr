@@ -47,8 +47,8 @@ struct ExerciseLogCard: View {
                     .font(AnchorFont.captionEmphasized)
                     .padding(.horizontal, 8)
                     .padding(.vertical, 4)
-                    .background(AnchorColor.brandSoft)
-                    .foregroundStyle(AnchorColor.brandDeep)
+                    .background(AnchorColor.accentSoft)
+                    .foregroundStyle(AnchorColor.accentStrong)
                     .clipShape(Capsule())
             }
 

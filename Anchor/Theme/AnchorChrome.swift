@@ -65,7 +65,7 @@ struct StatusPill: View {
 
     enum Tone {
         case neutral
-        case brand
+        case accent
         case attention
     }
 
@@ -87,24 +87,24 @@ struct StatusPill: View {
     private var foreground: Color {
         switch tone {
         case .neutral: return AnchorColor.textSecondary
-        case .brand: return AnchorColor.brand
-        case .attention: return AnchorColor.accentAttention
+        case .accent: return AnchorColor.accentStrong
+        case .attention: return AnchorColor.attention
         }
     }
 
     private var background: Color {
         switch tone {
         case .neutral: return AnchorColor.surfaceMuted
-        case .brand: return AnchorColor.brandSoft
-        case .attention: return AnchorColor.accentAttentionSoft
+        case .accent: return AnchorColor.accentSoft
+        case .attention: return AnchorColor.attentionSoft
         }
     }
 
     private var border: Color {
         switch tone {
         case .neutral: return AnchorColor.border
-        case .brand: return AnchorColor.brand.opacity(0.35)
-        case .attention: return AnchorColor.accentAttention.opacity(0.28)
+        case .accent: return AnchorColor.accentStrong.opacity(0.35)
+        case .attention: return AnchorColor.attention.opacity(0.28)
         }
     }
 }
@@ -130,16 +130,16 @@ struct AnchorCompactActionButton: View {
         Button(action: action) {
             Text(title)
                 .font(AnchorFont.captionEmphasized)
-                .foregroundStyle(isProminent ? AnchorColor.brand : AnchorColor.textSecondary)
+                .foregroundStyle(isProminent ? AnchorColor.accentStrong : AnchorColor.textSecondary)
                 .lineLimit(1)
                 .fixedSize(horizontal: true, vertical: false)
                 .padding(.horizontal, 14)
                 .padding(.vertical, 7)
-                .background(isProminent ? AnchorColor.brandSoft : AnchorColor.surfaceMuted)
+                .background(isProminent ? AnchorColor.accentSoft : AnchorColor.surfaceMuted)
                 .clipShape(Capsule())
                 .overlay(
                     Capsule()
-                        .strokeBorder(isProminent ? AnchorColor.brand.opacity(0.35) : AnchorColor.border, lineWidth: 1)
+                        .strokeBorder(isProminent ? AnchorColor.accentStrong.opacity(0.35) : AnchorColor.border, lineWidth: 1)
                 )
                 .contentShape(Capsule())
         }
@@ -154,7 +154,7 @@ extension View {
     }
 
     func anchorScreen() -> some View {
-        tint(AnchorColor.brand)
+        tint(AnchorColor.accentStrong)
             .background(AnchorScreenBackground())
     }
 
@@ -166,8 +166,8 @@ extension View {
     }
 
     func anchorChoiceChip(selected: Bool) -> some View {
-        background(selected ? AnchorColor.brandSoft : AnchorColor.surfaceMuted)
-            .foregroundStyle(selected ? AnchorColor.brand : AnchorColor.textPrimary)
+        background(selected ? AnchorColor.accentSoft : AnchorColor.surfaceMuted)
+            .foregroundStyle(selected ? AnchorColor.accentStrong : AnchorColor.textPrimary)
             .clipShape(Capsule())
     }
 
@@ -193,14 +193,14 @@ extension View {
 
 enum AnchorTheme {
     static func install() {
-        let brand = AnchorColor.uiBrand
+        let accent = AnchorColor.uiAccentStrong
         let background = AnchorColor.uiBackground
         let surface = AnchorColor.uiSurface
         let muted = AnchorColor.uiSurfaceMuted
         let text = AnchorColor.uiTextPrimary
         let secondary = AnchorColor.uiTextSecondary
 
-        UIView.appearance().tintColor = brand
+        UIView.appearance().tintColor = accent
         UIWindow.appearance().backgroundColor = background
 
         let nav = UINavigationBarAppearance()
@@ -219,7 +219,7 @@ enum AnchorTheme {
         UINavigationBar.appearance().compactAppearance = nav
         UINavigationBar.appearance().scrollEdgeAppearance = nav
         UINavigationBar.appearance().compactScrollEdgeAppearance = nav
-        UINavigationBar.appearance().tintColor = brand
+        UINavigationBar.appearance().tintColor = accent
 
         // The iOS 26 Liquid Glass tab bar takes its colors from SwiftUI's .tint() and
         // .toolbarBackground(_:for: .tabBar) (see anchorTabRoot()), not UITabBarAppearance.
@@ -228,7 +228,7 @@ enum AnchorTheme {
         UISegmentedControl.appearance().backgroundColor = muted
         UISegmentedControl.appearance().setTitleTextAttributes([
             .font: AnchorFont.ui("Lato-Bold", size: 13, textStyle: .footnote),
-            .foregroundColor: brand
+            .foregroundColor: accent
         ], for: .selected)
         UISegmentedControl.appearance().setTitleTextAttributes([
             .font: AnchorFont.ui("Lato-Regular", size: 13, textStyle: .footnote),

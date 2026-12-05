@@ -8,7 +8,7 @@ struct EvidenceSuggestionCard: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            StatusPill(text: "Experiment · \(suggestion.confidence.displayName)", tone: .brand)
+            StatusPill(text: "Experiment · \(suggestion.confidence.displayName)", tone: .accent)
             Text(suggestion.title)
                 .font(AnchorFont.title)
                 .foregroundStyle(AnchorColor.textPrimary)

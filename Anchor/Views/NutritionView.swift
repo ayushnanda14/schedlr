@@ -149,7 +149,7 @@ struct NutritionView: View {
                         x: .value("Date", entry.date),
                         y: .value("kg", entry.weightKg)
                     )
-                    .foregroundStyle(AnchorColor.brand)
+                    .foregroundStyle(AnchorColor.accentStrong)
                 }
                 .chartYAxisLabel("kg")
                 .frame(height: 200)

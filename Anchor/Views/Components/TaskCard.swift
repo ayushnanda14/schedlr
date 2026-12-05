@@ -48,7 +48,7 @@ struct TaskCard: View {
                 Spacer(minLength: 0)
 
                 if let trailingText {
-                    StatusPill(text: trailingText, tone: isComplete ? .neutral : .brand)
+                    StatusPill(text: trailingText, tone: isComplete ? .neutral : .accent)
                 }
 
                 Image(systemName: isComplete ? "checkmark.circle.fill" : "circle")
@@ -88,14 +88,14 @@ struct TaskCard: View {
 
     private var iconColor: Color {
         if isComplete { return AnchorColor.textSecondary }
-        if isSevere { return AnchorColor.accentAttention }
-        if prominence == .primary { return AnchorColor.brand }
+        if isSevere { return AnchorColor.attention }
+        if prominence == .primary { return AnchorColor.accentStrong }
         return AnchorColor.textSecondary
     }
 
     private var checkColor: Color {
-        if isComplete { return AnchorColor.brand }
-        if isSevere { return AnchorColor.accentAttention }
+        if isComplete { return AnchorColor.accentStrong }
+        if isSevere { return AnchorColor.attention }
         return AnchorColor.textSecondary
     }
 }

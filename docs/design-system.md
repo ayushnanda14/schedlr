@@ -15,44 +15,55 @@ The visual language should feel closer to a beautifully designed personal tool t
 - Never loud
 
 ## Color philosophy
-Primary palette:
-- White / warm near-white surfaces
-- Warm near-neutral page backgrounds
-- Black / near-black / deep charcoal for structure and dark-mode pages
+Decided 2026-12-06 (PLAN-001 D-05, PLAN-004): **light green** on quiet, faintly green
+neutrals. This replaces the earlier vermillion identity. Exact values live in
+`Anchor/Theme/AnchorColor.swift` and were reviewed in the debug design gallery.
 
-Accent:
-- One saturated vermillion (`#B8451F` light, `#E0522E` dark)
-- Use it for the selected control in a group, the current/next indicator, toggles, and small action affordances
-- Inactive siblings use text-secondary, not a washed accent
-- Do not fill cards, navigation bars, or large buttons with vermillion
-- The selected tab may use a small `accent-tint` wash; nothing else should
+Green comes in three roles, because light green alone is too faint for text on white:
 
-Accents should be visually concentrated rather than used as large surfaces.
+| Token | Light | Dark | Use |
+|---|---|---|---|
+| `accentStrong` | `#2E7A3C` | `#8FD67E` | Text, icons, tint, the primary button. ≥4.5:1 on background and surface. |
+| `accent` | `#A6DD8F` | `#6FBF5E` | Fills only: the Now rail, progress, selected chips (with `onAccent` text). Never text; never the only signal. |
+| `accentSoft` | `#E4F3DD` | `#1B2A1C` | Washes: the Now card, selected rows, secondary buttons. |
 
-Do not use purple or sage-green as a default identity color. Avoid multi-color gradients that resemble generic AI products.
+Rules:
+- Green marks what is current, selected or the main action. Inactive siblings use `textSecondary`, not a paler green.
+- Do not fill navigation bars, page backgrounds or more than one card per screen with green.
+- `attention` (amber) is the only other hue in regular use; `danger` (red) is for destructive actions only.
+- Status never depends on colour alone: pair it with text, an icon, shape or placement.
+- Do not use purple, or a different colour per category.
 
-## Light theme direction
-- Primary background: warm near-white (`#F6F4F1`).
-- Elevated surfaces: white.
-- Text: warm charcoal (`#292724`).
-- Secondary text: warm gray (`#96938C`) with sufficient contrast.
-- Vermillion: the only saturated identity color; keep it small.
-- Bright accents: sparingly used for emphasis.
+## Light theme
+| Token | Value |
+|---|---|
+| `background` | `#F5F7F3` |
+| `surface` | `#FFFFFF` |
+| `surfaceMuted` | `#ECF0E9` |
+| `textPrimary` | `#1D2620` (14.4:1) |
+| `textSecondary` | `#5F6A61` (5.2:1; the old `#96938C` was 2.8:1 and failed AA) |
+| `border` | `#DFE5DC` |
+| `onAccentStrong` | `#FFFFFF` |
+| `attention` / `attentionSoft` | `#9A5A0E` / `#F6EAD6` |
+| `danger` | `#A83A30` |
 
-## Dark theme direction
-- Background: near-black (`#0D0D0E`), not lifted sage grey.
-- Surfaces: slightly lifted (`#161617`) so cards separate from the page.
-- Primary text: warm off-white (`#E5E4E1`).
-- Secondary text: muted warm gray (`#7A7873`).
-- Vermillion: slightly brighter (`#E0522E`) for contrast on near-black.
-- Accents: remain bright but use them on small areas and maintain contrast.
+## Dark theme
+| Token | Value |
+|---|---|
+| `background` | `#0D110E` |
+| `surface` | `#161B17` |
+| `surfaceMuted` | `#1D231E` |
+| `textPrimary` | `#E4EAE4` |
+| `textSecondary` | `#9AA59C` (7.5:1) |
+| `border` | `#283029` |
+| `onAccentStrong` | `#0F1E10` (dark text on the light-green button) |
+| `attention` / `attentionSoft` | `#E2A660` / `#33281A` |
+| `danger` | `#EE8F86` |
 
 ## Color usage rules
-- Backgrounds and large surfaces should remain quiet.
-- Strong colors should be rare.
-- A component should not need multiple saturated colors to explain itself.
-- Status must not depend on color alone; pair color with text, iconography, shape, or placement.
-- Do not use a different color for every category unless category recognition is a proven product need.
+- Backgrounds and large surfaces stay quiet.
+- A component should not need more than one saturated colour to explain itself.
+- Feature code uses `AnchorColor` tokens only; no hex values or system colours in views.
 
 ## Gradients
 Page backgrounds are flat near-neutrals. Gradients are allowed only for:
@@ -63,7 +74,7 @@ Rules:
 - Prefer two closely related near-neutral tones.
 - Keep contrast low.
 - Never make a gradient the main source of meaning.
-- Avoid purple-blue-pink “AI” gradients and sage-green identity washes.
+- Avoid purple-blue-pink “AI” gradients and large green washes.
 - Avoid gradients on every card/button.
 
 ## Typography
@@ -146,6 +157,26 @@ Prefer:
 
 Do not force all information into equal visual containers.
 
+## Cards and grouping
+Group with spacing and hairlines. A card (`anchorSurface`, or `AnchorNowCard`) is for the
+one primary thing on a screen; lists of items are rows, not stacks of cards. At most one
+inline notice shows at a time.
+
+## Components
+Defined in `Anchor/Theme/AnchorComponents.swift` and `AnchorChrome.swift`; previewed in the
+debug-only `ComponentGallery` (Settings → Debug, or launch with `-anchor-gallery <0-3>`).
+
+| Component | Use |
+|---|---|
+| `AnchorButtonStyle` `.anchorPrimary` / `.anchorSecondary` / `.anchorQuiet` | One primary per screen or card; secondary for supporting actions; quiet for inline text actions. All ≥44 pt. |
+| `AnchorSectionHeader` | Section title with an optional quiet action. |
+| `AnchorRow`, `AnchorCheckRow` | List rows on the page, separated by `AnchorHairline`. |
+| `AnchorTimeBlockRow` | Timeline entry: time, rail (light green when current), title. Speaks Earlier / Now / Later. |
+| `AnchorNowCard` | Today's single card: the current item, progress and its actions. |
+| `AnchorNotice` | One-line undo, result, reminders-off or suggestion notice. |
+| `AnchorEmptyState` | Title, one sentence, at most one action. |
+| `StatusPill`, `anchorChoiceChip` | Compact status and selection. |
+
 ## Theme tokens
 The implementation should define semantic tokens rather than hard-coded colors throughout components.
 
@@ -156,10 +187,9 @@ Example token families:
 - `text-primary`
 - `text-secondary`
 - `border-subtle`
-- `brand` / `accent` (vermillion)
-- `brand-soft` / `accent-tint`
-- `accent-attention`
+- `accent-strong`, `accent`, `accent-soft` (green)
+- `on-accent`, `on-accent-strong`
+- `attention`, `attention-soft`
 - `danger`
-- `focus-ring`
 
 The exact values should live in the app's styling/token system rather than in feature components.

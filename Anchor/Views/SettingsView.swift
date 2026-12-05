@@ -32,6 +32,11 @@ struct SettingsView: View {
                 cadenceSection
                 notificationsSection
                 insightsSection
+                #if DEBUG
+                Section("Debug") {
+                    NavigationLink("Design gallery") { ComponentGallery() }
+                }
+                #endif
             }
             .navigationTitle("Settings")
             .scrollContentBackground(.hidden)

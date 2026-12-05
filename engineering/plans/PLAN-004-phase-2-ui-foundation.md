@@ -191,6 +191,8 @@ This phase changes **appearance, layout and navigation only**. Data and behavior
 ## Progress log
 
 - 2026-12-06: approved; branch `phase-2-ui-foundation` created from `35596c8`.
+- 2026-12-06, step 1: deployment target 26.0; 26.0 fallbacks and the tab-accessory environment flag removed (26.1 check kept). Tests: 166, 1 skipped, 2 failures (TD-012 only). Commit `1185214`.
+- 2026-12-06, steps 2–3: green tokens (`AnchorColor`; vermillion and `isolate*` aliases removed; `brand*` renamed to `accent*`), `AccentColor` asset, `docs/design-system.md` rewritten, component kit (`Theme/AnchorComponents.swift`), debug-only `ComponentGallery`. Contrast checked by script: all text tokens ≥4.5:1 in both modes. Screenshots in [`PLAN-004-gallery/`](PLAN-004-gallery/). **Waiting at the P2-A / P2-B gate.**
 
 ## Outcome
 

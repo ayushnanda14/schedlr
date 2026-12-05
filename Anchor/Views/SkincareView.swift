@@ -117,7 +117,7 @@ struct SkincareView: View {
                 if shouldWarnSpacing {
                     Text("Same strong active two nights in a row. Adapalene and benzoyl peroxide usually need spacing while you ramp up.")
                         .font(AnchorFont.caption)
-                        .foregroundStyle(AnchorColor.accentAttention)
+                        .foregroundStyle(AnchorColor.attention)
                 }
             }
             .padding(12)
@@ -144,7 +144,7 @@ struct SkincareView: View {
                     }
                 )
             )
-            .tint(AnchorColor.brand)
+            .tint(AnchorColor.accentStrong)
             .padding(12)
             .background(AnchorColor.surface)
             .overlay(
@@ -171,7 +171,7 @@ struct SkincareView: View {
             HStack(spacing: 12) {
                 Image(systemName: skincareIcon(for: step.title))
                     .font(AnchorFont.body)
-                    .foregroundStyle((highlighted && !complete) ? AnchorColor.brand : AnchorColor.textSecondary)
+                    .foregroundStyle((highlighted && !complete) ? AnchorColor.accentStrong : AnchorColor.textSecondary)
                     .frame(width: 28, height: 28)
 
                 Text(step.title)
@@ -184,7 +184,7 @@ struct SkincareView: View {
 
                 Image(systemName: complete ? "checkmark.circle.fill" : "circle")
                     .font(.title3)
-                    .foregroundStyle(complete ? AnchorColor.brand : AnchorColor.textSecondary)
+                    .foregroundStyle(complete ? AnchorColor.accentStrong : AnchorColor.textSecondary)
                     .accessibilityHidden(true)
             }
             .padding(10)
@@ -194,7 +194,7 @@ struct SkincareView: View {
             .overlay(
                 RoundedRectangle(cornerRadius: AnchorRadius.surface, style: .continuous)
                     .strokeBorder(
-                        (highlighted && !complete) ? AnchorColor.brand : AnchorColor.border,
+                        (highlighted && !complete) ? AnchorColor.accentStrong : AnchorColor.border,
                         lineWidth: 1
                     )
             )

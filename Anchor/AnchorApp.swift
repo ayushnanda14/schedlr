@@ -38,17 +38,40 @@ struct AnchorApp: App {
 
     var body: some Scene {
         WindowGroup {
-            if let sharedModelContainer {
-                RootView()
-                    .environment(deepLinks)
-                    .modelContainer(sharedModelContainer)
+            #if DEBUG
+            if let page = Self.galleryLaunchPage {
+                NavigationStack { ComponentGallery(page: page) }
             } else {
-                StoreUnavailableView(errorCode: storeErrorCode ?? "unknown")
+                appRoot
             }
+            #else
+            appRoot
+            #endif
         }
         .backgroundTask(.appRefresh(BackgroundRefresh.identifier)) {
             guard let container = sharedModelContainer else { return }
             await BackgroundRefresh.run(container: container)
         }
     }
+
+    @ViewBuilder
+    private var appRoot: some View {
+        if let sharedModelContainer {
+            RootView()
+                .environment(deepLinks)
+                .modelContainer(sharedModelContainer)
+        } else {
+            StoreUnavailableView(errorCode: storeErrorCode ?? "unknown")
+        }
+    }
+
+    #if DEBUG
+    /// `-anchor-gallery <page>` opens the design gallery instead of the app (debug builds only).
+    private static var galleryLaunchPage: ComponentGallery.Page? {
+        let args = ProcessInfo.processInfo.arguments
+        guard let i = args.firstIndex(of: "-anchor-gallery") else { return nil }
+        let raw = args.indices.contains(i + 1) ? Int(args[i + 1]) ?? 0 : 0
+        return ComponentGallery.Page(rawValue: raw) ?? .palette
+    }
+    #endif
 }

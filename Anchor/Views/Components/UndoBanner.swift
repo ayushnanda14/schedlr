@@ -8,9 +8,9 @@ struct UndoBanner: View {
         HStack(alignment: .center, spacing: 8) {
             Image(systemName: "arrow.uturn.backward")
                 .font(AnchorFont.captionEmphasized)
-                .foregroundStyle(AnchorColor.brand)
+                .foregroundStyle(AnchorColor.accentStrong)
                 .frame(width: 28, height: 28)
-                .background(AnchorColor.brandSoft)
+                .background(AnchorColor.accentSoft)
                 .clipShape(Circle())
                 .accessibilityHidden(true)
             Text(message)
@@ -20,7 +20,7 @@ struct UndoBanner: View {
             if onUndo != nil {
                 Button("Undo", action: { onUndo?() })
                     .font(AnchorFont.subheadlineEmphasized)
-                    .foregroundStyle(AnchorColor.brandDeep)
+                    .foregroundStyle(AnchorColor.accentStrong)
                     .frame(minHeight: 44)
                     .accessibilityIdentifier("undo.banner.undo")
             }

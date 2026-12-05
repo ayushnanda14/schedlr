@@ -177,7 +177,7 @@ struct WorkoutView: View {
         .anchorSurface(.raised)
         .overlay(
             RoundedRectangle(cornerRadius: AnchorRadius.surface, style: .continuous)
-                .strokeBorder(AnchorColor.accentAttention.opacity(0.35), lineWidth: 1)
+                .strokeBorder(AnchorColor.attention.opacity(0.35), lineWidth: 1)
         )
     }
 

@@ -45,7 +45,7 @@ extension View {
             .environment(LocalSwiftDataStore(context: container.mainContext))
             .environment(UndoCoordinator())
             .environment(AnchorCapturePresentation())
-            .tint(AnchorColor.brand)
+            .tint(AnchorColor.accentStrong)
             .onAppear { AnchorTheme.install() }
     }
 }

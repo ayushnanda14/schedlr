@@ -351,14 +351,14 @@ struct TodayView: View {
 
                 Image(systemName: icon(for: item.kind))
                     .font(AnchorFont.subheadlineEmphasized)
-                    .foregroundStyle(prominence == .now ? AnchorColor.brand : AnchorColor.textSecondary)
+                    .foregroundStyle(prominence == .now ? AnchorColor.accentStrong : AnchorColor.textSecondary)
                     .frame(width: 22, height: 44)
                     .accessibilityHidden(true)
 
                 VStack(alignment: .leading, spacing: 4) {
                     HStack(spacing: 8) {
                         if let stateLabel {
-                            StatusPill(text: stateLabel, tone: prominence == .now ? .brand : .neutral)
+                            StatusPill(text: stateLabel, tone: prominence == .now ? .accent : .neutral)
                         }
                         Text(item.title)
                             .font(prominence == .now ? AnchorFont.heading : AnchorFont.bodyEmphasized)
@@ -372,7 +372,7 @@ struct TodayView: View {
                     if prominence == .now, let remaining = remainingCopy(for: item) {
                         Text(remaining)
                             .font(AnchorFont.captionEmphasized)
-                            .foregroundStyle(AnchorColor.brandDeep)
+                            .foregroundStyle(AnchorColor.accentStrong)
                     }
                 }
                 Spacer(minLength: 0)
@@ -417,8 +417,8 @@ struct TodayView: View {
     }
 
     private func railColor(for kind: TodayTimelineItem.Kind, prominence: TimelineProminence) -> Color {
-        if prominence == .now { return AnchorColor.brand }
-        if kind == .dayException { return AnchorColor.accentAttention }
+        if prominence == .now { return AnchorColor.accentStrong }
+        if kind == .dayException { return AnchorColor.attention }
         return AnchorColor.border
     }
 
@@ -653,9 +653,9 @@ struct TodayBottomBar: View {
             } label: {
                 Image(systemName: "plus")
                     .font(.title3.weight(.semibold))
-                    .foregroundStyle(AnchorColor.onBrand)
+                    .foregroundStyle(AnchorColor.onAccentStrong)
                     .frame(width: 38, height: 38)
-                    .background(AnchorColor.brand)
+                    .background(AnchorColor.accentStrong)
                     .clipShape(Circle())
             }
             .buttonStyle(.plain)
@@ -693,7 +693,7 @@ struct TodayBottomBar: View {
                 }
             }
         }
-        .tint(AnchorColor.brand)
+        .tint(AnchorColor.accentStrong)
         .padding(.vertical, 6)
         .accessibilityHint("Moves leftover evening items out of the current list")
     }

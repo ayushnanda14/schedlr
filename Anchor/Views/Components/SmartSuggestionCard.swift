@@ -7,7 +7,7 @@ struct SmartSuggestionCard: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            StatusPill(text: "Suggested change", tone: .brand)
+            StatusPill(text: "Suggested change", tone: .accent)
             Text(proposal.reason)
                 .font(AnchorFont.body)
                 .foregroundStyle(AnchorColor.textPrimary)
