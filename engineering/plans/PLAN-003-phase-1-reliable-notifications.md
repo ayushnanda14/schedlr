@@ -221,6 +221,26 @@ D-02 (iOS 26 target) is **not** needed for Phase 1. Everything here works on iOS
     - past and other apps' requests are ignored
   - Full run: **128 tests, 1 skipped, 2 failed**. The failures are only TD-012.
   - Not checked visually: the Status section with Dynamic Type and in dark mode. That's part of the device check.
+- **Step 3 (2026-12-06):**
+  - **Scheduling:** the planner emits one-shot requests only. `repeats` and `ScheduledNotification.repeatsWeekly` are gone, and the adapter always uses dated triggers.
+  - **Horizon:**
+    - Gym, bedtime and tasks are planned 7 days ahead; movement 2 days.
+    - Bedtime is planned every night (**D10 fixed**). Late-night copy applies only tonight.
+    - A task not yet due gets one reminder on its due morning if that falls in the horizon. Tasks firing on the same morning are batched.
+  - **Identifiers:** `anchor.<kind>.<key>.<yyyyMMdd>`:
+    - `gym.day`
+    - `bedtime.night`
+    - `task.<reminderKey>`
+    - `task.batch`
+    - `movement.<hhmm>`
+  - **Reconciliation:** `NotificationPlanner.reconcile(pending:planned:)` replaces `staleIdentifiers`.
+    - It removes planner-owned requests that aren't in the plan, including the old weekly identifiers.
+    - It adds new requests, and replaces changed ones by matching on time to the minute, title, body, thread and payload.
+    - Unchanged requests, snoozes and other apps' requests are left alone.
+  - **Cap:** `NotificationPlanner.pendingCap` = 48. Movement is dropped first, then later reminders. The stored `NotificationPreferences.maxPendingRequests` is now unused. It is kept because removing it needs a schema version (comment added; see TD in step 8).
+  - **D3 fixed** for everything the app knows at refresh time. Reminders now update whenever the app reconciles; step 6 adds background reconciliation.
+  - **Tests:** 11 new planner and scheduler tests: horizon, every-night bedtime, late-night today only, task on its due morning or outside the horizon, ID stability, reconcile (unchanged, legacy removal, replace), second refresh adds nothing (scenario 7), and disabling keeps snoozes. Existing tests updated for the horizon: the cap test now uses `limit:`, the batched movement count is 6, and gym weekdays were moved off the already-passed Thursday.
+  - Full run: **139 tests, 1 skipped, 2 failed**. The failures are only TD-012.
 
 ## Outcome
 

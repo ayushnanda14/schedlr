@@ -72,8 +72,7 @@ struct NotificationActionRouter {
                 plannedAt: request.plannedAt ?? now,
                 categoryID: request.categoryID
             ),
-            fireAt: fireAt,
-            repeatsWeekly: false
+            fireAt: fireAt
         ))
     }
 

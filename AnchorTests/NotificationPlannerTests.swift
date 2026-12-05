@@ -87,28 +87,55 @@ final class NotificationPlannerTests: XCTestCase {
             mode: .normal,
             lateNight: false,
             preferences: preferences,
-            gymDays: [GymReminderDay(weekday: 5, title: "Upper A", isRest: false)],
+            gymDays: [GymReminderDay(weekday: 6, title: "Upper A", isRest: false)],
             tasks: []
         )
-        XCTAssertEqual(newYork.component(.hour, from: planned.first?.fireAt ?? localNow), 7)
+        let gym = planned.first { $0.kind == .gym }
+        XCTAssertNotNil(gym)
+        XCTAssertEqual(newYork.component(.hour, from: gym?.fireAt ?? localNow), 7)
     }
 
-    func testMaxPendingDropsMovementFirst() {
+    func testCapDropsMovementFirst() {
         var preferences = NotificationPreferenceSnapshot.default
         preferences.batchLowPriority = false
-        preferences.maxPendingRequests = 5
+        let full = planner.plan(
+            now: now,
+            mode: .normal,
+            lateNight: false,
+            preferences: preferences,
+            gymDays: [GymReminderDay(weekday: 2, title: "Upper A", isRest: false)],
+            tasks: [dueTask(title: "Laundry")]
+        )
+        let nonMovement = full.filter { $0.kind != .movement }.count
+        let capped = planner.plan(
+            now: now,
+            mode: .normal,
+            lateNight: false,
+            preferences: preferences,
+            gymDays: [GymReminderDay(weekday: 2, title: "Upper A", isRest: false)],
+            tasks: [dueTask(title: "Laundry")],
+            limit: nonMovement
+        )
+        XCTAssertGreaterThan(full.count, nonMovement)
+        XCTAssertEqual(capped.count, nonMovement)
+        XCTAssertFalse(capped.contains { $0.kind == .movement })
+        XCTAssertTrue(capped.contains { $0.kind == .periodicTask })
+        XCTAssertTrue(capped.contains { $0.kind == .bedtime })
+        XCTAssertTrue(capped.contains { $0.kind == .gym })
+    }
+
+    func testDefaultPlanStaysUnderTheCap() {
+        var preferences = NotificationPreferenceSnapshot.default
+        preferences.batchLowPriority = false
         let planned = planner.plan(
             now: now,
             mode: .normal,
             lateNight: false,
             preferences: preferences,
-            gymDays: [GymReminderDay(weekday: 5, title: "Upper A", isRest: false)],
-            tasks: [dueTask(title: "Laundry")]
+            gymDays: (1...7).map { GymReminderDay(weekday: $0, title: "Upper A", isRest: false) },
+            tasks: (0..<10).map { dueTask(title: "Task \($0)") }
         )
-        XCTAssertEqual(planned.count, 5)
-        XCTAssertTrue(planned.contains { $0.kind == .periodicTask })
-        XCTAssertTrue(planned.contains { $0.kind == .bedtime })
-        XCTAssertTrue(planned.contains { $0.kind == .gym })
+        XCTAssertLessThanOrEqual(planned.count, NotificationPlanner.pendingCap)
     }
 
     func testBatchingReducesMovementCount() {
@@ -119,34 +146,106 @@ final class NotificationPlannerTests: XCTestCase {
         batched.batchLowPriority = true
         var hourly = batched
         hourly.batchLowPriority = false
-        hourly.maxPendingRequests = 80
         let batchedPlan = planner.plan(now: now, mode: .normal, lateNight: false, preferences: batched, gymDays: [], tasks: [])
         let hourlyPlan = planner.plan(now: now, mode: .normal, lateNight: false, preferences: hourly, gymDays: [], tasks: [])
-        XCTAssertEqual(batchedPlan.count, 15)
+        // Thursday and Friday, three batched times each, all after 09:00.
+        XCTAssertEqual(batchedPlan.count, 6)
         XCTAssertGreaterThan(hourlyPlan.count, batchedPlan.count)
     }
 
-    func testStaleIdentifiersKeepSnoozes() {
-        let planned = [
-            PlannedNotification(
-                identifier: "anchor.gym.5",
-                kind: .gym,
-                title: "Gym day",
-                body: "",
-                reason: "",
-                fireAt: now,
-                repeats: true,
-                relatedRecordIDs: [],
-                actions: [.view],
-                threadIdentifier: "gym",
-                categoryID: .actionable
-            )
-        ]
-        let stale = planner.staleIdentifiers(
-            pending: ["anchor.gym.2", "anchor.snooze.abc", "anchor.gym.5"],
-            planned: planned
+    // MARK: - Rolling horizon (D3)
+
+    func testGymIsOneShotPerGymDayInsideTheHorizon() {
+        let planned = planner.plan(
+            now: now,
+            mode: .normal,
+            lateNight: false,
+            preferences: only(\.gymEnabled),
+            gymDays: [
+                GymReminderDay(weekday: 2, title: "Upper A", isRest: false),
+                GymReminderDay(weekday: 5, title: "Lower A", isRest: false),
+                GymReminderDay(weekday: 7, title: "Rest", isRest: true)
+            ],
+            tasks: []
         )
-        XCTAssertEqual(stale, ["anchor.gym.2"])
+        // Thursday 10 Sep 07:00 has passed and Thursday 17 Sep is outside the 7-day horizon.
+        XCTAssertEqual(planned.map(\.identifier), ["anchor.gym.day.20260914"])
+        XCTAssertEqual(planned.first?.fireAt, date(year: 2026, month: 9, day: 14, hour: 7, minute: 0))
+    }
+
+    /// D10: bedtime used to repeat weekly; now every night in the horizon has its own request.
+    func testBedtimeIsPlannedForEveryNightInTheHorizon() {
+        let planned = planner.plan(
+            now: now, mode: .normal, lateNight: false, preferences: only(\.bedtimeEnabled), gymDays: [], tasks: []
+        )
+        XCTAssertEqual(planned.count, NotificationPlanner.horizonDays)
+        XCTAssertEqual(planned.first?.identifier, "anchor.bedtime.night.20260910")
+        XCTAssertEqual(planned.last?.identifier, "anchor.bedtime.night.20260916")
+    }
+
+    func testLateNightSoftensOnlyTonightsBedtime() {
+        let planned = planner.plan(
+            now: now, mode: .normal, lateNight: true, preferences: only(\.bedtimeEnabled), gymDays: [], tasks: []
+        )
+        XCTAssertEqual(planned.first?.body, "Get to bed as soon as you can.")
+        XCTAssertEqual(planned.dropFirst().filter { $0.body == "Get to bed as soon as you can." }.count, 0)
+    }
+
+    func testTaskDueLaterInTheHorizonFiresOnItsDueMorning() {
+        var task = dueTask(title: "Laundry")
+        task.isDueTodayOrOverdue = false
+        task.nextDueDate = date(year: 2026, month: 9, day: 13, hour: 0, minute: 0)
+        let planned = planner.plan(
+            now: now, mode: .normal, lateNight: false, preferences: only(\.periodicTasksEnabled), gymDays: [], tasks: [task]
+        )
+        XCTAssertEqual(planned.map(\.identifier), ["anchor.task.\(task.reminderKey).20260913"])
+        XCTAssertEqual(planned.first?.fireAt, date(year: 2026, month: 9, day: 13, hour: 8, minute: 0))
+    }
+
+    func testTaskDueAfterTheHorizonIsNotPlanned() {
+        var task = dueTask(title: "Laundry")
+        task.isDueTodayOrOverdue = false
+        task.nextDueDate = date(year: 2026, month: 9, day: 20, hour: 0, minute: 0)
+        let planned = planner.plan(
+            now: now, mode: .normal, lateNight: false, preferences: only(\.periodicTasksEnabled), gymDays: [], tasks: [task]
+        )
+        XCTAssertTrue(planned.isEmpty)
+    }
+
+    func testIdentifiersAreStableAcrossRefreshes() {
+        let task = dueTask(title: "Laundry")
+        let gymDays = [GymReminderDay(weekday: 2, title: "Upper A", isRest: false)]
+        let first = planner.plan(now: now, mode: .normal, lateNight: false, preferences: .default, gymDays: gymDays, tasks: [task])
+        let later = planner.plan(now: now.addingTimeInterval(300), mode: .normal, lateNight: false, preferences: .default, gymDays: gymDays, tasks: [task])
+        XCTAssertEqual(first.map(\.identifier), later.map(\.identifier))
+        XCTAssertEqual(Set(first.map(\.identifier)).count, first.count)
+    }
+
+    // MARK: - Reconciliation
+
+    func testReconcileLeavesUnchangedRequestsAlone() {
+        let planned = planner.plan(now: now, mode: .normal, lateNight: false, preferences: .default, gymDays: [], tasks: [])
+        let changes = planner.reconcile(pending: planned.map(\.scheduled), planned: planned)
+        XCTAssertEqual(changes, NotificationReconciliation(remove: [], add: []))
+    }
+
+    func testReconcileRemovesLegacyWeeklyIdentifiersButKeepsSnoozesAndOtherApps() {
+        let planned = planner.plan(now: now, mode: .normal, lateNight: false, preferences: only(\.bedtimeEnabled), gymDays: [], tasks: [])
+        let legacy = ["anchor.gym.5", "anchor.bedtime", "anchor.movement.5.1030", "anchor.task.key", "anchor.task.batch"]
+        let pending = (legacy + ["anchor.snooze.anchor.gym.5", "other.app.1"]).map { pendingRequest($0) }
+        let changes = planner.reconcile(pending: pending, planned: planned)
+        XCTAssertEqual(Set(changes.remove), Set(legacy))
+        XCTAssertEqual(changes.add.count, planned.count)
+    }
+
+    func testReconcileReplacesChangedRequests() {
+        let planned = planner.plan(now: now, mode: .normal, lateNight: false, preferences: only(\.bedtimeEnabled), gymDays: [], tasks: [])
+        var pending = planned.map(\.scheduled)
+        pending[0].fireAt = pending[0].fireAt?.addingTimeInterval(15 * 60)
+        pending[1].body = "Old copy"
+        let changes = planner.reconcile(pending: pending, planned: planned)
+        XCTAssertEqual(changes.remove, [])
+        XCTAssertEqual(changes.add.map(\.identifier), [planned[0].identifier, planned[1].identifier])
     }
 
     func testSnoozeSkipsQuietHours() {
@@ -156,6 +255,27 @@ final class NotificationPlannerTests: XCTestCase {
         )
         XCTAssertEqual(calendar.component(.hour, from: fire), 6)
         XCTAssertEqual(calendar.component(.day, from: fire), 11)
+    }
+
+    private func only(_ keyPath: WritableKeyPath<NotificationPreferenceSnapshot, Bool>) -> NotificationPreferenceSnapshot {
+        var preferences = NotificationPreferenceSnapshot.default
+        preferences.gymEnabled = false
+        preferences.movementEnabled = false
+        preferences.bedtimeEnabled = false
+        preferences.periodicTasksEnabled = false
+        preferences[keyPath: keyPath] = true
+        return preferences
+    }
+
+    private func pendingRequest(_ identifier: String) -> ScheduledNotification {
+        ScheduledNotification(
+            identifier: identifier,
+            title: "",
+            body: "",
+            threadIdentifier: "",
+            payload: NotificationPayload(kind: .gym, reason: "", relatedIDs: [], plannedAt: nil, categoryID: ""),
+            fireAt: now
+        )
     }
 
     private func dueTask(title: String, overdue: Bool = false) -> TaskReminder {

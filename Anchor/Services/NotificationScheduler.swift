@@ -99,18 +99,15 @@ enum NotificationScheduler {
         }
 
         let pending = await center.pendingNotifications()
-        let stale = planner.staleIdentifiers(
-            pending: pending.map(\.identifier),
-            planned: planned
-        )
-        if !stale.isEmpty {
-            center.removePending(identifiers: stale)
+        let changes = planner.reconcile(pending: pending, planned: planned)
+        if !changes.remove.isEmpty {
+            center.removePending(identifiers: changes.remove)
         }
 
         guard profile != nil, let preferences, preferences.anyEnabled else { return }
         guard await isAuthorized(center: center) else { return }
 
-        for item in planned {
+        for item in changes.add {
             do {
                 try await center.add(item.scheduled, calendar: calendar)
             } catch {

@@ -54,7 +54,7 @@ final class NotificationSchedulerTests: XCTestCase {
 
     func testScheduledRequestsCarryKindCategoryAndPlannedTime() async throws {
         try insertProfileAndPreferences(gymOnly: true)
-        context.insert(GymScheduleDay(weekday: 5, splitDay: .upperA))
+        context.insert(GymScheduleDay(weekday: 2, splitDay: .upperA))
         try context.save()
 
         await NotificationScheduler.refresh(context: context, center: center, now: now, calendar: Self.calendar)
@@ -64,6 +64,42 @@ final class NotificationSchedulerTests: XCTestCase {
         XCTAssertEqual(gym.payload.plannedAt, gym.fireAt)
         XCTAssertNotNil(gym.fireAt)
         XCTAssertTrue(center.categoryIdentifiers.contains(NotificationCategoryID.actionable.rawValue))
+    }
+
+    /// Scenario 7: pending requests persist across app launches, so a second refresh adds nothing.
+    func testSecondRefreshWithUnchangedPlanAddsNothing() async throws {
+        try insertProfileAndPreferences()
+        context.insert(GymScheduleDay(weekday: 2, splitDay: .upperA))
+        try context.save()
+
+        await NotificationScheduler.refresh(context: context, center: center, now: now, calendar: Self.calendar)
+        let firstAdds = center.addCount
+        let firstPending = center.pending.map(\.identifier)
+        await NotificationScheduler.refresh(context: context, center: center, now: now.addingTimeInterval(60), calendar: Self.calendar)
+
+        XCTAssertGreaterThan(firstAdds, 0)
+        XCTAssertEqual(center.addCount, firstAdds)
+        XCTAssertEqual(center.pending.map(\.identifier), firstPending)
+        XCTAssertLessThanOrEqual(center.pending.count, NotificationPlanner.pendingCap)
+    }
+
+    func testDisablingAllRemindersRemovesPlannedButKeepsSnoozes() async throws {
+        try insertProfileAndPreferences(gymOnly: true)
+        context.insert(GymScheduleDay(weekday: 2, splitDay: .upperA))
+        try context.save()
+        await NotificationScheduler.refresh(context: context, center: center, now: now, calendar: Self.calendar)
+        try await center.add(ScheduledNotification(
+            identifier: "anchor.snooze.anchor.gym.day.20260914", title: "", body: "", threadIdentifier: "snooze",
+            payload: NotificationPayload(kind: .gym, reason: "", relatedIDs: [], plannedAt: now, categoryID: ""),
+            fireAt: now.addingTimeInterval(600)
+        ), calendar: Self.calendar)
+
+        let preferences = try XCTUnwrap(try context.fetch(FetchDescriptor<NotificationPreferences>()).first)
+        preferences.gymEnabled = false
+        try context.save()
+        await NotificationScheduler.refresh(context: context, center: center, now: now, calendar: Self.calendar)
+
+        XCTAssertEqual(center.pending.map(\.identifier), ["anchor.snooze.anchor.gym.day.20260914"])
     }
 
     /// D9: due state comes from the injected clock, not the device clock.
@@ -76,12 +112,11 @@ final class NotificationSchedulerTests: XCTestCase {
         try context.save()
 
         await NotificationScheduler.refresh(context: context, center: center, now: pastNow, calendar: Self.calendar)
-        // On the device clock this task is years overdue; at `pastNow` it was just done.
-        XCTAssertFalse(center.pending.contains { $0.payload.kind == .periodicTask })
 
-        let dueNow = Self.date(year: 2020, month: 1, day: 13, hour: 7, minute: 0)
-        await NotificationScheduler.refresh(context: context, center: center, now: dueNow, calendar: Self.calendar)
-        XCTAssertTrue(center.pending.contains { $0.payload.kind == .periodicTask })
+        // On the device clock this task is years overdue and would fire at 08:00 today. At `pastNow`
+        // it was just done, so it fires on the morning it falls due, three days later.
+        let reminder = try XCTUnwrap(center.pending.first { $0.payload.kind == .periodicTask })
+        XCTAssertEqual(reminder.fireAt, Self.date(year: 2020, month: 1, day: 13, hour: 8, minute: 0))
     }
 
     // MARK: - Snooze (D4)
@@ -216,7 +251,7 @@ final class NotificationSchedulerTests: XCTestCase {
 
     func testDeniedPermissionAddsNothingAndReportsDenied() async throws {
         try insertProfileAndPreferences(gymOnly: true)
-        context.insert(GymScheduleDay(weekday: 5, splitDay: .upperA))
+        context.insert(GymScheduleDay(weekday: 2, splitDay: .upperA))
         try context.save()
         center.status = .denied
 
@@ -230,7 +265,7 @@ final class NotificationSchedulerTests: XCTestCase {
 
     func testNotDeterminedAsksOnceThenSchedules() async throws {
         try insertProfileAndPreferences(gymOnly: true)
-        context.insert(GymScheduleDay(weekday: 5, splitDay: .upperA))
+        context.insert(GymScheduleDay(weekday: 2, splitDay: .upperA))
         try context.save()
         center.status = .notDetermined
 
@@ -243,7 +278,7 @@ final class NotificationSchedulerTests: XCTestCase {
 
     func testAddFailureDoesNotStopRefresh() async throws {
         try insertProfileAndPreferences(gymOnly: true)
-        context.insert(GymScheduleDay(weekday: 5, splitDay: .upperA))
+        context.insert(GymScheduleDay(weekday: 2, splitDay: .upperA))
         try context.save()
         center.failAdds = true
 
@@ -254,7 +289,7 @@ final class NotificationSchedulerTests: XCTestCase {
 
     func testStatusReportsNextReminderAndAllOff() async throws {
         try insertProfileAndPreferences(gymOnly: true)
-        context.insert(GymScheduleDay(weekday: 5, splitDay: .upperA))
+        context.insert(GymScheduleDay(weekday: 2, splitDay: .upperA))
         try context.save()
         await NotificationScheduler.refresh(context: context, center: center, now: now, calendar: Self.calendar)
 
@@ -273,7 +308,7 @@ final class NotificationSchedulerTests: XCTestCase {
         let past = ScheduledNotification(
             identifier: "anchor.gym.1", title: "", body: "", threadIdentifier: "",
             payload: NotificationPayload(kind: .gym, reason: "", relatedIDs: [], plannedAt: nil, categoryID: ""),
-            fireAt: now.addingTimeInterval(-60), repeatsWeekly: false
+            fireAt: now.addingTimeInterval(-60)
         )
         var foreign = past
         foreign.identifier = "other.app"

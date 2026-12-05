@@ -1,8 +1,19 @@
 import Foundation
 
+/// Plans local reminders as one-shot requests over a rolling horizon (PLAN-003 step 3).
+///
+/// Identifiers are stable per occurrence, `anchor.<kind>.<key>.<yyyyMMdd>`, so reconciling the
+/// same plan twice changes nothing, and anything the plan no longer wants (including the weekly
+/// repeating identifiers of earlier builds) is removed.
 struct NotificationPlanner {
     static let identifierPrefix = "anchor."
     static let snoozePrefix = "anchor.snooze."
+    /// Days ahead planned for gym, bedtime, block and task reminders.
+    static let horizonDays = 7
+    /// Days ahead planned for movement breaks, which are the most numerous and least important.
+    static let movementHorizonDays = 2
+    /// Planner-owned pending requests. iOS keeps at most 64 per app; the rest is room for snoozes.
+    static let pendingCap = 48
 
     let calendar: Calendar
 
@@ -16,7 +27,8 @@ struct NotificationPlanner {
         lateNight: Bool,
         preferences: NotificationPreferenceSnapshot,
         gymDays: [GymReminderDay],
-        tasks: [TaskReminder]
+        tasks: [TaskReminder],
+        limit: Int = NotificationPlanner.pendingCap
     ) -> [PlannedNotification] {
         guard preferences.anyEnabled else { return [] }
 
@@ -27,9 +39,7 @@ struct NotificationPlanner {
             planned.append(contentsOf: gymNotifications(now: now, preferences: preferences, gymDays: gymDays))
         }
         if preferences.bedtimeEnabled {
-            if let bedtime = bedtimeNotification(now: now, lateNight: lateNight, preferences: preferences) {
-                planned.append(bedtime)
-            }
+            planned.append(contentsOf: bedtimeNotifications(now: now, lateNight: lateNight, preferences: preferences))
         }
         if preferences.periodicTasksEnabled, !away {
             planned.append(contentsOf: taskNotifications(now: now, mode: mode, preferences: preferences, tasks: tasks))
@@ -38,14 +48,23 @@ struct NotificationPlanner {
             planned.append(contentsOf: movementNotifications(now: now, preferences: preferences))
         }
 
-        return cap(planned, limit: preferences.maxPendingRequests)
+        return cap(planned, limit: limit)
     }
 
-    func staleIdentifiers(pending: [String], planned: [PlannedNotification]) -> [String] {
-        let keep = Set(planned.map(\.identifier))
-        return pending.filter { identifier in
-            isPlannerOwned(identifier) && !keep.contains(identifier)
+    /// The changes that turn the pending set into the plan. Requests that are already pending and
+    /// unchanged are left alone; snoozes and other apps' requests are never touched.
+    func reconcile(pending: [ScheduledNotification], planned: [PlannedNotification]) -> NotificationReconciliation {
+        let plannedByID = Dictionary(planned.map { ($0.identifier, $0.scheduled) }, uniquingKeysWith: { first, _ in first })
+        let pendingByID = Dictionary(
+            pending.filter { isPlannerOwned($0.identifier) }.map { ($0.identifier, $0) },
+            uniquingKeysWith: { first, _ in first }
+        )
+        let remove = pendingByID.keys.filter { plannedByID[$0] == nil }.sorted()
+        let add = planned.filter { item in
+            guard let existing = pendingByID[item.identifier] else { return true }
+            return !matches(existing, item.scheduled)
         }
+        return NotificationReconciliation(remove: remove, add: add)
     }
 
     func isPlannerOwned(_ identifier: String) -> Bool {
@@ -57,6 +76,10 @@ struct NotificationPlanner {
         return delayOutOfQuietHours(raw, preferences: preferences, allowingBedtime: false)
     }
 
+    func identifier(kind: String, key: String, day: Date) -> String {
+        "\(Self.identifierPrefix)\(kind).\(key).\(dayStamp(day))"
+    }
+
     // MARK: - Gym
 
     private func gymNotifications(
@@ -64,27 +87,24 @@ struct NotificationPlanner {
         preferences: NotificationPreferenceSnapshot,
         gymDays: [GymReminderDay]
     ) -> [PlannedNotification] {
-        gymDays.compactMap { day in
-            guard !day.isRest else { return nil }
-            let fire = nextRepeatingDate(
-                weekday: day.weekday,
-                hour: preferences.gymHour,
-                minute: preferences.gymMinute,
-                after: now
+        horizon(from: now, days: Self.horizonDays).compactMap { day in
+            let weekday = calendar.component(.weekday, from: day)
+            guard let gymDay = gymDays.first(where: { $0.weekday == weekday }), !gymDay.isRest else { return nil }
+            let fire = delayOutOfQuietHours(
+                dateOnDay(day, hour: preferences.gymHour, minute: preferences.gymMinute),
+                preferences: preferences,
+                allowingBedtime: false
             )
-            let adjusted = delayOutOfQuietHours(fire, preferences: preferences, allowingBedtime: false)
+            guard fire > now else { return nil }
             let weekdaySymbols = calendar.weekdaySymbols
-            let weekdayName = weekdaySymbols.indices.contains(day.weekday - 1)
-                ? weekdaySymbols[day.weekday - 1]
-                : "This"
+            let weekdayName = weekdaySymbols.indices.contains(weekday - 1) ? weekdaySymbols[weekday - 1] : "This"
             return PlannedNotification(
-                identifier: "\(Self.identifierPrefix)gym.\(day.weekday)",
+                identifier: identifier(kind: "gym", key: "day", day: day),
                 kind: .gym,
                 title: "Gym day",
-                body: "\(day.title) this morning.",
-                reason: "It's a gym morning because \(weekdayName) is \(day.title).",
-                fireAt: adjusted,
-                repeats: true,
+                body: "\(gymDay.title) this morning.",
+                reason: "It's a gym morning because \(weekdayName) is \(gymDay.title).",
+                fireAt: fire,
                 relatedRecordIDs: [],
                 actions: [.done, .snooze, .view],
                 threadIdentifier: "gym",
@@ -95,90 +115,91 @@ struct NotificationPlanner {
 
     // MARK: - Bedtime
 
-    private func bedtimeNotification(
+    private func bedtimeNotifications(
         now: Date,
         lateNight: Bool,
         preferences: NotificationPreferenceSnapshot
-    ) -> PlannedNotification? {
-        let fire = nextDailyDate(hour: preferences.bedtimeHour, minute: preferences.bedtimeMinute, after: now)
-        // Bedtime is the wind-down cue and may sit at the quiet-hours boundary.
-        return PlannedNotification(
-            identifier: "\(Self.identifierPrefix)bedtime",
-            kind: .bedtime,
-            title: "Wind down",
-            body: lateNight
-                ? "Get to bed as soon as you can."
-                : "Wind down — aim for your target bedtime.",
-            reason: lateNight
-                ? "Late-night mode is on, so this is a lighter wind-down cue."
-                : "This is the evening wind-down reminder.",
-            fireAt: fire,
-            repeats: true,
-            relatedRecordIDs: [],
-            actions: [.done, .snooze, .view],
-            threadIdentifier: "bedtime",
-            categoryID: .actionable
-        )
+    ) -> [PlannedNotification] {
+        horizon(from: now, days: Self.horizonDays).compactMap { day in
+            // Bedtime is the wind-down cue and may sit at the quiet-hours boundary.
+            let fire = dateOnDay(day, hour: preferences.bedtimeHour, minute: preferences.bedtimeMinute)
+            guard fire > now else { return nil }
+            // Late-night mode lasts for today only, so later nights get the normal cue.
+            let lighter = lateNight && calendar.isDate(day, inSameDayAs: now)
+            return PlannedNotification(
+                identifier: identifier(kind: "bedtime", key: "night", day: day),
+                kind: .bedtime,
+                title: "Wind down",
+                body: lighter
+                    ? "Get to bed as soon as you can."
+                    : "Wind down — aim for your target bedtime.",
+                reason: lighter
+                    ? "Late-night mode is on, so this is a lighter wind-down cue."
+                    : "This is the evening wind-down reminder.",
+                fireAt: fire,
+                relatedRecordIDs: [],
+                actions: [.done, .snooze, .view],
+                threadIdentifier: "bedtime",
+                categoryID: .actionable
+            )
+        }
     }
 
     // MARK: - Tasks
 
+    /// One reminder per task: the next morning if it is due or overdue, otherwise the morning of its
+    /// due day when that falls inside the horizon. Tasks firing on the same morning may be batched.
     private func taskNotifications(
         now: Date,
         mode: AppMode,
         preferences: NotificationPreferenceSnapshot,
         tasks: [TaskReminder]
     ) -> [PlannedNotification] {
-        let visible = tasks.filter { task in
-            task.activeInModes.contains(mode)
-                && !(task.pausesDuringAway && mode == .away)
-                && task.isDueTodayOrOverdue
+        let horizonEnd = calendar.date(byAdding: .day, value: Self.horizonDays, to: calendar.startOfDay(for: now)) ?? now
+        let scheduled: [(task: TaskReminder, fire: Date)] = tasks.compactMap { task in
+            guard task.activeInModes.contains(mode),
+                  !(task.pausesDuringAway && mode == .away),
+                  let fire = nextTaskFireDate(for: task, now: now, preferences: preferences),
+                  fire < horizonEnd
+            else { return nil }
+            return (task, fire)
         }
-        guard !visible.isEmpty else { return [] }
+        let byDay = Dictionary(grouping: scheduled) { calendar.startOfDay(for: $0.fire) }
 
-        if preferences.batchLowPriority, visible.count > 1 {
-            return [batchedTasks(visible, now: now, preferences: preferences)]
-        }
-
-        return visible.compactMap { task in
-            guard let fire = nextTaskFireDate(for: task, now: now, preferences: preferences) else { return nil }
-            let overdue = task.isOverdue
-            return PlannedNotification(
-                identifier: "\(Self.identifierPrefix)task.\(task.reminderKey)",
-                kind: .periodicTask,
-                title: overdue ? "Task overdue" : "Task due",
-                body: overdue ? "\(task.title) is overdue." : "\(task.title) is due today.",
-                reason: overdue
-                    ? "\(task.title) passed its due day, so this is the morning reminder."
-                    : "\(task.title) is due today.",
-                fireAt: fire,
-                repeats: false,
-                relatedRecordIDs: [task.id],
-                actions: [.done, .snooze, .view],
-                threadIdentifier: "tasks",
-                categoryID: .actionable
-            )
+        return byDay.keys.sorted().flatMap { day -> [PlannedNotification] in
+            let group = byDay[day] ?? []
+            if preferences.batchLowPriority, group.count > 1 {
+                return [batchedTasks(group.map(\.task), fire: group.map(\.fire).min() ?? day)]
+            }
+            return group.map { task, fire in
+                let overdue = task.isOverdue
+                return PlannedNotification(
+                    identifier: identifier(kind: "task", key: task.reminderKey, day: fire),
+                    kind: .periodicTask,
+                    title: overdue ? "Task overdue" : "Task due",
+                    body: overdue ? "\(task.title) is overdue." : "\(task.title) is due today.",
+                    reason: overdue
+                        ? "\(task.title) passed its due day, so this is the morning reminder."
+                        : "\(task.title) is due today.",
+                    fireAt: fire,
+                    relatedRecordIDs: [task.id],
+                    actions: [.done, .snooze, .view],
+                    threadIdentifier: "tasks",
+                    categoryID: .actionable
+                )
+            }
         }
     }
 
-    private func batchedTasks(
-        _ tasks: [TaskReminder],
-        now: Date,
-        preferences: NotificationPreferenceSnapshot
-    ) -> PlannedNotification {
+    private func batchedTasks(_ tasks: [TaskReminder], fire: Date) -> PlannedNotification {
         let overdueCount = tasks.filter(\.isOverdue).count
         let names = tasks.prefix(2).map(\.title)
         let remainder = tasks.count - names.count
         var list = names.joined(separator: " and ")
         if remainder > 0 { list += ", plus \(remainder) more" }
-        let fire = delayOutOfQuietHours(
-            nextDailyDate(hour: preferences.periodicTaskHour, minute: preferences.periodicTaskMinute, after: now),
-            preferences: preferences,
-            allowingBedtime: false
-        )
         let overdue = overdueCount > 0
         return PlannedNotification(
-            identifier: "\(Self.identifierPrefix)task.batch",
+            identifier: identifier(kind: "task", key: "batch", day: fire),
             kind: .periodicTaskBatch,
             title: overdue ? "House tasks overdue" : "House tasks",
             body: overdue
@@ -186,7 +207,6 @@ struct NotificationPlanner {
                 : "\(tasks.count) tasks are due today, including \(names[0]).",
             reason: "Grouped so this morning stays quiet. \(list).",
             fireAt: fire,
-            repeats: false,
             relatedRecordIDs: tasks.map(\.id),
             actions: [.snooze, .view],
             threadIdentifier: "tasks",
@@ -218,30 +238,32 @@ struct NotificationPlanner {
         now: Date,
         preferences: NotificationPreferenceSnapshot
     ) -> [PlannedNotification] {
-        let weekdayNumbers = [2, 3, 4, 5, 6]
+        let weekdays: Set<Int> = [2, 3, 4, 5, 6]
         let times = movementTimes(preferences: preferences)
-        var result: [PlannedNotification] = []
-        for weekday in weekdayNumbers {
-            for time in times {
-                let fire = nextRepeatingDate(weekday: weekday, hour: time.hour, minute: time.minute, after: now)
-                let adjusted = delayOutOfQuietHours(fire, preferences: preferences, allowingBedtime: false)
+        return horizon(from: now, days: Self.movementHorizonDays).flatMap { day -> [PlannedNotification] in
+            guard weekdays.contains(calendar.component(.weekday, from: day)) else { return [] }
+            return times.compactMap { time in
+                let fire = delayOutOfQuietHours(
+                    dateOnDay(day, hour: time.hour, minute: time.minute),
+                    preferences: preferences,
+                    allowingBedtime: false
+                )
+                guard fire > now else { return nil }
                 let hhmm = String(format: "%02d%02d", time.hour, time.minute)
-                result.append(PlannedNotification(
-                    identifier: "\(Self.identifierPrefix)movement.\(weekday).\(hhmm)",
+                return PlannedNotification(
+                    identifier: identifier(kind: "movement", key: hhmm, day: day),
                     kind: .movement,
                     title: "Movement break",
                     body: "Stand up and move for a minute.",
                     reason: "A short break between work blocks.",
-                    fireAt: adjusted,
-                    repeats: true,
+                    fireAt: fire,
                     relatedRecordIDs: [],
                     actions: [.snooze, .view],
                     threadIdentifier: "movement",
                     categoryID: .viewable
-                ))
+                )
             }
         }
-        return result
     }
 
     private func movementTimes(preferences: NotificationPreferenceSnapshot) -> [(hour: Int, minute: Int)] {
@@ -290,45 +312,40 @@ struct NotificationPlanner {
 
     // MARK: - Caps and dates
 
+    /// Keeps the soonest reminders, dropping movement breaks before anything else.
     private func cap(_ planned: [PlannedNotification], limit: Int) -> [PlannedNotification] {
         let ranked = planned.sorted { lhs, rhs in
-            if priority(lhs.kind) != priority(rhs.kind) {
-                return priority(lhs.kind) < priority(rhs.kind)
-            }
-            return lhs.fireAt < rhs.fireAt
+            let lhsMovement = lhs.kind == .movement
+            let rhsMovement = rhs.kind == .movement
+            if lhsMovement != rhsMovement { return !lhsMovement }
+            if lhs.fireAt != rhs.fireAt { return lhs.fireAt < rhs.fireAt }
+            return lhs.identifier < rhs.identifier
         }
         return Array(ranked.prefix(max(1, limit)))
     }
 
-    private func priority(_ kind: NotificationKind) -> Int {
-        switch kind {
-        case .periodicTask, .periodicTaskBatch: return 0
-        case .bedtime: return 1
-        case .gym: return 2
-        case .movement, .unknown: return 3
-        }
+    private func matches(_ pending: ScheduledNotification, _ planned: ScheduledNotification) -> Bool {
+        guard let pendingFire = pending.fireAt, let plannedFire = planned.fireAt else { return false }
+        return minuteStamp(pendingFire) == minuteStamp(plannedFire)
+            && pending.title == planned.title
+            && pending.body == planned.body
+            && pending.threadIdentifier == planned.threadIdentifier
+            && pending.payload == planned.payload
     }
 
-    private func nextDailyDate(hour: Int, minute: Int, after now: Date) -> Date {
-        let today = dateOnDay(now, hour: hour, minute: minute)
-        if today > now { return today }
-        return calendar.date(byAdding: .day, value: 1, to: today) ?? today
+    private func minuteStamp(_ date: Date) -> DateComponents {
+        calendar.dateComponents([.year, .month, .day, .hour, .minute], from: date)
     }
 
-    private func nextRepeatingDate(weekday: Int, hour: Int, minute: Int, after now: Date) -> Date {
-        var components = DateComponents()
-        components.weekday = weekday
-        components.hour = hour
-        components.minute = minute
-        components.second = 0
-        if let next = calendar.nextDate(
-            after: now.addingTimeInterval(-60),
-            matching: components,
-            matchingPolicy: .nextTime
-        ) {
-            return next
-        }
-        return nextDailyDate(hour: hour, minute: minute, after: now)
+    /// Start of each day from today, for `days` days.
+    private func horizon(from now: Date, days: Int) -> [Date] {
+        let today = calendar.startOfDay(for: now)
+        return (0..<days).compactMap { calendar.date(byAdding: .day, value: $0, to: today) }
+    }
+
+    private func dayStamp(_ date: Date) -> String {
+        let parts = calendar.dateComponents([.year, .month, .day], from: date)
+        return String(format: "%04d%02d%02d", parts.year ?? 0, parts.month ?? 0, parts.day ?? 0)
     }
 
     private func dateOnDay(_ day: Date, hour: Int, minute: Int) -> Date {

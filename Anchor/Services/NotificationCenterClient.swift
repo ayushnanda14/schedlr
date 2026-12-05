@@ -116,8 +116,7 @@ final class SystemNotificationCenter: NotificationCenterClient {
                     userInfo: request.content.userInfo,
                     fallbackCategoryID: request.content.categoryIdentifier
                 ),
-                fireAt: calendarTrigger?.nextTriggerDate(),
-                repeatsWeekly: calendarTrigger?.repeats ?? false
+                fireAt: calendarTrigger?.nextTriggerDate()
             )
         }
     }
@@ -147,15 +146,8 @@ final class SystemNotificationCenter: NotificationCenterClient {
         content.categoryIdentifier = notification.payload.categoryID
         content.threadIdentifier = notification.threadIdentifier
         content.userInfo = notification.payload.userInfo
-        let components: DateComponents
-        if notification.repeatsWeekly {
-            var weekly = calendar.dateComponents([.weekday, .hour, .minute], from: fireAt)
-            weekly.second = 0
-            components = weekly
-        } else {
-            components = calendar.dateComponents([.year, .month, .day, .hour, .minute], from: fireAt)
-        }
-        let trigger = UNCalendarNotificationTrigger(dateMatching: components, repeats: notification.repeatsWeekly)
+        let components = calendar.dateComponents([.year, .month, .day, .hour, .minute], from: fireAt)
+        let trigger = UNCalendarNotificationTrigger(dateMatching: components, repeats: false)
         try await center.add(UNNotificationRequest(identifier: notification.identifier, content: content, trigger: trigger))
     }
 

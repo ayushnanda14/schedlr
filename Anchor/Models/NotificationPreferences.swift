@@ -23,6 +23,8 @@ final class NotificationPreferences {
     var movementEndHour: Int = 18
     var movementEndMinute: Int = 30
     var batchLowPriority: Bool = true
+    /// Unused since PLAN-003: the planner caps pending requests with `NotificationPlanner.pendingCap`.
+    /// Kept because removing a stored property needs a schema version (ADR-001).
     var maxPendingRequests: Int = 24
     var snoozeMinutes: Int = 30
     var id: UUID = UUID()
@@ -105,7 +107,6 @@ final class NotificationPreferences {
             movementEndHour: movementEndHour,
             movementEndMinute: movementEndMinute,
             batchLowPriority: batchLowPriority,
-            maxPendingRequests: max(1, maxPendingRequests),
             snoozeMinutes: max(5, snoozeMinutes)
         )
     }

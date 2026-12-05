@@ -70,7 +70,6 @@ struct NotificationPreferenceSnapshot: Equatable, Sendable {
     var movementEndHour: Int
     var movementEndMinute: Int
     var batchLowPriority: Bool
-    var maxPendingRequests: Int
     var snoozeMinutes: Int
 
     static let `default` = NotificationPreferenceSnapshot(
@@ -94,7 +93,6 @@ struct NotificationPreferenceSnapshot: Equatable, Sendable {
         movementEndHour: 18,
         movementEndMinute: 30,
         batchLowPriority: true,
-        maxPendingRequests: 24,
         snoozeMinutes: 30
     )
 }
@@ -124,7 +122,6 @@ struct PlannedNotification: Equatable, Identifiable, Sendable {
     var body: String
     var reason: String
     var fireAt: Date
-    var repeats: Bool
     var relatedRecordIDs: [UUID]
     var actions: [NotificationActionID]
     var threadIdentifier: String
@@ -145,8 +142,7 @@ extension PlannedNotification {
                 plannedAt: fireAt,
                 categoryID: categoryID.rawValue
             ),
-            fireAt: fireAt,
-            repeatsWeekly: repeats
+            fireAt: fireAt
         )
     }
 }
@@ -214,8 +210,12 @@ struct ScheduledNotification: Equatable, Sendable {
     var payload: NotificationPayload
     /// Next fire date. Nil when a pending system request has no calendar trigger.
     var fireAt: Date?
-    /// Legacy weekly repeat (weekday, hour, minute). Removed by the rolling horizon in PLAN-003 step 3.
-    var repeatsWeekly: Bool
+}
+
+/// What `NotificationPlanner.reconcile` decided: identifiers to remove, and requests to add or replace.
+struct NotificationReconciliation: Equatable, Sendable {
+    var remove: [String]
+    var add: [PlannedNotification]
 }
 
 struct NotificationActionRequest: Equatable, Sendable {
