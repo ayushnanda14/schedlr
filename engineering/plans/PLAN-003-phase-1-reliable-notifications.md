@@ -1,0 +1,193 @@
+# PLAN-003: Phase 1 — Reliable, plan-driven notifications
+
+- **Status:** Draft
+- **Created:** 2026-12-06
+- **Approved:** _(not approved)_
+- **Related:** PLAN-001 §2 hypotheses, §4 Phase 1; PLAN-002 (done); decisions D-02 and D-03 (open); TD-005 (NotificationScheduler clock); `docs/product-context.md` contracts 1–3; `docs/smart-scheduling.md` "Learning from notifications"
+
+## Goal
+
+Make reminders follow what is actually planned and what has already happened, keep them current even when the app isn't opened, and make acting on one change something. This addresses the main complaint: "the notifications weren't consistent and so wasn't i."
+
+**Out of scope, moving to Phase 2:**
+- "Still working", "meeting extended" and other status reports, because they need the status model.
+- Sleep as a protected constraint.
+- Re-planning the rest of the day from a notification.
+
+Phase 1 makes reminders correct and actionable. Phase 2 makes them adaptive.
+
+## Acceptance criteria
+
+- [ ] Every verified defect in §"Current state" (D1–D9) is fixed, with a regression test where it can be tested.
+- [ ] Timeline blocks get a start reminder. Gym reminders follow a planned exercise block when there is one, and are skipped once a workout has been logged that day.
+- [ ] The pending set is made of one-shot requests within a rolling horizon. Nothing fires for a day the app already knows is irrelevant (away mode, skipped, already done).
+- [ ] Every action on a reminder has an effect: it writes the matching completion, skip or snooze record, and reminders are re-planned, all without opening the app.
+- [ ] The app tells the user when notifications are off or denied, and how to fix it.
+- [ ] Reconciliation runs on launch, foreground, every write that affects reminders, every notification action and, if approved, background refresh.
+- [ ] **No SwiftData schema change** in this phase. New tunables are constants, or are left for a later schema version.
+- [ ] Scenario tests pass for: app terminated, device restarted (pending requests persist), permission revoked, and an action taken without opening the app (brief scenarios 7–10). These use the planner and router directly, and a fake for the notification center.
+- [ ] Device check by you: a day of normal use with reminders.
+
+## Current state (verified 2026-12-06 on `phase-0-safety-net`)
+
+**What gets scheduled** (`Domain/NotificationPlanner.swift`):
+- **Gym:** one **weekly repeating** request per gym weekday at the fixed `gymHour:gymMinute` (default 07:00), with the copy "… this morning" (`:62-93`).
+- **Bedtime:** daily repeating at 22:30 (`:97-119`).
+- **Periodic tasks:** one-shot, batched when more than one is due (`:123-198`).
+- **Movement:** **15 weekly repeating requests**, 3 a day across 5 weekdays (`:217-246`).
+- Capped at 24, with movement ranked lowest.
+- **Timeline `TimeBlock`s get no reminders.** The planner never receives them.
+
+**Verified defects:**
+
+| # | Defect | Evidence | Effect on the user |
+|---|---|---|---|
+| D1 | Gym and bedtime **"Done" does nothing**. Only `.periodicTask` writes a completion. Other kinds just record an outcome. | `NotificationActionRouter.swift:42-48` | Tapping Done has no effect anywhere in the app. |
+| D2 | Gym fires at a fixed hour on gym weekdays. It ignores the timeline, ignores whether a workout was already logged, and can't be skipped for one day. | `NotificationPlanner.swift:62-93`, `repeats: true` | Reminders arrive at the wrong time or for something already done, so you learn to ignore them. |
+| D3 | Weekly repeating triggers keep firing until the next refresh, and refreshes only happen while the app runs. There is no background refresh. | `NotificationScheduler.swift:209-214`; no `BGTaskScheduler` | A changed mode, skipped day or finished task still pings you until the app is opened. |
+| D4 | A snoozed reminder loses its kind, related IDs and actions. It is re-posted as category `viewable` with no `userInfo`, so the bridge treats it as `.periodicTask`. | `NotificationScheduler.swift:118-136`; `NotificationCenterBridge.swift:28,58` | You can't mark a snoozed reminder Done, and its outcome is recorded against the wrong kind. |
+| D5 | Outcomes record `plannedFireAt` as the **time of the action**, not the time the reminder was planned for. | `NotificationActionRouter.swift:80` | Reminder history and learning data are wrong (Phase 6 depends on it). |
+| D6 | "Delivered" is only recorded when the app is in the foreground (`willPresent`). | `NotificationCenterBridge.swift:14-20` | Most deliveries are never recorded, so you can't tell an ignored reminder from one that was never seen. |
+| D7 | Add failures are swallowed (`try? await center.add`). Authorization is only requested when the status is `.notDetermined`. If it is denied, nothing is scheduled and **nothing in the UI says so**. | `NotificationScheduler.swift:186,228`; `NotificationSettingsView.swift` (no authorization status) | Reminders stop silently. |
+| D8 | Movement reminders fire on fixed weekday times regardless of what you are doing (gym, a commitment block, away mode is handled). | `NotificationPlanner.swift:217-246` | Noise during real activities teaches you to ignore all reminders. |
+| D9 | `refresh` computes `isDueTodayOrOverdue` and `isOverdue` with the real clock even when it is given `now`. | `NotificationScheduler.swift:88-92,168-172` (TD-005) | Can't be tested deterministically, and there are small inconsistencies around midnight. |
+
+**Pieces this phase will reuse:**
+- `TimeBlock` (start, end, locked, provenance) and `Activity.kind` (including `exercise`).
+- `ActivityEventRepository.logActivityCompletion(item:)` and `completedTimeBlockIDs(on:)`.
+- `LocalSwiftDataStore.logPeriodicTaskCompletion`.
+- `WorkoutSession` (for "already trained today").
+- `NotificationEvent`/`ActionEvent`, whose outcome `rawValue`s are strings, so new cases don't change the schema.
+- `TodayComposer` timeline items.
+
+## Impact
+
+- **Direct:**
+  - `Domain/NotificationPlanner.swift`, `Domain/NotificationPlanning.swift`: new kinds (`timeBlock`), actions, a horizon, suppression inputs.
+  - `Services/NotificationScheduler.swift`: one-shot scheduling, reconciliation, delivered-history sync, authorization state.
+  - `Services/NotificationActionRouter.swift`, `Services/NotificationCenterBridge.swift`: action effects, preserving metadata on snooze.
+  - `Views/NotificationSettingsView.swift`: authorization status row.
+  - Background refresh only if P1-A is approved: `AnchorApp.swift`, `project.yml`/Info.plist.
+- **Indirect:** `TodayView`, `TasksView`, `WorkoutView` and the capture and schedule edit paths must call `refreshSoon` after writes that change what should be reminded. Most already do; the timeline edits need checking.
+- **Persistence:** no schema change. New `NotificationOutcome` and `NotificationKind` cases are stored as strings in existing fields. Old rows keep decoding. Unknown raw values must decode to a safe default and must not crash.
+- **Dates and time:** horizon and suppression logic take `now` and `calendar` explicitly (fixes D9). Quiet hours behave as before.
+- **Notifications, permissions and privacy:** stays local. P1-A adds a background mode, and P1-B depends on an entitlement (D-03). Both are listed under "Decisions required".
+- **Accessibility and UX states:** the authorization row has a denied/off state with an "Open Settings" button. Notification copy stays calm, with no guilt language (product principle 5).
+
+## Options considered
+
+### Scheduling model
+- **A. Rolling horizon of one-shot requests (recommended).**
+  - Gym, bedtime and block reminders are planned as one-shots for the next **7 days**. Movement is planned for the next 2 days.
+  - Each one is suppressed when the planner knows it is irrelevant: away mode, already done, skipped, or inside a busy block.
+  - Reconcile on every opportunity. Raise the cap from 24 to 48, still under the iOS limit of 64 pending requests.
+  - **Trade-off:** if the app isn't opened and background refresh doesn't run for 7 days, reminders run out. That's better than wrong reminders, and background refresh makes it unlikely.
+- **B. Keep weekly repeating requests and add suppression.** Rejected: iOS can't skip one occurrence of a repeating request, so D2 and D3 can't be fixed this way.
+
+### Gym reminders
+- **A. Plan-driven, with fallback (recommended).**
+  - If today's timeline has an **exercise** block, remind 10 minutes before it starts.
+  - Otherwise, on a gym weekday, remind at `gymHour`.
+  - Skip the day if a `WorkoutSession` with at least one set is already logged, if mode is away, or if you chose **Skip today**.
+  - The copy no longer assumes morning.
+- **B. Auto-create gym blocks in the timeline.** Rejected for Phase 1: it changes the data the user sees and belongs with Phase 2/4 recurrence.
+
+### Actions (no app launch unless noted)
+
+| Kind | Actions | Effect |
+|---|---|---|
+| Gym | **Start** (opens the app on the Workout tab), **+15 min**, **Skip today** | Start creates or opens today's session. +15 is a snooze that keeps the actions. Skip records a skip and removes today's gym reminders. |
+| Timeline block start | **Done**, **+15 min**, **Skip** | Done uses `logActivityCompletion`. Skip records a skip outcome. Both reconcile reminders. |
+| Periodic task | **Done**, **Snooze**, View | As today, but the snooze keeps its metadata. |
+| Bedtime | **Winding down**, **+15 min** | Records an acknowledgement. There is no sleep model yet; that comes in Phase 2. |
+| Movement and the task batch | Snooze, View | Unchanged, plus suppression. |
+
+"Done" on gym is removed (D1), because "Start" and logging a workout already cover it.
+
+### Testing the scheduler
+- **A. Use a small `NotificationCenterClient` protocol, with a `UNUserNotificationCenter` adapter and an in-memory fake (recommended).** It covers add, remove, pending, delivered and authorization status. The rule against needless protocols allows this, because without it the reconciliation and scenario tests can't run in XCTest.
+- **B. Test only the pure planner.** Rejected: D3, D4, D6 and D7 live in the scheduler and bridge.
+
+## Decisions required
+
+| ID | Decision | Recommendation | Blocks |
+|---|---|---|---|
+| P1-A | Add **background app refresh** (`BGAppRefreshTask`): a `UIBackgroundModes: fetch` entry and a permitted identifier in Info.plist via `project.yml`. iOS runs it when it decides to. It is never guaranteed. | **Yes.** It's the only way to reconcile without the app being opened. It is local only: it wakes the app briefly and makes no network calls. | Step 6 |
+| P1-B | **Time-sensitive** interruption level for gym and block-start reminders. Without the entitlement, iOS treats them as normal. Adding the entitlement changes capabilities and needs the account type (D-03). | Set the level in code now, since it does no harm without the entitlement. Add the entitlement only after you confirm D-03. | Step 7 (optional) |
+| P1-C | Movement reminders: keep the current default (on) with the new suppression, or switch the default to off | Keep it on, suppress during busy blocks and away mode, and review after a week of use. | Step 4 |
+| P1-D | Branch handling, since there are no PRs: merge `phase-0-safety-net` into `main` locally after your device check, and branch Phase 1 from there | Yes. Commits stay local, and pushing is your call. | Start of implementation |
+
+D-02 (iOS 26 target) is **not** needed for Phase 1. Everything here works on iOS 17.
+
+## Implementation steps
+
+1. **Testability seam and fixes D4, D5, D9.**
+   - Add the `NotificationCenterClient` protocol, its adapter and a fake.
+   - Snoozes keep `kind`, related IDs, category and the original `plannedAt`, carried in `userInfo`.
+   - Outcomes use the real planned time.
+   - Unknown kinds decode safely.
+   - `refresh` passes `now:`/`calendar:` through.
+   - Regression tests for each.
+2. **Visible authorization and failures (D7).**
+   - Log add, remove and authorization failures with `AnchorLog` (category `notifications`).
+   - Expose the authorization state.
+   - Add a status row to `NotificationSettingsView`, plus a calm one-line banner on Today when reminders are off. Banner copy needs your OK before it ships.
+3. **Rolling horizon (D3).**
+   - The planner emits one-shot requests for the horizon and drops `repeats`.
+   - Use stable identifiers per occurrence: `anchor.<kind>.<key>.<yyyyMMdd>`.
+   - Reconciliation diffs pending against planned (remove stale, add missing, leave unchanged ones alone).
+   - Raise the cap to 48 as a constant.
+   - Migration: the first refresh removes the old weekly identifiers.
+4. **Plan-driven gym, block reminders and suppression (D2, D8).**
+   - Planner inputs: today's and upcoming timeline blocks (from the store, already filtered for completion), workout logged today, skips, mode.
+   - Gym follows the exercise block or the fallback.
+   - Block-start reminders fire 10 minutes before (constant) for blocks that aren't completed or skipped.
+   - Movement is suppressed inside commitment, exercise and task blocks.
+5. **Actions with effects (D1).**
+   - New categories and actions per the table.
+   - Router effects: Start opens the Workout tab via a deep-link flag, Skip, block Done, +15.
+   - Every action ends with reconciliation.
+   - Tests for each action path, without UI.
+6. **Delivery history and background refresh (D6, P1-A).**
+   - On each reconcile, read `deliveredNotifications` and record any missing `.delivered` outcomes (de-duplicated by request ID).
+   - If P1-A is approved, register a `BGAppRefreshTask` that reconciles and reschedules itself.
+7. **Time-sensitive level (P1-B).** Set the interruption level in code. Add the entitlement only after D-03.
+8. **Close.**
+   - Full test run.
+   - `reviewer` agent pass.
+   - Update `DATA_FLOWS.md` §9, `MODULES.md` and the debt items.
+   - Change record.
+   - **Device check by you:** schedule a gym block, use Skip and Start from the lock screen, deny and re-enable permission, leave the app closed for a day.
+
+## Validation
+
+- Planner unit tests:
+  - horizon and identifier stability
+  - suppression for away, already trained, skipped and inside a block
+  - exercise-block vs fallback gym time
+  - quiet hours
+  - cap ordering
+- Scheduler and bridge tests with the fake center:
+  - reconciliation diff
+  - snooze metadata round-trip (D4)
+  - planned time recorded (D5)
+  - delivered sync without duplicates (D6)
+  - denied permission yields the "off" state and no adds (D7)
+  - action without launching the app (scenario 10)
+  - requests persisted after the app is terminated (scenario 7, which means the fake's pending set survives a new scheduler instance)
+- Full suite on `iPhone 17, OS=26.5`. Same command as PLAN-002.
+- **Can't be verified in a simulator:** real delivery timing, background refresh scheduling, lock-screen actions on device, the effect of Focus. All of this is in the device check.
+
+## Risks and rollback
+
+| Risk | Mitigation |
+|---|---|
+| Reminders run out if the app isn't opened for over 7 days and background refresh never runs | 7-day horizon; background refresh (P1-A); the authorization and status row shows the next scheduled reminder |
+| Identifier change leaves old weekly repeats firing as duplicates | Step 3 removes every planner-owned identifier that isn't in the new plan, including the legacy formats. Covered by a test. |
+| New `NotificationOutcome`/`NotificationKind` raw values read by an older build | Verified: older builds already decode unknown values with fallbacks (`NotificationOutcomes.swift:21,26,75`). That avoids a crash, but they would show as the wrong kind in history. Rolling back is safe, though history is approximate for those rows. |
+| More reminder types mean more noise | Suppression rules, the cap, block reminders only for blocks you created, and movement reviewed after a week (P1-C) |
+| `+15` snoozes pile up | One active snooze per original request ID. A new one replaces the old. |
+
+## Outcome
+
+_(filled at Done)_
