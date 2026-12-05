@@ -245,6 +245,27 @@ This phase changes **appearance, layout and navigation only**. Data and behavior
     - The "Running late tonight" tab accessory doesn't grow with Dynamic Type (a system container).
     - The fold chevrons use ink rather than secondary.
     - The detail strings from `TodayComposer` (e.g. "Fixed · Locked · 3:30 AM - 5:00 AM") are dense. Simplifying them changes composer output, so they're left for review.
+- 2026-12-06, step 5 adjustments. You asked for all four: shorter block details, glance figures, spacing and hierarchy, and the bottom bar.
+  - **Shorter details:**
+    - Now reads "3:45 – 5:15 AM · 1 h 12 min left".
+    - Next and Later rows show only the length ("1 h 30 min").
+    - This is done in the view with the new `TodayFormat.duration` and `TodayTimelineItem.durationMinutes`. `TodayComposer` output is unchanged.
+  - **Glance:**
+    - Two figures under the header: Checklist "done/total" with "N left" (or "All done"), and Best streak with the item's name (or "Starts with today").
+    - Tapping them opens a Checklist sheet listing each item with its streak and whether it's done.
+    - Computed by the new `TodayGlance` (Domain), from the same profile items as the list.
+  - **Hierarchy:**
+    - 28 pt between sections, and the header and glance are grouped.
+    - The Now title uses the new `AnchorFont.lead` (28 pt).
+  - **Bottom bar:**
+    - The late-night toggle is a compact moon label plus text. It is sage when on and exposed to VoiceOver as a toggle.
+    - The add button is a 36 pt ink circle with a 44 pt hit area.
+  - **Validation:**
+    - Tests: 173, 1 skipped, 2 failures (TD-012 only). The 4 new tests are `TodayGlanceTests`.
+    - Screenshots (`PLAN-004-gallery/today-v2-*.png`): light, dark, the largest accessibility text size, and the glance sheet. They show a Now block and a Next block added through capture on simulator data.
+  - **Seen in passing, not changed:**
+    - The capture notice stays until you act on it; that's existing behaviour.
+    - "Morning reading 3:45am 60 min" parsed as the title "Morning reading 60 mi" with a 30 min length. This is likely the known TD-012 interpreter gap.
 
 ## Outcome
 

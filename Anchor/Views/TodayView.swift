@@ -38,6 +38,7 @@ struct TodayView: View {
     @State private var editingSuggestion: RoutineSuggestion?
     @State private var notificationStatus: NotificationStatus?
     @State private var showEvidenceDetail = false
+    @State private var showGlanceDetail = false
     private let todayComposer = TodayComposer()
 
     private var profile: UserProfile? { profiles.first }
@@ -54,9 +55,12 @@ struct TodayView: View {
         NavigationStack {
             TimelineView(.everyMinute) { timeline in
                 ScrollView {
-                    VStack(alignment: .leading, spacing: AnchorSpacing.xl) {
+                    VStack(alignment: .leading, spacing: 28) {
                         if let profile {
-                            header(profile: profile, now: timeline.date)
+                            VStack(alignment: .leading, spacing: AnchorSpacing.lg) {
+                                header(profile: profile, now: timeline.date)
+                                glance(profile: profile)
+                            }
                             noticeSlot(profile: profile, now: timeline.date)
                             if profile.currentMode != .away {
                                 schedule(snapshot: todaySnapshot(at: timeline.date, profile: profile), now: timeline.date)
@@ -129,6 +133,9 @@ struct TodayView: View {
                     onCancel: { editingSuggestion = nil }
                 )
             }
+            .anchorDetailSheet(isPresented: $showGlanceDetail, title: "Checklist") {
+                if let profile { glanceDetail(profile: profile) }
+            }
             .anchorDetailSheet(isPresented: $showEvidenceDetail, title: "Experiment") {
                 if let evidenceSuggestion {
                     EvidenceSuggestionDetail(
@@ -193,8 +200,68 @@ struct TodayView: View {
                 }
             }
         }
-        .padding(.top, AnchorSpacing.md)
+        .padding(.top, AnchorSpacing.sm)
         .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    // MARK: - Glance
+
+    private func glanceItems(profile: UserProfile) -> [DailyChecklistItem] {
+        checklistItems.filter { $0.applicableModes.contains(profile.currentMode) }
+    }
+
+    /// Two glanceable figures; tapping them opens the checklist breakdown.
+    @ViewBuilder
+    private func glance(profile: UserProfile) -> some View {
+        let items = glanceItems(profile: profile)
+        let summary = TodayGlance(items: items.map {
+            .init(title: $0.title, isDone: $0.isCompletedToday(), streakDays: $0.streakCount)
+        })
+        if summary.total > 0 {
+            Button { showGlanceDetail = true } label: {
+                AnchorMetricStrip {
+                    AnchorMetric(
+                        label: "Checklist",
+                        value: "\(summary.done)/\(summary.total)",
+                        context: summary.remaining == 0 ? "All done" : "\(summary.remaining) left",
+                        contextTone: summary.remaining == 0 ? .accent : .neutral
+                    )
+                    AnchorMetric(
+                        label: "Best streak",
+                        value: "\(summary.bestStreak?.days ?? 0)",
+                        unit: summary.bestStreak?.days == 1 ? "day" : "days",
+                        context: summary.bestStreak?.title ?? "Starts with today"
+                    )
+                }
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityHint("Opens today's checklist breakdown")
+            .accessibilityIdentifier("today.glance")
+        }
+    }
+
+    private func glanceDetail(profile: UserProfile) -> some View {
+        let items = glanceItems(profile: profile).sorted { $0.streakCount > $1.streakCount }
+        return VStack(alignment: .leading, spacing: 0) {
+            AnchorSectionHeader(title: "Today's checklist")
+            ForEach(items, id: \.persistentModelID) { item in
+                AnchorRow(
+                    title: item.title,
+                    detail: item.streakCount > 0 ? "\(item.streakCount)-day streak" : "No streak yet",
+                    isDimmed: item.isCompletedToday()
+                ) {
+                    if item.isCompletedToday() {
+                        StatusPill(text: "Done", tone: .accent)
+                    }
+                }
+                AnchorHairline()
+            }
+            Text("A streak counts consecutive days an item was completed. Undoing a completion removes it from the count.")
+                .font(AnchorFont.footnote)
+                .foregroundStyle(AnchorColor.textSecondary)
+                .padding(.top, AnchorSpacing.lg)
+        }
     }
 
     private func dayLabelText(profile: UserProfile) -> some View {
@@ -320,7 +387,7 @@ struct TodayView: View {
     private func nowItem(_ item: TodayTimelineItem, now: Date) -> some View {
         AnchorNowCard(
             title: item.title,
-            timeRange: [item.detail, remainingCopy(for: item)].compactMap { $0 }.joined(separator: " · "),
+            timeRange: [timeRangeText(item) ?? item.detail, remainingCopy(for: item)].compactMap { $0 }.joined(separator: " · "),
             progress: item.progress(at: now)
         ) {
             if item.timeBlockID != nil, item.kind != .buffer {
@@ -359,7 +426,7 @@ struct TodayView: View {
             AnchorTimeBlockRow(
                 time: item.startAt?.formatted(date: .omitted, time: .shortened) ?? "Any time",
                 title: item.title,
-                detail: item.detail,
+                detail: item.durationMinutes.map(TodayFormat.duration(minutes:)) ?? item.detail,
                 state: state
             ) {
                 if item.kind == .dayException {
@@ -393,15 +460,13 @@ struct TodayView: View {
         let now = store.clock.now
         guard end > now else { return nil }
         let minutes = max(store.clock.calendar.dateComponents([.minute], from: now, to: end).minute ?? 1, 1)
-        if minutes >= 60 {
-            let hours = minutes / 60
-            let remainder = minutes % 60
-            if remainder == 0 {
-                return hours == 1 ? "1 h left" : "\(hours) h left"
-            }
-            return "\(hours) h \(remainder) min left"
-        }
-        return "\(minutes) min left"
+        return "\(TodayFormat.duration(minutes: minutes)) left"
+    }
+
+    /// "3:30 – 5:00 AM"-style range for the Now item; nil for unscheduled items.
+    private func timeRangeText(_ item: TodayTimelineItem) -> String? {
+        guard let start = item.startAt, let end = item.endAt else { return nil }
+        return (start..<end).formatted(.interval.hour().minute())
     }
 
     // MARK: - Workout
@@ -595,6 +660,7 @@ struct TodayView: View {
     }
 }
 
+/// Above the tabs on Today: the late-night switch and quick capture, kept compact.
 struct TodayBottomBar: View {
     @Environment(\.modelContext) private var modelContext
     @Environment(AnchorCapturePresentation.self) private var capture
@@ -603,60 +669,63 @@ struct TodayBottomBar: View {
     private var profile: UserProfile? { profiles.first }
 
     var body: some View {
-        HStack(alignment: .center, spacing: 12) {
+        HStack(alignment: .center, spacing: AnchorSpacing.md) {
             if let profile, profile.currentMode != .away {
-                lateNightBar(profile: profile)
-            } else {
-                Spacer(minLength: 0)
+                lateNightButton(profile: profile)
             }
+            Spacer(minLength: 0)
             Button {
                 capture.showCapture = true
             } label: {
                 Image(systemName: "plus")
-                    .font(.title3.weight(.semibold))
+                    .font(.system(size: 17, weight: .medium))
                     .foregroundStyle(AnchorColor.onInk)
-                    .frame(width: 38, height: 38)
-                    .background(AnchorColor.textPrimary)
-                    .clipShape(Circle())
+                    .frame(width: 36, height: 36)
+                    .background(AnchorColor.textPrimary, in: Circle())
+                    .frame(width: 44, height: 44)
+                    .contentShape(Circle())
             }
             .buttonStyle(.plain)
             .accessibilityLabel("Add to today")
             .accessibilityIdentifier(AnchorAID.todayAdd)
         }
-        .padding(.horizontal, 16)
-        .padding(.top, 8)
-        .padding(.bottom, 8)
+        .padding(.leading, AnchorSpacing.lg)
+        .padding(.trailing, AnchorSpacing.xs)
     }
 
-    private func lateNightBar(profile: UserProfile) -> some View {
-        Toggle(isOn: Binding(
-            get: { profile.lateNightModeActiveToday },
-            set: { isOn in
-                if isOn {
-                    profile.activateLateNightMode()
-                } else {
-                    profile.lateNightModeActiveToday = false
-                    profile.lateNightActivatedOn = nil
-                    profile.markDirty()
-                }
-                modelContext.saveLogged()
-                NotificationScheduler.refreshSoon(context: modelContext)
+    /// A quiet toggle: a moon and "Running late", sage when on.
+    private func lateNightButton(profile: UserProfile) -> some View {
+        let isOn = profile.lateNightModeActiveToday
+        return Button {
+            if isOn {
+                profile.lateNightModeActiveToday = false
+                profile.lateNightActivatedOn = nil
+                profile.markDirty()
+            } else {
+                profile.activateLateNightMode()
             }
-        )) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text("Running late tonight")
-                    .font(AnchorFont.subheadlineEmphasized)
-                    .foregroundStyle(AnchorColor.textPrimary)
-                if profile.lateNightModeActiveToday {
-                    Text("Evening list is abbreviated.")
-                        .font(AnchorFont.caption)
-                        .foregroundStyle(AnchorColor.textSecondary)
-                }
+            modelContext.saveLogged()
+            NotificationScheduler.refreshSoon(context: modelContext)
+            Haptics.light()
+        } label: {
+            HStack(spacing: AnchorSpacing.sm) {
+                Image(systemName: isOn ? "moon.fill" : "moon")
+                    .accessibilityHidden(true)
+                Text(isOn ? "Running late · evening shortened" : "Running late tonight")
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
             }
+            .font(AnchorFont.subheadline)
+            .foregroundStyle(isOn ? AnchorColor.accentStrong : AnchorColor.textSecondary)
+            .frame(minHeight: 44)
+            .contentShape(Rectangle())
         }
-        .tint(AnchorColor.accentStrong)
-        .padding(.vertical, 6)
+        .buttonStyle(.plain)
+        .accessibilityLabel("Running late tonight")
+        .accessibilityValue(isOn ? "On" : "Off")
+        .accessibilityAddTraits(.isToggle)
         .accessibilityHint("Moves leftover evening items out of the current list")
+        .accessibilityIdentifier("today.lateNight")
     }
 }
 

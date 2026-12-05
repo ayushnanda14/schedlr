@@ -6,6 +6,8 @@ import UIKit
 enum AnchorFont {
     static let display = face("Lato-Regular", size: 34, relativeTo: .largeTitle)
     static let heading = face("Lato-Regular", size: 24, relativeTo: .title2)
+    /// The Now item on Today: the most prominent text after the date.
+    static let lead = face("Lato-Regular", size: 28, relativeTo: .title)
     static let title = face("Lato-Medium", size: 17, relativeTo: .headline)
     static let section = face("Lato-Bold", size: 15, relativeTo: .subheadline)
     static let body = face("Lato-Regular", size: 17, relativeTo: .body)

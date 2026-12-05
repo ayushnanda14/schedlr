@@ -296,7 +296,7 @@ struct AnchorNowCard<Actions: View>: View {
                         .accessibilityAddTraits(.isHeader)
                 }
                 Text(title)
-                    .font(AnchorFont.heading)
+                    .font(AnchorFont.lead)
                     .foregroundStyle(AnchorColor.textPrimary)
                     .fixedSize(horizontal: false, vertical: true)
                 if let timeRange {

@@ -43,3 +43,53 @@ extension TodayTimelineItem {
         return min(max(elapsed, 0), 1)
     }
 }
+
+extension TodayTimelineItem {
+    /// Whole minutes between start and end, or nil without a range.
+    var durationMinutes: Int? {
+        guard let startAt, let endAt, endAt > startAt else { return nil }
+        return Int((endAt.timeIntervalSince(startAt) / 60).rounded())
+    }
+}
+
+/// Short, calm wording for times on Today: "45 min", "1 h", "1 h 30 min".
+enum TodayFormat {
+    static func duration(minutes: Int) -> String {
+        let minutes = max(minutes, 0)
+        let hours = minutes / 60
+        let remainder = minutes % 60
+        if hours == 0 { return "\(remainder) min" }
+        if remainder == 0 { return "\(hours) h" }
+        return "\(hours) h \(remainder) min"
+    }
+}
+
+/// The glance figures under Today's header: checklist progress and the longest current
+/// streak. Pure, so it is computed outside the view and tested.
+struct TodayGlance: Equatable {
+    struct Item: Equatable {
+        var title: String
+        var isDone: Bool
+        var streakDays: Int
+    }
+
+    var done: Int
+    var total: Int
+    var bestStreak: (title: String, days: Int)?
+
+    var remaining: Int { total - done }
+
+    init(items: [Item]) {
+        total = items.count
+        done = items.filter(\.isDone).count
+        let best = items.filter { $0.streakDays > 0 }.max { lhs, rhs in
+            lhs.streakDays == rhs.streakDays ? lhs.title > rhs.title : lhs.streakDays < rhs.streakDays
+        }
+        bestStreak = best.map { ($0.title, $0.streakDays) }
+    }
+
+    static func == (lhs: TodayGlance, rhs: TodayGlance) -> Bool {
+        lhs.done == rhs.done && lhs.total == rhs.total
+            && lhs.bestStreak?.title == rhs.bestStreak?.title && lhs.bestStreak?.days == rhs.bestStreak?.days
+    }
+}
