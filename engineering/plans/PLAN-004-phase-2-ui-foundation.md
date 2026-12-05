@@ -8,7 +8,7 @@
 ## Goal
 
 Make the app simple, calm and easy to understand, and give every later phase (status, sleep, goals, briefing) one set of components and one navigation to build on:
-- a light-green design system
+- a Scandinavian–Japanese editorial design system (monochrome with muted sage)
 - a small component kit
 - navigation of Today · Plan · Progress · Settings
 - a Today screen built around Now / Next / Later
@@ -19,7 +19,7 @@ This phase changes **appearance, layout and navigation only**. Data and behavior
 
 ## Acceptance criteria
 
-- [ ] `docs/design-system.md` describes the light-green system, and every color in code comes from `AnchorColor` tokens. No vermillion remains, and the asset `AccentColor` matches.
+- [ ] `docs/design-system.md` describes the editorial monochrome-and-sage system, and every color in code comes from `AnchorColor` tokens. No vermillion remains, and the asset `AccentColor` matches.
 - [ ] You approved the palette and components from a gallery in the simulator (light and dark) before any screen was restyled.
 - [ ] The tab bar is **Today · Plan · Progress · Settings**.
   - Every current screen is reachable at the destination in the map below.
@@ -112,6 +112,7 @@ This phase changes **appearance, layout and navigation only**. Data and behavior
 ### Green palette
 - **A. A deep green for text-sized accents, and a light green for washes and selected states (recommended).** Light green alone fails WCAG contrast for text and thin icons on white. So the system defines `accent` (light green, for fills and selection), `accentStrong` (a darker green for text, icons and the primary button) and `accentSoft` (a tint). The exact values are proposed in the gallery and need your approval.
 - **B. Light green everywhere.** Rejected for contrast.
+- **Outcome (2026-12-06 review):** superseded by your Scandinavian–Japanese direction. The foundation is monochrome with a muted sage accent; the primary button is ink, not green. The three-role contrast split (`accent` for marks, `accentStrong` for text) is kept.
 
 ## Decisions required
 
@@ -192,7 +193,20 @@ This phase changes **appearance, layout and navigation only**. Data and behavior
 
 - 2026-12-06: approved; branch `phase-2-ui-foundation` created from `35596c8`.
 - 2026-12-06, step 1: deployment target 26.0; 26.0 fallbacks and the tab-accessory environment flag removed (26.1 check kept). Tests: 166, 1 skipped, 2 failures (TD-012 only). Commit `1185214`.
-- 2026-12-06, steps 2–3: green tokens (`AnchorColor`; vermillion and `isolate*` aliases removed; `brand*` renamed to `accent*`), `AccentColor` asset, `docs/design-system.md` rewritten, component kit (`Theme/AnchorComponents.swift`), debug-only `ComponentGallery`. Contrast checked by script: all text tokens ≥4.5:1 in both modes. Screenshots in [`PLAN-004-gallery/`](PLAN-004-gallery/). **Waiting at the P2-A / P2-B gate.**
+- 2026-12-06, steps 2–3: green tokens (`AnchorColor`; vermillion and `isolate*` aliases removed; `brand*` renamed to `accent*`), `AccentColor` asset, `docs/design-system.md` rewritten, component kit (`Theme/AnchorComponents.swift`), debug-only `ComponentGallery`. Contrast checked by script: all text tokens ≥4.5:1 in both modes. Screenshots in [`PLAN-004-gallery/`](PLAN-004-gallery/). Gallery v1 reviewed by you: **"Request changes"**.
+- 2026-12-06, design direction from you (summarised in `docs/design-system.md` → Design north star):
+  - Scandinavian minimalism blended with Japanese editorial design.
+  - A monochrome foundation, with muted accents used sparingly. You asked to "refine the existing sage-green palette".
+  - Typography and separators over cards; glanceable statistics; progressive disclosure.
+
+  This refines D-05 from a bright light green to a **muted sage**. Reworked to match:
+  - tokens (ink, warm white and charcoal; sage, ochre and brick accents)
+  - Lato Regular at large sizes, plus tracked labels
+  - components without containers (Now in type, notices between hairlines, dot-and-label status)
+  - new `AnchorMetric`, `AnchorMetricStrip` and `anchorDetailSheet`
+  - a Stats page and a sample detail sheet in the gallery
+
+  Contrast was rechecked by script. A Lato Light weight was not added: a new font file would need your approval. Gallery v2 screenshots replace v1 in [`PLAN-004-gallery/`](PLAN-004-gallery/). **Waiting at the P2-A / P2-B gate.**
 
 ## Outcome
 

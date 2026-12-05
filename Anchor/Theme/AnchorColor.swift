@@ -2,42 +2,49 @@ import SwiftUI
 import UIKit
 
 enum AnchorColor {
-    // Light green identity on quiet, faintly green neutrals. See docs/design-system.md.
-    // Contrast (WCAG): every text token is at least 4.5:1 on background and surface,
-    // in light and dark. `accent` is a fill only: never text, never the sole signal.
+    // Scandinavian–Japanese direction: a monochrome foundation (warm white / charcoal, ink
+    // text) with a muted sage accent for indicators and meaningful marks only.
+    // See docs/design-system.md. Every text token is at least 4.5:1 on background in both
+    // modes; `accent` is at least 3:1 (non-text marks) and is never used for text.
     private enum Hex {
-        static let background: (UInt32, UInt32) = (0xF5F7F3, 0x0D110E)
-        static let surface: (UInt32, UInt32) = (0xFFFFFF, 0x161B17)
-        static let surfaceMuted: (UInt32, UInt32) = (0xECF0E9, 0x1D231E)
-        static let textPrimary: (UInt32, UInt32) = (0x1D2620, 0xE4EAE4)
-        static let textSecondary: (UInt32, UInt32) = (0x5F6A61, 0x9AA59C)
-        static let border: (UInt32, UInt32) = (0xDFE5DC, 0x283029)
-        static let accent: (UInt32, UInt32) = (0xA6DD8F, 0x6FBF5E)
-        static let accentStrong: (UInt32, UInt32) = (0x2E7A3C, 0x8FD67E)
-        static let accentSoft: (UInt32, UInt32) = (0xE4F3DD, 0x1B2A1C)
-        static let onAccent: (UInt32, UInt32) = (0x1D2620, 0x0F1E10)
-        static let onAccentStrong: (UInt32, UInt32) = (0xFFFFFF, 0x0F1E10)
-        static let attention: (UInt32, UInt32) = (0x9A5A0E, 0xE2A660)
-        static let attentionSoft: (UInt32, UInt32) = (0xF6EAD6, 0x33281A)
-        static let danger: (UInt32, UInt32) = (0xA83A30, 0xEE8F86)
+        static let background: (UInt32, UInt32) = (0xFAF9F6, 0x121312)
+        static let surface: (UInt32, UInt32) = (0xFFFFFF, 0x1A1B1A)
+        static let surfaceMuted: (UInt32, UInt32) = (0xF1F0EC, 0x222321)
+        static let textPrimary: (UInt32, UInt32) = (0x1B1C1A, 0xECEBE6)
+        static let textSecondary: (UInt32, UInt32) = (0x6A6A64, 0x9B9A93)
+        static let border: (UInt32, UInt32) = (0xE4E2DC, 0x2A2B29)
+        static let accent: (UInt32, UInt32) = (0x718A76, 0x71887A)
+        static let accentStrong: (UInt32, UInt32) = (0x4E6852, 0xA3BBA5)
+        static let accentSoft: (UInt32, UInt32) = (0xEDF0EA, 0x1E231F)
+        static let onAccent: (UInt32, UInt32) = (0xFFFFFF, 0x121312)
+        static let onAccentStrong: (UInt32, UInt32) = (0xFFFFFF, 0x121312)
+        static let attention: (UInt32, UInt32) = (0x8C6420, 0xD2AA62)
+        static let attentionSoft: (UInt32, UInt32) = (0xF3ECDF, 0x2A241A)
+        static let danger: (UInt32, UInt32) = (0x9E4636, 0xDB8B7C)
     }
 
     static let background = adaptive(Hex.background)
     static let surface = adaptive(Hex.surface)
     static let surfaceMuted = adaptive(Hex.surfaceMuted)
+    /// Ink: body text, and the fill of the primary button.
     static let textPrimary = adaptive(Hex.textPrimary)
     static let textSecondary = adaptive(Hex.textSecondary)
+    /// Hairline separators. Structure comes from these and spacing, not from containers.
     static let border = adaptive(Hex.border)
-    /// Light green fill: progress, the Now marker, selected chips (with `onAccent` text).
+    /// Muted sage for marks: the Now rail, progress, the current-item indicator. Not text.
     static let accent = adaptive(Hex.accent)
-    /// Deep green for text, icons, tint and the primary button.
+    /// Deeper sage for meaningful text and icons: quiet actions, the Now label, checks, tint.
     static let accentStrong = adaptive(Hex.accentStrong)
-    /// Faint green wash for selected rows and the Now card.
+    /// Faint sage wash, used sparingly for selection.
     static let accentSoft = adaptive(Hex.accentSoft)
     static let onAccent = adaptive(Hex.onAccent)
     static let onAccentStrong = adaptive(Hex.onAccentStrong)
+    /// Text on an ink (`textPrimary`) fill.
+    static let onInk = adaptive(Hex.background)
+    /// Muted ochre: needs a look (due, overdue, reminders off).
     static let attention = adaptive(Hex.attention)
     static let attentionSoft = adaptive(Hex.attentionSoft)
+    /// Muted brick: destructive actions only.
     static let danger = adaptive(Hex.danger)
 
     static var uiBackground: UIColor { ui(Hex.background) }

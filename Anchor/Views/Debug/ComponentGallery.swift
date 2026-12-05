@@ -1,14 +1,17 @@
 #if DEBUG
+import Charts
 import SwiftUI
 
 /// Debug-only gallery of the PLAN-004 design system, used for the palette and copy approval
 /// gate (P2-A, P2-B). Reachable from Settings in debug builds, or at launch with
-/// `-anchor-gallery <page>`. Uses sample text only; it never reads or writes the store.
+/// `-anchor-gallery <page>` (add `-anchor-gallery-detail` to open the Stats detail sheet).
+/// Uses sample text only; it never reads or writes the store.
 struct ComponentGallery: View {
     enum Page: Int, CaseIterable, Identifiable {
         case palette
         case controls
         case today
+        case stats
         case copy
 
         var id: Int { rawValue }
@@ -18,12 +21,14 @@ struct ComponentGallery: View {
             case .palette: return "Palette"
             case .controls: return "Controls"
             case .today: return "Today"
+            case .stats: return "Stats"
             case .copy: return "Copy"
             }
         }
     }
 
     @State var page: Page = .palette
+    @State var showDetail = false
     @State private var checks: Set<String> = ["Vitamins"]
 
     var body: some View {
@@ -38,112 +43,109 @@ struct ComponentGallery: View {
                 case .palette: paletteSection
                 case .controls: controlsSection
                 case .today: todaySection
+                case .stats: statsSection
                 case .copy: copySection
                 }
             }
-            .padding(.horizontal, AnchorSpacing.lg)
+            .padding(.horizontal, AnchorSpacing.xl)
             .padding(.vertical, AnchorSpacing.md)
         }
         .anchorScreen()
         .navigationTitle("Design gallery")
         .navigationBarTitleDisplayMode(.inline)
+        .anchorDetailSheet(isPresented: $showDetail, title: "Checklist") { checklistDetail }
     }
 
     // MARK: Palette
 
     private var paletteSection: some View {
-        VStack(alignment: .leading, spacing: AnchorSpacing.lg) {
-            AnchorSectionHeader(title: "Green")
-            swatchRow([
-                ("accentStrong", "Text, icons, primary button", AnchorColor.accentStrong, AnchorColor.onAccentStrong),
-                ("accent", "Fills: Now rail, progress", AnchorColor.accent, AnchorColor.onAccent),
-                ("accentSoft", "Washes: Now card, selection", AnchorColor.accentSoft, AnchorColor.accentStrong)
-            ])
-            AnchorSectionHeader(title: "Neutrals")
-            swatchRow([
-                ("background", "Page", AnchorColor.background, AnchorColor.textPrimary),
-                ("surface", "Raised", AnchorColor.surface, AnchorColor.textPrimary),
-                ("surfaceMuted", "Fields, chips", AnchorColor.surfaceMuted, AnchorColor.textPrimary)
-            ])
-            AnchorSectionHeader(title: "Status")
-            swatchRow([
-                ("attention", "Needs a look", AnchorColor.attentionSoft, AnchorColor.attention),
-                ("danger", "Destructive", AnchorColor.surface, AnchorColor.danger),
-                ("border", "Hairlines", AnchorColor.border, AnchorColor.textPrimary)
-            ])
-            AnchorSectionHeader(title: "Type")
+        VStack(alignment: .leading, spacing: AnchorSpacing.xl) {
+            VStack(alignment: .leading, spacing: 0) {
+                AnchorSectionHeader(title: "Foundation")
+                swatch("Background", "Page", AnchorColor.background)
+                swatch("Ink", "Text, primary button", AnchorColor.textPrimary)
+                swatch("Secondary", "Supporting text", AnchorColor.textSecondary)
+                swatch("Hairline", "Separators", AnchorColor.border)
+            }
+            VStack(alignment: .leading, spacing: 0) {
+                AnchorSectionHeader(title: "Accents, used sparingly")
+                swatch("Sage", "Now, progress, checks, quiet actions", AnchorColor.accentStrong, mark: AnchorColor.accent)
+                swatch("Ochre", "Needs a look: due, reminders off", AnchorColor.attention)
+                swatch("Brick", "Destructive only", AnchorColor.danger)
+            }
             VStack(alignment: .leading, spacing: AnchorSpacing.sm) {
+                AnchorSectionHeader(title: "Type")
                 Text("Saturday, 6 December").font(AnchorFont.display)
-                Text("Heading").font(AnchorFont.heading)
+                Text("Deep work: quarterly report").font(AnchorFont.heading)
                 Text("Title").font(AnchorFont.title)
                 Text("Body text reads comfortably at every size.").font(AnchorFont.body)
                 Text("Secondary text stays readable.").font(AnchorFont.subheadline).foregroundStyle(AnchorColor.textSecondary)
-                Text("Footnote and captions").font(AnchorFont.footnote).foregroundStyle(AnchorColor.textSecondary)
+                HStack(alignment: .firstTextBaseline, spacing: 4) {
+                    Text("12").font(AnchorFont.metric.monospacedDigit())
+                    Text("days").font(AnchorFont.subheadline).foregroundStyle(AnchorColor.textSecondary)
+                }
             }
             .foregroundStyle(AnchorColor.textPrimary)
         }
     }
 
-    private func swatchRow(_ items: [(String, String, Color, Color)]) -> some View {
-        HStack(spacing: AnchorSpacing.sm) {
-            ForEach(items, id: \.0) { name, use, fill, ink in
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("Aa").font(AnchorFont.heading).foregroundStyle(ink)
-                    Spacer(minLength: AnchorSpacing.sm)
-                    Text(name).font(AnchorFont.captionEmphasized).foregroundStyle(ink)
-                    Text(use).font(AnchorFont.micro).foregroundStyle(ink.opacity(0.85))
+    private func swatch(_ name: String, _ use: String, _ color: Color, mark: Color? = nil) -> some View {
+        VStack(spacing: 0) {
+            HStack(spacing: AnchorSpacing.md) {
+                HStack(spacing: 2) {
+                    Rectangle().fill(color)
+                    if let mark { Rectangle().fill(mark) }
                 }
-                .padding(AnchorSpacing.sm)
-                .frame(maxWidth: .infinity, minHeight: 104, alignment: .topLeading)
-                .background(fill)
-                .overlay(
-                    RoundedRectangle(cornerRadius: AnchorRadius.control, style: .continuous)
-                        .strokeBorder(AnchorColor.border, lineWidth: 1)
-                )
-                .clipShape(RoundedRectangle(cornerRadius: AnchorRadius.control, style: .continuous))
+                .frame(width: 44, height: 28)
+                .overlay(Rectangle().strokeBorder(AnchorColor.border, lineWidth: 1))
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(name).font(AnchorFont.subheadlineEmphasized).foregroundStyle(AnchorColor.textPrimary)
+                    Text(use).font(AnchorFont.footnote).foregroundStyle(AnchorColor.textSecondary)
+                }
+                Spacer()
             }
+            .padding(.vertical, AnchorSpacing.sm)
+            AnchorHairline()
         }
     }
 
     // MARK: Controls
 
     private var controlsSection: some View {
-        VStack(alignment: .leading, spacing: AnchorSpacing.lg) {
-            AnchorSectionHeader(title: "Buttons")
-            HStack(spacing: AnchorSpacing.sm) {
-                Button("Done") {}.buttonStyle(.anchorPrimary)
-                Button("Adjust") {}.buttonStyle(.anchorSecondary)
-                Button("Skip") {}.buttonStyle(.anchorQuiet)
+        VStack(alignment: .leading, spacing: AnchorSpacing.xl) {
+            VStack(alignment: .leading, spacing: AnchorSpacing.sm) {
+                AnchorSectionHeader(title: "Buttons")
+                HStack(spacing: AnchorSpacing.sm) {
+                    Button("Done") {}.buttonStyle(.anchorPrimary)
+                    Button("Adjust") {}.buttonStyle(.anchorSecondary)
+                    Button("Skip") {}.buttonStyle(.anchorQuiet)
+                }
+                Button("Start workout") {}.buttonStyle(AnchorButtonStyle(kind: .primary, fullWidth: true))
             }
-            Button("Start workout") {}.buttonStyle(AnchorButtonStyle(kind: .primary, fullWidth: true))
 
-            AnchorSectionHeader(title: "Notices (one at a time)")
-            AnchorNotice(systemImage: "arrow.uturn.backward", message: "Marked “Vitamins” done.", tone: .accent, actionTitle: "Undo") {}
-            AnchorNotice(systemImage: "bell.slash", message: "Reminders are off. Turn them on in Settings.", tone: .attention, showsDisclosure: true)
-            AnchorNotice(systemImage: "sparkles", message: "Your afternoon is full. Move laundry to tomorrow?", actionTitle: "Review") {}
+            VStack(alignment: .leading, spacing: AnchorSpacing.sm) {
+                AnchorSectionHeader(title: "Notices, one at a time")
+                AnchorNotice(systemImage: "arrow.uturn.backward", message: "Marked “Vitamins” done.", tone: .accent, actionTitle: "Undo") {}
+                AnchorNotice(systemImage: "bell.slash", message: "Reminders are off. Turn them on in Settings.", tone: .attention, showsDisclosure: true)
+            }
 
-            AnchorSectionHeader(title: "Rows", actionTitle: "Edit") {}
-            VStack(spacing: 0) {
+            VStack(alignment: .leading, spacing: 0) {
+                AnchorSectionHeader(title: "Rows", actionTitle: "Edit") {}
                 AnchorRow(systemImage: "dumbbell", title: "Push day", detail: "4 exercises · last time 52 min") {
-                    Image(systemName: "chevron.right").foregroundStyle(AnchorColor.textSecondary)
+                    AnchorDisclosure()
                 }
                 AnchorHairline()
-                AnchorRow(systemImage: "washer", title: "Laundry", detail: "Due today") {
+                AnchorRow(systemImage: "washer", title: "Laundry", detail: "Every 7 days") {
                     StatusPill(text: "Due", tone: .attention)
                 }
                 AnchorHairline()
-                AnchorRow(systemImage: "drop", title: "Evening skincare", detail: "Done at 21:40", isDimmed: true) {
+                AnchorRow(systemImage: "drop", title: "Evening skincare", detail: "21:40", isDimmed: true) {
                     StatusPill(text: "Done", tone: .accent)
                 }
-            }
-
-            AnchorSectionHeader(title: "Pills and chips")
-            HStack(spacing: AnchorSpacing.sm) {
-                StatusPill(text: "Planned", tone: .accent)
-                StatusPill(text: "Overdue", tone: .attention)
-                StatusPill(text: "Optional")
-                Text("Normal").font(AnchorFont.captionEmphasized).padding(.horizontal, 12).padding(.vertical, 6).anchorChoiceChip(selected: true)
-                Text("Light").font(AnchorFont.captionEmphasized).padding(.horizontal, 12).padding(.vertical, 6).anchorChoiceChip(selected: false)
+                AnchorHairline()
+                AnchorRow(systemImage: "leaf", title: "Stretching") {
+                    StatusPill(text: "Optional")
+                }
             }
         }
     }
@@ -151,7 +153,7 @@ struct ComponentGallery: View {
     // MARK: Today sample
 
     private var todaySection: some View {
-        VStack(alignment: .leading, spacing: AnchorSpacing.lg) {
+        VStack(alignment: .leading, spacing: AnchorSpacing.xl) {
             VStack(alignment: .leading, spacing: 2) {
                 Text("Saturday, 6 December")
                     .font(AnchorFont.display)
@@ -164,7 +166,7 @@ struct ComponentGallery: View {
             AnchorNowCard(title: "Deep work: quarterly report", timeRange: "10:00 – 11:30 · 50 min left", progress: 0.45) {
                 Button("Done") {}.buttonStyle(.anchorPrimary)
                 Button("Adjust") {}.buttonStyle(.anchorSecondary)
-                Button("Not doing this") {}.buttonStyle(.anchorQuiet)
+                Button("Not this") {}.buttonStyle(.anchorQuiet)
             }
 
             AnchorNotice(systemImage: "arrow.uturn.backward", message: "Marked “Vitamins” done.", tone: .accent, actionTitle: "Undo") {}
@@ -177,13 +179,13 @@ struct ComponentGallery: View {
             VStack(alignment: .leading, spacing: AnchorSpacing.xs) {
                 AnchorSectionHeader(title: "Later", actionTitle: "Plan") {}
                 AnchorTimeBlockRow(time: "13:00", title: "Admin and email", state: .upcoming)
-                AnchorTimeBlockRow(time: "18:00", title: "Gym: push", detail: "Log workout", state: .upcoming) {
-                    Image(systemName: "chevron.right").foregroundStyle(AnchorColor.textSecondary)
+                AnchorTimeBlockRow(time: "18:00", title: "Gym · push", detail: "Log workout", state: .upcoming) {
+                    AnchorDisclosure()
                 }
                 AnchorTimeBlockRow(time: "22:30", title: "Wind down", state: .upcoming)
             }
 
-            VStack(alignment: .leading, spacing: AnchorSpacing.xs) {
+            VStack(alignment: .leading, spacing: 0) {
                 AnchorSectionHeader(title: "Also today")
                 ForEach(["Vitamins", "Morning skincare", "Water plants"], id: \.self) { item in
                     AnchorCheckRow(title: item, detail: item == "Water plants" ? "Due today" : nil, isDone: checks.contains(item)) {
@@ -194,45 +196,118 @@ struct ComponentGallery: View {
         }
     }
 
+    // MARK: Stats: glance, then detail
+
+    private var statsSection: some View {
+        VStack(alignment: .leading, spacing: AnchorSpacing.xl) {
+            Text("Glance first. Tap a figure for its breakdown.")
+                .font(AnchorFont.footnote)
+                .foregroundStyle(AnchorColor.textSecondary)
+
+            Button { showDetail = true } label: {
+                VStack(alignment: .leading, spacing: AnchorSpacing.md) {
+                    AnchorMetricStrip {
+                        AnchorMetric(label: "Checklist", value: "6/9", context: "3 left today")
+                        AnchorMetric(label: "Streak", value: "12", unit: "days", context: "Best: 21", contextTone: .accent)
+                    }
+                    HStack {
+                        Text("Breakdown")
+                            .font(AnchorFont.footnote)
+                            .foregroundStyle(AnchorColor.accentStrong)
+                        AnchorDisclosure()
+                    }
+                }
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityHint("Opens the breakdown")
+
+            AnchorHairline()
+
+            AnchorMetricStrip {
+                AnchorMetric(label: "Weight", value: "72.4", unit: "kg", context: "−0.3 this week")
+                AnchorMetric(label: "Workouts", value: "3", unit: "this week", context: "1 skipped", contextTone: .attention)
+            }
+        }
+    }
+
+    private struct DayValue: Identifiable {
+        let id = UUID()
+        let day: String
+        let done: Int
+    }
+
+    private var checklistDetail: some View {
+        let days = [DayValue(day: "Sun", done: 7), DayValue(day: "Mon", done: 9), DayValue(day: "Tue", done: 8),
+                    DayValue(day: "Wed", done: 5), DayValue(day: "Thu", done: 9), DayValue(day: "Fri", done: 8),
+                    DayValue(day: "Sat", done: 6)]
+        return VStack(alignment: .leading, spacing: AnchorSpacing.xl) {
+            AnchorMetric(label: "This week", value: "52/63", context: "83% of planned items")
+            Chart(days) { day in
+                BarMark(x: .value("Day", day.day), y: .value("Done", day.done), width: .ratio(0.35))
+                    .foregroundStyle(day.day == "Sat" ? AnchorColor.accent : AnchorColor.textSecondary.opacity(0.35))
+            }
+            .chartYAxis(.hidden)
+            .chartXAxis {
+                AxisMarks { _ in AxisValueLabel().font(AnchorFont.caption).foregroundStyle(AnchorColor.textSecondary) }
+            }
+            .frame(height: 140)
+            .accessibilityLabel("Items done per day this week")
+            VStack(alignment: .leading, spacing: 0) {
+                AnchorSectionHeader(title: "Most missed")
+                AnchorRow(title: "Evening skincare", detail: "Missed 3 of 7") { StatusPill(text: "Evening", tone: .attention) }
+                AnchorHairline()
+                AnchorRow(title: "Stretching", detail: "Missed 2 of 7")
+            }
+            Text("Counts include items you marked optional. Skipped items don’t break a streak.")
+                .font(AnchorFont.footnote)
+                .foregroundStyle(AnchorColor.textSecondary)
+        }
+    }
+
     // MARK: Proposed copy (P2-B)
 
     private var copySection: some View {
-        VStack(alignment: .leading, spacing: AnchorSpacing.lg) {
-            AnchorSectionHeader(title: "Tab and screen labels")
-            VStack(spacing: 0) {
+        VStack(alignment: .leading, spacing: AnchorSpacing.xl) {
+            VStack(alignment: .leading, spacing: 0) {
+                AnchorSectionHeader(title: "Tabs")
                 AnchorRow(systemImage: "sun.max", title: "Today", detail: "Now, next and later")
                 AnchorHairline()
-                AnchorRow(systemImage: "calendar", title: "Plan", detail: "Timeline · Routines: Workout, Nutrition, Skincare · House tasks")
+                AnchorRow(systemImage: "calendar", title: "Plan", detail: "Timeline, routines (workout, nutrition, skincare), house tasks")
                 AnchorHairline()
-                AnchorRow(systemImage: "chart.line.uptrend.xyaxis", title: "Progress", detail: "History · Insights · Workout progression · Weight")
+                AnchorRow(systemImage: "chart.line.uptrend.xyaxis", title: "Progress", detail: "History, insights, workout progression, weight")
                 AnchorHairline()
                 AnchorRow(systemImage: "gearshape", title: "Settings", detail: "Profile, schedule, reminders")
             }
 
-            AnchorSectionHeader(title: "Today empty states")
-            AnchorEmptyState(
-                systemImage: "sun.max",
-                title: "Nothing planned right now",
-                message: "Your next block will show here. Add one, or enjoy the gap.",
-                actionTitle: "Add to today"
-            ) {}
-            AnchorEmptyState(
-                systemImage: "checkmark.circle",
-                title: "All done for today",
-                message: "Everything on today’s list is checked off."
-            )
-            AnchorSectionHeader(title: "Plan and Progress empty states")
-            AnchorEmptyState(
-                systemImage: "calendar",
-                title: "No plan for today yet",
-                message: "Add a time block or capture something to plan around.",
-                actionTitle: "Capture"
-            ) {}
-            AnchorEmptyState(
-                systemImage: "chart.line.uptrend.xyaxis",
-                title: "Progress builds over a few days",
-                message: "Complete a few items and your history will appear here."
-            )
+            VStack(alignment: .leading, spacing: 0) {
+                AnchorSectionHeader(title: "Empty states")
+                AnchorEmptyState(
+                    systemImage: "sun.max",
+                    title: "Nothing planned right now",
+                    message: "Your next block will show here. Add one, or enjoy the gap.",
+                    actionTitle: "Add to today"
+                ) {}
+                AnchorHairline()
+                AnchorEmptyState(
+                    systemImage: "checkmark.circle",
+                    title: "All done for today",
+                    message: "Everything on today’s list is checked off."
+                )
+                AnchorHairline()
+                AnchorEmptyState(
+                    systemImage: "calendar",
+                    title: "No plan for today yet",
+                    message: "Add a time block or capture something to plan around.",
+                    actionTitle: "Capture"
+                ) {}
+                AnchorHairline()
+                AnchorEmptyState(
+                    systemImage: "chart.line.uptrend.xyaxis",
+                    title: "Progress builds over a few days",
+                    message: "Complete a few items and your history will appear here."
+                )
+            }
         }
     }
 }

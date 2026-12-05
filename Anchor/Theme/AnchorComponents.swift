@@ -1,13 +1,14 @@
 import SwiftUI
 
 // The PLAN-004 component kit. Screens compose these instead of styling controls inline.
-// Rules live in docs/design-system.md; every component here keeps a 44 pt touch target,
+// Direction (docs/design-system.md): Scandinavian–Japanese editorial. Structure comes from
+// typography, spacing and hairlines, not cards. Every component keeps a 44 pt touch target,
 // scales with Dynamic Type and carries meaning in text or shape, not colour alone.
 
 // MARK: - Buttons
 
-/// Primary: the one main action on a screen or card. Secondary: a supporting action.
-/// Quiet: an inline text action next to the thing it affects.
+/// Primary: the one main action on a screen, in ink. Secondary: a supporting action with a
+/// hairline outline. Quiet: an inline sage text action next to the thing it affects.
 struct AnchorButtonStyle: ButtonStyle {
     enum Kind {
         case primary
@@ -21,32 +22,31 @@ struct AnchorButtonStyle: ButtonStyle {
     @Environment(\.isEnabled) private var isEnabled
 
     func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .font(kind == .quiet ? AnchorFont.subheadlineEmphasized : AnchorFont.bodyEmphasized)
+        let shape = RoundedRectangle(cornerRadius: AnchorRadius.chip, style: .continuous)
+        return configuration.label
+            .font(kind == .quiet ? AnchorFont.subheadlineEmphasized : AnchorFont.subheadlineEmphasized)
             .foregroundStyle(foreground)
             .lineLimit(2)
             .multilineTextAlignment(.center)
             .padding(.horizontal, kind == .quiet ? AnchorSpacing.xs : AnchorSpacing.lg)
             .padding(.vertical, kind == .quiet ? AnchorSpacing.xs : AnchorSpacing.md)
             .frame(maxWidth: fullWidth ? .infinity : nil, minHeight: 44)
-            .background(background)
-            .clipShape(Capsule())
-            .contentShape(Capsule())
-            .opacity(configuration.isPressed ? 0.7 : (isEnabled ? 1 : 0.45))
+            .background(kind == .primary ? AnchorColor.textPrimary : .clear, in: shape)
+            .overlay {
+                if kind == .secondary {
+                    shape.strokeBorder(AnchorColor.textSecondary.opacity(0.5), lineWidth: 1)
+                }
+            }
+            .contentShape(shape)
+            .opacity(configuration.isPressed ? 0.6 : (isEnabled ? 1 : 0.4))
+            .animation(.easeOut(duration: 0.12), value: configuration.isPressed)
     }
 
     private var foreground: Color {
         switch kind {
-        case .primary: return AnchorColor.onAccentStrong
-        case .secondary, .quiet: return AnchorColor.accentStrong
-        }
-    }
-
-    private var background: Color {
-        switch kind {
-        case .primary: return AnchorColor.accentStrong
-        case .secondary: return AnchorColor.accentSoft
-        case .quiet: return .clear
+        case .primary: return AnchorColor.onInk
+        case .secondary: return AnchorColor.textPrimary
+        case .quiet: return AnchorColor.accentStrong
         }
     }
 }
@@ -59,7 +59,7 @@ extension ButtonStyle where Self == AnchorButtonStyle {
 
 // MARK: - Section header
 
-/// A section title with an optional quiet action on the trailing edge ("Edit", "See all").
+/// A small tracked label with an optional quiet action ("Edit", "See all").
 struct AnchorSectionHeader: View {
     var title: String
     var actionTitle: String?
@@ -68,7 +68,9 @@ struct AnchorSectionHeader: View {
     var body: some View {
         HStack(alignment: .firstTextBaseline) {
             Text(title)
-                .font(AnchorFont.section)
+                .font(AnchorFont.label)
+                .tracking(1.2)
+                .textCase(.uppercase)
                 .foregroundStyle(AnchorColor.textSecondary)
                 .accessibilityAddTraits(.isHeader)
             Spacer(minLength: AnchorSpacing.sm)
@@ -77,7 +79,7 @@ struct AnchorSectionHeader: View {
                     .buttonStyle(.anchorQuiet)
             }
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
+        .frame(maxWidth: .infinity, minHeight: 28, alignment: .leading)
     }
 }
 
@@ -96,7 +98,7 @@ struct AnchorRow<Trailing: View>: View {
         HStack(alignment: .center, spacing: AnchorSpacing.md) {
             if let systemImage {
                 Image(systemName: systemImage)
-                    .font(AnchorFont.subheadlineEmphasized)
+                    .font(AnchorFont.subheadline)
                     .foregroundStyle(AnchorColor.textSecondary)
                     .frame(width: 24)
                     .accessibilityHidden(true)
@@ -114,7 +116,7 @@ struct AnchorRow<Trailing: View>: View {
             Spacer(minLength: AnchorSpacing.sm)
             trailing()
         }
-        .padding(.vertical, AnchorSpacing.sm)
+        .padding(.vertical, AnchorSpacing.md)
         .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
         .contentShape(Rectangle())
     }
@@ -126,37 +128,50 @@ extension AnchorRow where Trailing == EmptyView {
     }
 }
 
-/// A checklist row: a round check on the leading edge that toggles the item.
+/// A trailing chevron for rows that open a detail view.
+struct AnchorDisclosure: View {
+    var body: some View {
+        Image(systemName: "chevron.right")
+            .font(AnchorFont.footnote)
+            .foregroundStyle(AnchorColor.textSecondary.opacity(0.7))
+            .accessibilityHidden(true)
+    }
+}
+
+/// A checklist row: a thin round check on the leading edge that toggles the item.
 struct AnchorCheckRow: View {
     var title: String
     var detail: String?
     var isDone: Bool
     var toggle: () -> Void
 
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
     var body: some View {
-        Button(action: toggle) {
+        Button {
+            withAnimation(AnchorMotion.fade(reduceMotion)) { toggle() }
+        } label: {
             HStack(alignment: .center, spacing: AnchorSpacing.md) {
                 ZStack {
                     Circle()
-                        .strokeBorder(isDone ? AnchorColor.accentStrong : AnchorColor.textSecondary, lineWidth: 1.5)
+                        .strokeBorder(isDone ? AnchorColor.accentStrong : AnchorColor.textSecondary.opacity(0.6), lineWidth: 1)
                     if isDone {
-                        Circle().fill(AnchorColor.accentStrong)
                         Image(systemName: "checkmark")
-                            .font(.system(size: 11, weight: .bold))
-                            .foregroundStyle(AnchorColor.onAccentStrong)
+                            .font(.system(size: 11, weight: .semibold))
+                            .foregroundStyle(AnchorColor.accentStrong)
+                            .transition(.opacity)
                     }
                 }
-                .frame(width: 24, height: 24)
+                .frame(width: 22, height: 22)
                 .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(title)
                         .font(AnchorFont.body)
                         .foregroundStyle(isDone ? AnchorColor.textSecondary : AnchorColor.textPrimary)
-                        .strikethrough(isDone, color: AnchorColor.textSecondary)
                     if let detail {
                         Text(detail)
                             .font(AnchorFont.footnote)
-                            .foregroundStyle(AnchorColor.textSecondary)
+                            .foregroundStyle(isDone ? AnchorColor.textSecondary : AnchorColor.attention)
                     }
                 }
                 Spacer(minLength: 0)
@@ -180,9 +195,9 @@ enum AnchorTimeState {
     case upcoming
 }
 
-/// One timeline entry: a time column, a rail mark and the block's title.
-/// Current blocks get the light-green rail; past blocks are dimmed. The state is also
-/// spoken, so colour is never the only signal.
+/// One timeline entry: a time column, a thin rail and the block's title. The current block's
+/// rail is sage; past blocks are dimmed. The state is also spoken, so colour is never the
+/// only signal.
 struct AnchorTimeBlockRow<Trailing: View>: View {
     var time: String
     var title: String
@@ -195,16 +210,16 @@ struct AnchorTimeBlockRow<Trailing: View>: View {
             Text(time)
                 .font(AnchorFont.footnote.monospacedDigit())
                 .foregroundStyle(AnchorColor.textSecondary)
-                .frame(minWidth: 52, alignment: .leading)
-                .padding(.top, 2)
-            RoundedRectangle(cornerRadius: 2, style: .continuous)
+                .frame(minWidth: 48, alignment: .leading)
+                .padding(.top, 3)
+            Rectangle()
                 .fill(rail)
-                .frame(width: 4)
-                .frame(minHeight: 24)
+                .frame(width: state == .current ? 2 : 1)
+                .frame(minHeight: 28)
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
                 Text(title)
-                    .font(state == .current ? AnchorFont.bodyEmphasized : AnchorFont.body)
+                    .font(AnchorFont.body)
                     .foregroundStyle(state == .past ? AnchorColor.textSecondary : AnchorColor.textPrimary)
                 if let detail {
                     Text(detail)
@@ -225,7 +240,7 @@ struct AnchorTimeBlockRow<Trailing: View>: View {
         switch state {
         case .past: return AnchorColor.border
         case .current: return AnchorColor.accent
-        case .upcoming: return AnchorColor.surfaceMuted
+        case .upcoming: return AnchorColor.border
         }
     }
 
@@ -244,10 +259,11 @@ extension AnchorTimeBlockRow where Trailing == EmptyView {
     }
 }
 
-// MARK: - Now card
+// MARK: - Now
 
-/// The one card on Today: what the user is doing now, how far through it is, and the
-/// actions that matter for it. Everything else on Today is a row.
+/// Today's lead: what the user is doing now, how far through it is, and the actions that
+/// matter for it. Set in type on the page, not in a container; a thin sage line shows
+/// progress.
 struct AnchorNowCard<Actions: View>: View {
     var eyebrow: String = "Now"
     var title: String
@@ -259,10 +275,18 @@ struct AnchorNowCard<Actions: View>: View {
     var body: some View {
         VStack(alignment: .leading, spacing: AnchorSpacing.md) {
             VStack(alignment: .leading, spacing: AnchorSpacing.xs) {
-                Text(eyebrow)
-                    .font(AnchorFont.captionEmphasized)
-                    .foregroundStyle(AnchorColor.accentStrong)
-                    .accessibilityAddTraits(.isHeader)
+                HStack(spacing: AnchorSpacing.sm) {
+                    Circle()
+                        .fill(AnchorColor.accent)
+                        .frame(width: 6, height: 6)
+                        .accessibilityHidden(true)
+                    Text(eyebrow)
+                        .font(AnchorFont.label)
+                        .tracking(1.2)
+                        .textCase(.uppercase)
+                        .foregroundStyle(AnchorColor.accentStrong)
+                        .accessibilityAddTraits(.isHeader)
+                }
                 Text(title)
                     .font(AnchorFont.heading)
                     .foregroundStyle(AnchorColor.textPrimary)
@@ -274,27 +298,42 @@ struct AnchorNowCard<Actions: View>: View {
                 }
             }
             if let progress {
-                ProgressView(value: min(max(progress, 0), 1))
-                    .tint(AnchorColor.accentStrong)
-                    .accessibilityLabel("Progress")
-                    .accessibilityValue("\(Int((min(max(progress, 0), 1) * 100).rounded())) percent")
+                AnchorProgressLine(value: progress)
             }
             ViewThatFits(in: .horizontal) {
                 HStack(spacing: AnchorSpacing.sm) { actions() }
                 VStack(alignment: .leading, spacing: AnchorSpacing.sm) { actions() }
             }
         }
-        .padding(AnchorSpacing.lg)
+        .padding(.vertical, AnchorSpacing.sm)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(AnchorColor.accentSoft)
-        .clipShape(RoundedRectangle(cornerRadius: AnchorRadius.hero, style: .continuous))
+    }
+}
+
+/// A 2 pt progress line: sage over a hairline.
+struct AnchorProgressLine: View {
+    var value: Double
+
+    private var clamped: Double { min(max(value, 0), 1) }
+
+    var body: some View {
+        GeometryReader { proxy in
+            ZStack(alignment: .leading) {
+                Rectangle().fill(AnchorColor.border)
+                Rectangle().fill(AnchorColor.accent).frame(width: proxy.size.width * clamped)
+            }
+        }
+        .frame(height: 2)
+        .accessibilityElement()
+        .accessibilityLabel("Progress")
+        .accessibilityValue("\(Int((clamped * 100).rounded())) percent")
     }
 }
 
 // MARK: - Inline notice
 
 /// One quiet line of feedback or attention: undo, a capture result, reminders off, a
-/// suggestion. Screens show at most one at a time.
+/// suggestion. Set between hairlines rather than in a box. Screens show at most one.
 struct AnchorNotice: View {
     enum Tone {
         case neutral
@@ -310,40 +349,32 @@ struct AnchorNotice: View {
     var showsDisclosure = false
 
     var body: some View {
-        HStack(alignment: .center, spacing: AnchorSpacing.sm) {
-            Image(systemName: systemImage)
-                .font(AnchorFont.captionEmphasized)
-                .foregroundStyle(iconColor)
-                .frame(width: 28, height: 28)
-                .background(iconBackground)
-                .clipShape(Circle())
-                .accessibilityHidden(true)
-            Text(message)
-                .font(AnchorFont.footnote)
-                .foregroundStyle(AnchorColor.textPrimary)
-                .multilineTextAlignment(.leading)
-                .fixedSize(horizontal: false, vertical: true)
-            Spacer(minLength: 0)
-            if let actionTitle, let action {
-                Button(actionTitle, action: action)
-                    .buttonStyle(.anchorQuiet)
-            }
-            if showsDisclosure {
-                Image(systemName: "chevron.right")
-                    .font(AnchorFont.captionEmphasized)
-                    .foregroundStyle(AnchorColor.textSecondary)
+        VStack(spacing: 0) {
+            AnchorHairline()
+            HStack(alignment: .center, spacing: AnchorSpacing.md) {
+                Image(systemName: systemImage)
+                    .font(AnchorFont.subheadline)
+                    .foregroundStyle(iconColor)
+                    .frame(width: 20)
                     .accessibilityHidden(true)
+                Text(message)
+                    .font(AnchorFont.subheadline)
+                    .foregroundStyle(AnchorColor.textPrimary)
+                    .multilineTextAlignment(.leading)
+                    .fixedSize(horizontal: false, vertical: true)
+                Spacer(minLength: 0)
+                if let actionTitle, let action {
+                    Button(actionTitle, action: action)
+                        .buttonStyle(.anchorQuiet)
+                }
+                if showsDisclosure {
+                    AnchorDisclosure()
+                }
             }
+            .padding(.vertical, AnchorSpacing.sm)
+            .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading)
+            AnchorHairline()
         }
-        .padding(.horizontal, AnchorSpacing.md)
-        .padding(.vertical, AnchorSpacing.sm)
-        .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
-        .background(AnchorColor.surface)
-        .overlay(
-            RoundedRectangle(cornerRadius: AnchorRadius.surface, style: .continuous)
-                .strokeBorder(AnchorColor.border, lineWidth: 1)
-        )
-        .clipShape(RoundedRectangle(cornerRadius: AnchorRadius.surface, style: .continuous))
         .accessibilityElement(children: .combine)
     }
 
@@ -354,12 +385,109 @@ struct AnchorNotice: View {
         case .attention: return AnchorColor.attention
         }
     }
+}
 
-    private var iconBackground: Color {
-        switch tone {
-        case .neutral: return AnchorColor.surfaceMuted
-        case .accent: return AnchorColor.accentSoft
-        case .attention: return AnchorColor.attentionSoft
+// MARK: - Metrics
+
+/// A glanceable statistic: a small tracked label, a large numeral and one line of context.
+/// Pair with `anchorDetailSheet` so tapping it reveals the breakdown.
+struct AnchorMetric: View {
+    var label: String
+    var value: String
+    var unit: String?
+    var context: String?
+    var contextTone: AnchorNotice.Tone = .neutral
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: AnchorSpacing.xs) {
+            Text(label)
+                .font(AnchorFont.label)
+                .tracking(1.2)
+                .textCase(.uppercase)
+                .foregroundStyle(AnchorColor.textSecondary)
+            HStack(alignment: .firstTextBaseline, spacing: 4) {
+                Text(value)
+                    .font(AnchorFont.metric.monospacedDigit())
+                    .foregroundStyle(AnchorColor.textPrimary)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.6)
+                if let unit {
+                    Text(unit)
+                        .font(AnchorFont.subheadline)
+                        .foregroundStyle(AnchorColor.textSecondary)
+                }
+            }
+            if let context {
+                Text(context)
+                    .font(AnchorFont.footnote)
+                    .foregroundStyle(contextColor)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityElement(children: .combine)
+    }
+
+    private var contextColor: Color {
+        switch contextTone {
+        case .neutral: return AnchorColor.textSecondary
+        case .accent: return AnchorColor.accentStrong
+        case .attention: return AnchorColor.attention
+        }
+    }
+}
+
+/// Metrics side by side, divided by vertical hairlines. Falls back to a stack at large
+/// Dynamic Type sizes.
+struct AnchorMetricStrip<Content: View>: View {
+    @ViewBuilder var content: () -> Content
+
+    var body: some View {
+        ViewThatFits(in: .horizontal) {
+            HStack(alignment: .top, spacing: AnchorSpacing.lg) {
+                Group(subviews: content()) { subviews in
+                    ForEach(Array(subviews.enumerated()), id: \.offset) { index, subview in
+                        if index > 0 {
+                            Rectangle().fill(AnchorColor.border).frame(width: 1)
+                        }
+                        subview
+                    }
+                }
+            }
+            .fixedSize(horizontal: false, vertical: true)
+            VStack(alignment: .leading, spacing: AnchorSpacing.lg) { content() }
+        }
+    }
+}
+
+// MARK: - Progressive disclosure
+
+extension View {
+    /// The detail pattern: a glanceable summary opens a sheet with the breakdown, history
+    /// and explanation. Medium first, expandable to large.
+    func anchorDetailSheet<Detail: View>(
+        isPresented: Binding<Bool>,
+        title: String,
+        @ViewBuilder detail: @escaping () -> Detail
+    ) -> some View {
+        sheet(isPresented: isPresented) {
+            NavigationStack {
+                ScrollView {
+                    detail()
+                        .padding(.horizontal, AnchorSpacing.lg)
+                        .padding(.vertical, AnchorSpacing.md)
+                }
+                .anchorScreen()
+                .navigationTitle(title)
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar {
+                    ToolbarItem(placement: .confirmationAction) {
+                        Button("Done") { isPresented.wrappedValue = false }
+                    }
+                }
+            }
+            .presentationDetents([.medium, .large])
+            .presentationDragIndicator(.visible)
         }
     }
 }
@@ -376,32 +504,26 @@ struct AnchorEmptyState: View {
     var action: (() -> Void)?
 
     var body: some View {
-        VStack(spacing: AnchorSpacing.sm) {
+        VStack(alignment: .leading, spacing: AnchorSpacing.sm) {
             Image(systemName: systemImage)
-                .font(.system(size: 28, weight: .regular))
-                .foregroundStyle(AnchorColor.accentStrong)
-                .frame(width: 56, height: 56)
-                .background(AnchorColor.accentSoft)
-                .clipShape(Circle())
+                .font(.system(size: 22, weight: .light))
+                .foregroundStyle(AnchorColor.textSecondary)
                 .accessibilityHidden(true)
             Text(title)
                 .font(AnchorFont.title)
                 .foregroundStyle(AnchorColor.textPrimary)
-                .multilineTextAlignment(.center)
             Text(message)
                 .font(AnchorFont.subheadline)
                 .foregroundStyle(AnchorColor.textSecondary)
-                .multilineTextAlignment(.center)
                 .fixedSize(horizontal: false, vertical: true)
             if let actionTitle, let action {
                 Button(actionTitle, action: action)
-                    .buttonStyle(.anchorSecondary)
-                    .padding(.top, AnchorSpacing.xs)
+                    .buttonStyle(.anchorQuiet)
+                    .padding(.leading, -AnchorSpacing.xs)
             }
         }
-        .padding(.vertical, AnchorSpacing.xl)
-        .padding(.horizontal, AnchorSpacing.lg)
-        .frame(maxWidth: .infinity)
+        .padding(.vertical, AnchorSpacing.lg)
+        .frame(maxWidth: .infinity, alignment: .leading)
         .accessibilityElement(children: .contain)
     }
 }
@@ -414,6 +536,10 @@ struct AnchorEmptyState: View {
                 Button("Adjust") {}.buttonStyle(.anchorSecondary)
             }
             AnchorNotice(systemImage: "arrow.uturn.backward", message: "Marked done.", tone: .accent, actionTitle: "Undo") {}
+            AnchorMetricStrip {
+                AnchorMetric(label: "Streak", value: "12", unit: "days")
+                AnchorMetric(label: "Today", value: "6/9", context: "3 left")
+            }
             AnchorSectionHeader(title: "Next")
             AnchorTimeBlockRow(time: "11:30", title: "Lunch", state: .upcoming)
             AnchorCheckRow(title: "Vitamins", isDone: false) {}

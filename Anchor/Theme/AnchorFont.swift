@@ -4,8 +4,8 @@ import UIKit
 /// Product typeface is Lato, scaled with Dynamic Type. System UI fonts are the fallback
 /// if a face is missing from the bundle.
 enum AnchorFont {
-    static let display = face("Lato-Bold", size: 32, relativeTo: .largeTitle)
-    static let heading = face("Lato-Bold", size: 22, relativeTo: .title2)
+    static let display = face("Lato-Regular", size: 34, relativeTo: .largeTitle)
+    static let heading = face("Lato-Regular", size: 24, relativeTo: .title2)
     static let title = face("Lato-Medium", size: 17, relativeTo: .headline)
     static let section = face("Lato-Bold", size: 15, relativeTo: .subheadline)
     static let body = face("Lato-Regular", size: 17, relativeTo: .body)
@@ -17,6 +17,10 @@ enum AnchorFont {
     static let caption = face("Lato-Regular", size: 12, relativeTo: .caption)
     static let captionEmphasized = face("Lato-Medium", size: 12, relativeTo: .caption)
     static let micro = face("Lato-Medium", size: 11, relativeTo: .caption2)
+    /// Small tracked label for section headers and metric captions (editorial).
+    static let label = face("Lato-Bold", size: 11, relativeTo: .caption2)
+    /// Large numerals for glanceable statistics.
+    static let metric = face("Lato-Regular", size: 40, relativeTo: .largeTitle)
 
     static func ui(_ name: String, size: CGFloat, textStyle: UIFont.TextStyle) -> UIFont {
         let base = UIFont(name: name, size: size) ?? .systemFont(ofSize: size, weight: fallbackWeight(name))

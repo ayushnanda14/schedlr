@@ -59,6 +59,7 @@ struct AnchorHairline: View {
     }
 }
 
+/// A compact status: a small dot and a label, no container. The neutral tone has no dot.
 struct StatusPill: View {
     var text: String
     var tone: Tone = .neutral
@@ -70,18 +71,20 @@ struct StatusPill: View {
     }
 
     var body: some View {
-        Text(text)
-            .font(AnchorFont.micro)
-            .foregroundStyle(foreground)
-            .padding(.horizontal, 8)
-            .padding(.vertical, 4)
-            .background(background)
-            .clipShape(Capsule())
-            .overlay(
-                Capsule()
-                    .strokeBorder(border, lineWidth: 1)
-            )
-            .accessibilityAddTraits(.isStaticText)
+        HStack(spacing: 5) {
+            if tone != .neutral {
+                Circle()
+                    .fill(dot)
+                    .frame(width: 6, height: 6)
+                    .accessibilityHidden(true)
+            }
+            Text(text)
+                .font(AnchorFont.captionEmphasized)
+                .foregroundStyle(foreground)
+                .lineLimit(1)
+        }
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(.isStaticText)
     }
 
     private var foreground: Color {
@@ -92,19 +95,11 @@ struct StatusPill: View {
         }
     }
 
-    private var background: Color {
+    private var dot: Color {
         switch tone {
-        case .neutral: return AnchorColor.surfaceMuted
-        case .accent: return AnchorColor.accentSoft
-        case .attention: return AnchorColor.attentionSoft
-        }
-    }
-
-    private var border: Color {
-        switch tone {
-        case .neutral: return AnchorColor.border
-        case .accent: return AnchorColor.accentStrong.opacity(0.35)
-        case .attention: return AnchorColor.attention.opacity(0.28)
+        case .neutral: return .clear
+        case .accent: return AnchorColor.accent
+        case .attention: return AnchorColor.attention
         }
     }
 }

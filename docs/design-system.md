@@ -1,69 +1,48 @@
 # Design System
 
 ## Design north star
-Minimal, warm, intelligent, and quietly expressive.
+Direction set by you on 2026-12-06 (PLAN-004 gallery review): **Scandinavian minimalism
+blended with Japanese editorial design**. Calm, refined, intentional and timeless:
+minimal without being sterile, expressive without being busy. Visually quiet,
+functionally powerful. Every element has a purpose; attention is earned, not demanded.
 
-The visual language should feel closer to a beautifully designed personal tool than a corporate dashboard or an AI marketing site.
+Avoid generic productivity-app looks, heavy gamification, clutter and decoration.
 
-## Brand qualities
-- Calm
-- Clean
-- Light
-- Precise
-- Human
-- Slightly playful in small details
-- Never loud
+## Principles
+- **Clean, uninterrupted backgrounds:** warm white in light mode, deep charcoal in dark. No decorative gradients or textures.
+- **Generous whitespace, precise alignment, restrained type, subtle hierarchy.**
+- **Monochrome foundation** (ink on warm white). A muted sage accent, plus muted ochre and brick, appear only on icons, indicators and meaningful marks.
+- **Typography and hairlines over containers:** few cards, borders, shadows or rounded boxes.
+- **Glance, then detail (progressive disclosure):** primary screens show only what matters now. Metrics, history, explanations and breakdowns open in sheets, popovers or detail screens.
+- **Statistics read instantly:** large numerals, a small tracked label, one line of context.
+- **Subtle, purposeful motion;** consistent spacing, type, icons, colour meaning and behaviour; native iOS conventions and accessibility first.
 
-## Color philosophy
-Decided 2026-12-06 (PLAN-001 D-05, PLAN-004): **light green** on quiet, faintly green
-neutrals. This replaces the earlier vermillion identity. Exact values live in
-`Anchor/Theme/AnchorColor.swift` and were reviewed in the debug design gallery.
-
-Green comes in three roles, because light green alone is too faint for text on white:
+## Color
+Values live in `Anchor/Theme/AnchorColor.swift`. All text tokens are at least 4.5:1 on the
+background in both modes. `accent` is at least 3:1 and is used only for marks, never text.
 
 | Token | Light | Dark | Use |
 |---|---|---|---|
-| `accentStrong` | `#2E7A3C` | `#8FD67E` | Text, icons, tint, the primary button. ≥4.5:1 on background and surface. |
-| `accent` | `#A6DD8F` | `#6FBF5E` | Fills only: the Now rail, progress, selected chips (with `onAccent` text). Never text; never the only signal. |
-| `accentSoft` | `#E4F3DD` | `#1B2A1C` | Washes: the Now card, selected rows, secondary buttons. |
+| `background` | `#FAF9F6` | `#121312` | Page (warm white / charcoal) |
+| `surface` | `#FFFFFF` | `#1A1B1A` | Sheets and the rare raised element |
+| `surfaceMuted` | `#F1F0EC` | `#222321` | Fields, chips |
+| `textPrimary` (ink) | `#1B1C1A` | `#ECEBE6` | Text, and the primary button fill (`onInk` text) |
+| `textSecondary` | `#6A6A64` | `#9B9A93` | Supporting text, labels |
+| `border` | `#E4E2DC` | `#2A2B29` | Hairlines |
+| `accentStrong` (sage) | `#4E6852` | `#A3BBA5` | Meaningful text and icons: Now label, checks, quiet actions, tint |
+| `accent` (sage) | `#718A76` | `#71887A` | Marks: Now dot and rail, progress line, highlighted bar |
+| `accentSoft` | `#EDF0EA` | `#1E231F` | Faint selection wash, sparingly |
+| `attention` (ochre) | `#8C6420` | `#D2AA62` | Needs a look: due, overdue, reminders off |
+| `danger` (brick) | `#9E4636` | `#DB8B7C` | Destructive actions only |
 
 Rules:
-- Green marks what is current, selected or the main action. Inactive siblings use `textSecondary`, not a paler green.
-- Do not fill navigation bars, page backgrounds or more than one card per screen with green.
-- `attention` (amber) is the only other hue in regular use; `danger` (red) is for destructive actions only.
+- Most of any screen is ink, secondary and hairline. Accent colour appears in only a few places on a screen.
+- The primary button is ink, not green.
 - Status never depends on colour alone: pair it with text, an icon, shape or placement.
-- Do not use purple, or a different colour per category.
+- No purple, no per-category colours, no large tinted surfaces.
+- Feature code uses `AnchorColor` tokens only.
 
-## Light theme
-| Token | Value |
-|---|---|
-| `background` | `#F5F7F3` |
-| `surface` | `#FFFFFF` |
-| `surfaceMuted` | `#ECF0E9` |
-| `textPrimary` | `#1D2620` (14.4:1) |
-| `textSecondary` | `#5F6A61` (5.2:1; the old `#96938C` was 2.8:1 and failed AA) |
-| `border` | `#DFE5DC` |
-| `onAccentStrong` | `#FFFFFF` |
-| `attention` / `attentionSoft` | `#9A5A0E` / `#F6EAD6` |
-| `danger` | `#A83A30` |
-
-## Dark theme
-| Token | Value |
-|---|---|
-| `background` | `#0D110E` |
-| `surface` | `#161B17` |
-| `surfaceMuted` | `#1D231E` |
-| `textPrimary` | `#E4EAE4` |
-| `textSecondary` | `#9AA59C` (7.5:1) |
-| `border` | `#283029` |
-| `onAccentStrong` | `#0F1E10` (dark text on the light-green button) |
-| `attention` / `attentionSoft` | `#E2A660` / `#33281A` |
-| `danger` | `#EE8F86` |
-
-## Color usage rules
-- Backgrounds and large surfaces stay quiet.
-- A component should not need more than one saturated colour to explain itself.
-- Feature code uses `AnchorColor` tokens only; no hex values or system colours in views.
+History: vermillion (until 2026-12-06), then a brighter light green (proposed 2026-12-06, replaced at review before shipping).
 
 ## Gradients
 Page backgrounds are flat near-neutrals. Gradients are allowed only for:
@@ -96,7 +75,7 @@ Suggested hierarchy:
 - Secondary: restrained but accessible.
 - Microcopy: short, purposeful, never tiny to the point of strain.
 
-Do not use uppercase labels excessively.
+Small uppercase tracked labels (`AnchorFont.label`) are reserved for section headers and metric captions. Large sizes use Lato Regular; hierarchy comes from size and space, not heavy weights.
 
 ## Spacing
 Use a consistent spacing scale based around small increments (approximately 4px/8px rhythm).
@@ -158,24 +137,29 @@ Prefer:
 Do not force all information into equal visual containers.
 
 ## Cards and grouping
-Group with spacing and hairlines. A card (`anchorSurface`, or `AnchorNowCard`) is for the
-one primary thing on a screen; lists of items are rows, not stacks of cards. At most one
-inline notice shows at a time.
+Group with spacing and hairlines. Lists are rows separated by `AnchorHairline`. Today's
+Now item is set in type on the page, not in a box. At most one inline notice shows at a
+time, between hairlines. Existing `anchorSurface` containers are phased out as screens are
+restyled.
 
 ## Components
-Defined in `Anchor/Theme/AnchorComponents.swift` and `AnchorChrome.swift`; previewed in the
-debug-only `ComponentGallery` (Settings → Debug, or launch with `-anchor-gallery <0-3>`).
+Defined in `Anchor/Theme/AnchorComponents.swift` and `AnchorChrome.swift`, and previewed in the
+debug-only `ComponentGallery` (Settings → Debug, or launch with `-anchor-gallery <0-4>`; add
+`-anchor-gallery-detail` to open the sample detail sheet).
 
 | Component | Use |
 |---|---|
-| `AnchorButtonStyle` `.anchorPrimary` / `.anchorSecondary` / `.anchorQuiet` | One primary per screen or card; secondary for supporting actions; quiet for inline text actions. All ≥44 pt. |
-| `AnchorSectionHeader` | Section title with an optional quiet action. |
-| `AnchorRow`, `AnchorCheckRow` | List rows on the page, separated by `AnchorHairline`. |
-| `AnchorTimeBlockRow` | Timeline entry: time, rail (light green when current), title. Speaks Earlier / Now / Later. |
-| `AnchorNowCard` | Today's single card: the current item, progress and its actions. |
-| `AnchorNotice` | One-line undo, result, reminders-off or suggestion notice. |
-| `AnchorEmptyState` | Title, one sentence, at most one action. |
-| `StatusPill`, `anchorChoiceChip` | Compact status and selection. |
+| `AnchorButtonStyle` `.anchorPrimary` / `.anchorSecondary` / `.anchorQuiet` | Ink fill for the one main action; hairline outline for supporting actions; sage text for inline actions. 8 pt corners, at least 44 pt tall. |
+| `AnchorSectionHeader` | Small tracked uppercase label, with an optional quiet action. |
+| `AnchorRow`, `AnchorCheckRow`, `AnchorDisclosure` | Rows on the page, separated by hairlines. |
+| `AnchorTimeBlockRow` | Time, a 1 pt rail (2 pt sage when current), title. Spoken as Earlier, Now or Later. |
+| `AnchorNowCard` | Today's lead in type: a sage dot and NOW label, title, time, progress line and actions. No container. |
+| `AnchorProgressLine` | 2 pt sage line over a hairline. |
+| `AnchorNotice` | One line between hairlines: undo, a result, reminders off, a suggestion. |
+| `AnchorMetric`, `AnchorMetricStrip` | A glanceable figure: label, large numeral, context. Strips are divided by vertical hairlines and stack at large text sizes. |
+| `anchorDetailSheet` | The progressive-disclosure sheet: medium detent, expandable to large. |
+| `AnchorEmptyState` | Left-aligned: light icon, title, one sentence, at most one quiet action. |
+| `StatusPill` | A dot and a label; neutral has no dot. |
 
 ## Theme tokens
 The implementation should define semantic tokens rather than hard-coded colors throughout components.

@@ -40,7 +40,9 @@ struct AnchorApp: App {
         WindowGroup {
             #if DEBUG
             if let page = Self.galleryLaunchPage {
-                NavigationStack { ComponentGallery(page: page) }
+                NavigationStack {
+                    ComponentGallery(page: page, showDetail: ProcessInfo.processInfo.arguments.contains("-anchor-gallery-detail"))
+                }
             } else {
                 appRoot
             }
