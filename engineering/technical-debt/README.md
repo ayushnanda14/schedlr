@@ -30,6 +30,7 @@ The items below were observed during baseline initialization on 2026-12-06, at c
 | TD-009 | Unused `PlaceholderTabView` | Open | Low |
 | TD-010 | `uniquifyAllRecordIDs` skips the 6 schedule models | Open | Low (U) |
 | TD-011 | AGENTS.md has guidance written for the web | Open | Low |
+| TD-012 | Two CaptureInterpreter tests depend on the real current date | Open | Low |
 
 ### TD-001: Build artifacts and ignored docs tracked in git
 - **Evidence:** `git ls-files` shows 4,351 files under `.derivedData/`, plus `AGENTS.md` and `docs/*.md`. All of these are tracked even though `.gitignore` lists them. The ignore rules were added in `8da4ee3`, after the files had already been committed.
@@ -89,3 +90,8 @@ The items below were observed during baseline initialization on 2026-12-06, at c
 ### TD-011: AGENTS.md has guidance written for the web
 - **Evidence:** `AGENTS.md` mentions desktop vs. mobile layouts, keyboard focus states and "hooks". The app targets iPhone only. It also leaves `docs/ios-guidelines.md` and `docs/accessibility-qa.md` out of its source list.
 - **Remediation (P):** align it with `CLAUDE.md`, or retire it in favor of `CLAUDE.md`.
+
+### TD-012: Two CaptureInterpreter tests depend on the real current date
+- **Evidence:** `AnchorTests/CaptureInterpreterTests.swift:24` and `:63` use `calendar.isDateInTomorrow` / `isDateInToday`. Those compare against the real current date, not the fixed test `now`. Both have been failing since the fixed date passed; this was found in the PLAN-002 baseline on 2026-12-06.
+- **Impact:** a permanently red suite hides real regressions.
+- **Remediation (P):** compare `draft.day` against `now`-relative dates. This is a test-only change.

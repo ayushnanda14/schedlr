@@ -1,0 +1,83 @@
+# ADR-001: Versioned SwiftData schema and migration policy
+
+- **Status:** Proposed
+- **Date:** 2026-12-06
+- **Decision owner:** Human approval required
+- **Scope:** `Anchor/Models/`, `AnchorApp.swift`, `Utilities/PreviewContainer.swift`, `AnchorTests/`
+- **Related:** PLAN-001 (Phase 0), PLAN-002 steps 3–5, TD-003, candidate C-03, `engineering/architecture/PERSISTENCE.md`
+
+## Context
+
+These facts were verified at commit `8da4ee3`:
+
+- `AnchorSchema.make()` registers all 27 `@Model` types in one flat `Schema`. Nothing in the codebase uses `VersionedSchema`, `SchemaMigrationPlan` or `MigrationStage`.
+- `AnchorApp.init` calls `fatalError` if the container fails to open.
+- `SeedData.swift:35` says SwiftData "applies one default UUID to every migrated row". Every launch then runs `uniquifyAllRecordIDs` to repair this. So at least one schema migration has already happened with no plan behind it.
+- The roadmap (PLAN-001, Phases 2 and 4) adds and changes models, for example status, sleep, goals and recurrence.
+- The store holds the user's only copy of their history. There is no backup or sync.
+
+A change that SwiftData can't migrate on its own would crash the app at every launch, and there would be no way to recover from inside the app.
+
+## Decision
+
+1. **All persistence goes through a versioned schema.**
+   - Add `AnchorSchemaV1: VersionedSchema` with `versionIdentifier = Schema.Version(1, 0, 0)`. Its `models` are exactly the 27 types registered today.
+   - Add `AnchorMigrationPlan: SchemaMigrationPlan` with `schemas = [AnchorSchemaV1.self]` and `stages = []`.
+   - The app container passes `migrationPlan: AnchorMigrationPlan.self`.
+   - `AnchorSchema.make()` stays as the single entry point and returns `Schema(versionedSchema: <current version>.self)`.
+2. **V1 lists the live top-level model types (freeze on V2).**
+   - V1 doesn't copy model definitions; it lists the existing top-level types.
+   - **Rule:** before any schema version after V1 is added, V1 must be frozen first. That means copying its model definitions into the `AnchorSchemaV1` namespace exactly as they were, so the old version keeps describing the old store. The PLAN that introduces V2 must include that step.
+3. **Every schema version needs a fixture.**
+   - Before a schema change ships, a synthetic store made with the *previous* version is committed under `AnchorTests/Fixtures/`. `MigrationFixtureGenerator` produces it.
+   - A test must open a copy of that fixture with the new container and check that representative records and relationships survive.
+4. **No destructive fallback.**
+   - Code never deletes, resets or replaces the user's store to get past an open or migration failure.
+   - On failure the app logs the error and shows a screen saying nothing was deleted (PLAN-002 step 5).
+   - Recovery is a deliberate, separately approved action.
+5. **Prefer lightweight changes.**
+   - New properties are optional or have defaults.
+   - Renames use `@Attribute(originalName:)`.
+   - A custom `MigrationStage` is used only when a lightweight change can't express the change. Its plan must explain why.
+
+## Alternatives considered
+
+### Option A — Versioned schema, V1 lists live types, freeze on V2 (chosen)
+- **Benefits:** small diff now. Model code doesn't move. The approach is standard SwiftData practice.
+- **Costs/risks:** someone could forget to freeze V1 before V2 (mitigated by rule 2 and the fixture test). Whether an existing unversioned store opens cleanly under a V1-only plan is **Unknown** until PLAN-002 step 4's fixture test runs.
+- **Why accepted:** it gives the most protection for the least churn.
+
+### Option B — Freeze V1 now by moving all models into the `AnchorSchemaV1` namespace
+- **Benefits:** the freeze rule is satisfied from day one.
+- **Costs/risks:** large diff. It's also **Unknown** whether nesting the types changes SwiftData entity names. The fixture shows entity names are the bare class names, such as `UserProfile` and `WorkoutSession`. If nesting changed them, existing stores would fail to open.
+- **Why rejected:** that risk and cost aren't justified before there is a V2.
+
+### Option C — Stay unversioned and rely on automatic lightweight migration
+- **Benefits:** no work now.
+- **Costs/risks:** a change that can't be inferred crashes the app at launch. There is nowhere to put a custom migration. History shows a migration already happened with no plan.
+- **Why rejected:** this is the TD-003 risk itself.
+
+## Consequences
+
+### Positive
+- Every future model change goes through an explicit, tested migration path.
+- A failure to open the store no longer means a crash loop or silent data loss.
+
+### Negative / trade-offs
+- Each schema change carries more ceremony: freeze, fixture, migration test.
+- A binary fixture (~200 KB) is committed for each schema version.
+
+### Operational and migration implications
+- The first build with V1 opens existing stores through the migration plan with no stages. The fixture test in PLAN-002 step 4 must pass before that build goes on a device.
+- The user checks on the device with existing data after taking a backup.
+- To roll back, reinstall the previous build. No migration stage runs in V1, so the store isn't rewritten.
+
+## Revisit conditions
+- SwiftData behavior changes, for example new versioning APIs or changes to how entity names are derived.
+- Sync or multi-device storage gets approved (see D-01 and C-05), which may need a different persistence strategy.
+- Custom migrations become frequent enough to need a different approach.
+
+## Verification
+- The fixture migration test is in `AnchorTests` and runs on every test run.
+- Reviewers check that schema changes include a new version, the V1 freeze (when going to V2), a fixture, and a migration test.
+- `grep` finds no `context.delete`, store-file removal or reset paths tied to open failures.

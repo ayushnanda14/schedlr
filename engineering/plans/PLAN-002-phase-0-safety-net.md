@@ -131,6 +131,17 @@ Each step is its own commit and can be reviewed on its own.
 | The `xcodegen generate` diff resets the signing team or other settings | Inspect the generated diff, as AGENTS.md notes. You re-select the team. |
 | The fixture captures personal data | It is built from synthetic records only, never from your device store. |
 
+## Progress log
+
+- **Step 1 (2026-12-06):** baseline run on `8da4ee3`. The documented `iPhone 15` destination doesn't exist on the latest runtime, so the run used `platform=iOS Simulator,name=iPhone 17,OS=26.5`. Result: **89 tests, 87 passed, 2 failed (pre-existing)**. Both failures are in `CaptureInterpreterTests`: `testParsesTimedCommitment` (line 24, `isDateInTomorrow`) and `testUntimedHouseWorkBecomesFlexibleTask` (line 63, `isDateInToday`). Each checks a fixed test date against the real current date, so they started failing after the fixture date passed. They are left as is and recorded as TD-012.
+- **Step 2:** `.derivedData/` untracked (4,351 files). `AGENTS.md` and `docs/` are no longer ignored. Commit `d359caf`.
+- **Step 3:**
+  - `MigrationFixtureGenerator` added.
+  - The fixture `AnchorTests/Fixtures/AnchorStore-v0.store` was generated from the unchanged schema. All 27 entities are present: 1 profile, 1 session with 2 set logs, 25 exercises, plus plan task, time block, completion event and suggestion records. Its SQLite journal was checkpointed so the fixture is a single file.
+  - `project.yml` adds the fixtures as a resources folder.
+  - Running `xcodegen generate` removed `DEVELOPMENT_TEAM = PT666Q93MX` from the app's Debug and Release configs, and it was restored by hand so signing stays unchanged.
+  - ADR-001 drafted as Proposed.
+
 ## Outcome
 
 _(filled at Done)_

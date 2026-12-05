@@ -46,6 +46,11 @@ targets:
     platform: iOS
     sources:
       - path: AnchorTests
+        excludes:
+          - "Fixtures/**"
+      - path: AnchorTests/Fixtures
+        type: folder
+        buildPhase: resources
     dependencies:
       - target: Anchor
     settings:
