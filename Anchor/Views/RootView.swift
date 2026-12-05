@@ -31,7 +31,11 @@ struct RootView: View {
         .onAppear {
             if store == nil {
                 store = LocalSwiftDataStore(context: modelContext)
-                try? SeedData.seedIfNeeded(context: modelContext)
+                do {
+                    try SeedData.seedIfNeeded(context: modelContext)
+                } catch {
+                    AnchorLog.persistenceFailure("seedIfNeeded on appear", error)
+                }
             }
             showOnboarding = profiles.isEmpty
             refreshNotifications()
@@ -55,7 +59,7 @@ struct RootView: View {
             showOnboarding = false
             refreshNotifications()
         } catch {
-            print("Failed to create profile: \(error)")
+            AnchorLog.persistenceFailure("createProfile", error)
         }
     }
 

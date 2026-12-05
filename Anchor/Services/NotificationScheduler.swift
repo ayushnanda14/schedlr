@@ -141,7 +141,7 @@ enum NotificationScheduler {
         }
         let prefs = NotificationPreferences()
         context.insert(prefs)
-        try? context.save()
+        context.saveLogged()
         return prefs
     }
 
@@ -152,7 +152,7 @@ enum NotificationScheduler {
             task.reminderKey = UUID().uuidString
             changed = true
         }
-        if changed { try? context.save() }
+        if changed { context.saveLogged() }
     }
 
     static func nextEightAM(

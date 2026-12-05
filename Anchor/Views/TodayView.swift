@@ -620,7 +620,7 @@ struct TodayView: View {
     private func resetLateNightIfNeeded() {
         guard let profile else { return }
         profile.resetLateNightIfNeeded()
-        try? modelContext.save()
+        modelContext.saveLogged()
     }
 
     private func refreshNotifications() {
@@ -672,7 +672,7 @@ struct TodayBottomBar: View {
                     profile.lateNightActivatedOn = nil
                     profile.markDirty()
                 }
-                try? modelContext.save()
+                modelContext.saveLogged()
                 NotificationScheduler.refreshSoon(context: modelContext)
             }
         )) {

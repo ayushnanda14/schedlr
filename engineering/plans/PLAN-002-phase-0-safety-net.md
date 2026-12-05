@@ -147,6 +147,13 @@ Each step is its own commit and can be reviewed on its own.
   - New `SchemaMigrationTests` (3 tests) open a copy of the v0 fixture. All records survive, including the `WorkoutSession` → `SetLog` relationship and the UUID link from `TimeBlock` to `PlanTask`. The reopened store accepts writes. **This resolves the Unknown:** an unversioned store opens cleanly under a migration plan that has only V1.
   - Full run: 93 tests, 1 skipped (the generator), 2 failed (the known TD-012 failures only).
   - **Device check still pending (user):** after a backup, install this build over the current one and confirm history, streaks and workouts are intact.
+- **Step 5 (2026-12-06):**
+  - Added `AnchorLog` (os `Logger`, subsystem `com.ayushnanda.Anchor`, category `persistence`). It logs the operation name, error domain and error code as public, and the error description as private.
+  - Added `ModelContext.saveLogged()`. All 8 `try? …save()` sites now use it. The store's `save()` and `saveScheduleChanges()` pass the caller's name through.
+  - The seed `try?` in `RootView.onAppear` and the `print` in `createProfile` now log.
+  - `AnchorApp` no longer calls `fatalError`. If the container fails to open, it logs the error and shows `StoreUnavailableView`, which says nothing was deleted and shows the error code. The screen has no reset button.
+  - Not covered: `PreviewContainer` still uses `try!`/`try?`, which is preview-only.
+  - Full run: 93 tests, 1 skipped, 2 known TD-012 failures, no new warnings in the changed files.
 
 ## Outcome
 

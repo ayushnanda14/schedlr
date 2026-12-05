@@ -4,34 +4,45 @@ import UserNotifications
 
 @main
 struct AnchorApp: App {
-    let sharedModelContainer: ModelContainer
-    private let notificationBridge: NotificationCenterBridge
+    /// Nil when the store could not be opened; the app then shows `StoreUnavailableView`
+    /// and never deletes or resets the store (ADR-001).
+    private let sharedModelContainer: ModelContainer?
+    private let storeErrorCode: String?
+    private let notificationBridge: NotificationCenterBridge?
 
     init() {
         let schema = AnchorSchema.make()
         let config = ModelConfiguration(schema: schema, isStoredInMemoryOnly: false)
-        let container: ModelContainer
         do {
-            container = try ModelContainer(
+            let container = try ModelContainer(
                 for: schema,
                 migrationPlan: AnchorMigrationPlan.self,
                 configurations: [config]
             )
+            sharedModelContainer = container
+            storeErrorCode = nil
+            let bridge = NotificationCenterBridge(context: container.mainContext)
+            notificationBridge = bridge
+            UNUserNotificationCenter.current().delegate = bridge
         } catch {
-            fatalError("Could not create ModelContainer: \(error)")
+            AnchorLog.persistenceFailure("open ModelContainer", error)
+            let nsError = error as NSError
+            sharedModelContainer = nil
+            storeErrorCode = "\(nsError.domain) \(nsError.code)"
+            notificationBridge = nil
         }
-        sharedModelContainer = container
-        let bridge = NotificationCenterBridge(context: container.mainContext)
-        notificationBridge = bridge
-        UNUserNotificationCenter.current().delegate = bridge
         NotificationScheduler.registerCategories()
         AnchorTheme.install()
     }
 
     var body: some Scene {
         WindowGroup {
-            RootView()
+            if let sharedModelContainer {
+                RootView()
+                    .modelContainer(sharedModelContainer)
+            } else {
+                StoreUnavailableView(errorCode: storeErrorCode ?? "unknown")
+            }
         }
-        .modelContainer(sharedModelContainer)
     }
 }

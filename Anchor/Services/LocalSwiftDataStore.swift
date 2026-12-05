@@ -55,7 +55,7 @@ final class LocalSwiftDataStore: DataStore {
         for event in events {
             markDeleted(event)
         }
-        try? context.save()
+        context.saveLogged()
         if let item = checklist(id: itemID) {
             recomputeChecklist(item)
         }
@@ -114,7 +114,7 @@ final class LocalSwiftDataStore: DataStore {
             ?? activeEvents.sorted { $0.completedAt > $1.completedAt }.first
         guard let target else { return }
         markDeleted(target)
-        try? context.save()
+        context.saveLogged()
         if let task = periodicTask(id: taskID) {
             recomputeTask(task)
         }
@@ -508,8 +508,8 @@ final class LocalSwiftDataStore: DataStore {
         StreakMath.recompute(task: task, events: taskEvents(taskID: task.id))
     }
 
-    func save() {
-        try? context.save()
+    func save(_ operation: String = #function) {
+        context.saveLogged(operation)
     }
 
     private func markDeleted(_ event: ChecklistCompletionEvent) {

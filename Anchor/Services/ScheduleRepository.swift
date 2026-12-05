@@ -367,8 +367,8 @@ extension LocalSwiftDataStore: ScheduleRepository {
         exception.updatedAt = clock.now
     }
 
-    private func saveScheduleChanges() {
-        try? context.save()
+    private func saveScheduleChanges(_ operation: String = #function) {
+        context.saveLogged(operation)
     }
 
     private func isSoftDeleted(_ record: any SyncableRecord) -> Bool {
