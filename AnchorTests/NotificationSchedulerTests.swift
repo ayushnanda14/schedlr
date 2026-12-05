@@ -210,7 +210,7 @@ final class NotificationSchedulerTests: XCTestCase {
             calendar: Self.calendar
         )
 
-        let event = try XCTUnwrap(try context.fetch(FetchDescriptor<NotificationEvent>()).first)
+        let event = try XCTUnwrap(try actionEvents().first)
         XCTAssertEqual(event.plannedFireAt, plannedAt)
         XCTAssertEqual(event.kind, .gym)
         XCTAssertEqual(event.outcome, .opened)
@@ -225,7 +225,7 @@ final class NotificationSchedulerTests: XCTestCase {
 
         await bridge.handle(actionIdentifier: NotificationActionID.view.rawValue, delivered: legacy, now: now, calendar: Self.calendar)
 
-        let event = try XCTUnwrap(try context.fetch(FetchDescriptor<NotificationEvent>()).first)
+        let event = try XCTUnwrap(try actionEvents().first)
         XCTAssertEqual(event.plannedFireAt, deliveredAt)
     }
 
@@ -440,7 +440,7 @@ final class NotificationSchedulerTests: XCTestCase {
 
         XCTAssertEqual(result, .openWorkout)
         XCTAssertEqual(inbox.requestedTab, .workout)
-        let event = try XCTUnwrap(try context.fetch(FetchDescriptor<NotificationEvent>()).first)
+        let event = try XCTUnwrap(try actionEvents().first)
         XCTAssertEqual(event.outcome, .started)
     }
 
@@ -512,12 +512,64 @@ final class NotificationSchedulerTests: XCTestCase {
             calendar: Self.calendar
         )
         XCTAssertEqual(result, .completed(title: "Reminder"))
-        let event = try XCTUnwrap(try context.fetch(FetchDescriptor<NotificationEvent>()).first)
+        let event = try XCTUnwrap(try actionEvents().first)
         XCTAssertEqual(event.kind, .bedtime)
         XCTAssertEqual(event.outcome, .completed)
     }
 
+    // MARK: - Delivery history (D6)
+
+    func testDeliveredNotificationsAreRecordedOnceAcrossRefreshes() async throws {
+        try insertProfileAndPreferences(gymOnly: true)
+        let plannedAt = Self.date(year: 2026, month: 9, day: 10, hour: 7, minute: 0)
+        center.delivered = [
+            delivered(identifier: "anchor.gym.day.20260910", kind: .gym, category: .gym, plannedAt: plannedAt),
+            DeliveredNotification(
+                identifier: "other.app.1", deliveredAt: plannedAt, title: "", body: "",
+                payload: NotificationPayload(userInfo: [:], fallbackCategoryID: "")
+            )
+        ]
+
+        await NotificationScheduler.refresh(context: context, center: center, now: now, calendar: Self.calendar)
+        await NotificationScheduler.refresh(context: context, center: center, now: now, calendar: Self.calendar)
+
+        let events = try context.fetch(FetchDescriptor<NotificationEvent>())
+        XCTAssertEqual(events.count, 1)
+        XCTAssertEqual(events.first?.requestIdentifier, "anchor.gym.day.20260910")
+        XCTAssertEqual(events.first?.outcome, .delivered)
+        XCTAssertEqual(events.first?.plannedFireAt, plannedAt)
+        XCTAssertEqual(events.first?.kind, .gym)
+    }
+
+    func testForegroundDeliveryAndSyncDoNotDuplicate() async throws {
+        try insertProfileAndPreferences(gymOnly: true)
+        let item = delivered(identifier: "anchor.bedtime.night.20260910", kind: .bedtime, category: .bedtime, plannedAt: now)
+        XCTAssertTrue(NotificationScheduler.recordDeliveryIfMissing(item, context: context))
+        center.delivered = [item]
+
+        await NotificationScheduler.syncDeliveredHistory(context: context, center: center)
+
+        let delivered = try context.fetch(FetchDescriptor<NotificationEvent>()).filter { $0.outcome == .delivered }
+        XCTAssertEqual(delivered.count, 1)
+    }
+
+    func testActingOnANotificationAlsoRecordsItsDelivery() async throws {
+        try insertProfileAndPreferences(gymOnly: true)
+        await NotificationCenterBridge(context: context, center: center).handle(
+            actionIdentifier: NotificationActionID.view.rawValue,
+            delivered: delivered(identifier: "anchor.gym.day.20260910", kind: .gym, category: .gym, plannedAt: now),
+            now: now,
+            calendar: Self.calendar
+        )
+        let outcomes = try context.fetch(FetchDescriptor<NotificationEvent>()).map(\.outcome)
+        XCTAssertEqual(Set(outcomes), [.delivered, .opened])
+    }
+
     // MARK: - Helpers
+
+    private func actionEvents() throws -> [NotificationEvent] {
+        try context.fetch(FetchDescriptor<NotificationEvent>()).filter { $0.outcome != .delivered }
+    }
 
     @discardableResult
     private func insertBlock(_ title: String, kind: ActivityKind, hour: Int) throws -> TimeBlock {

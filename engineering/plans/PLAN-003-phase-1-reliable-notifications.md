@@ -273,6 +273,17 @@ D-02 (iOS 26 target) is **not** needed for Phase 1. Everything here works on iOS
   - **Deviation from the plan text:** Start opens the Workout tab but does **not** create an empty `WorkoutSession`. An empty session would show in history and wouldn't count as training. The session is still created when the first set is logged.
   - **Tests:** 7 new: category action sets, gym Skip, gym Start (deep link and outcome), block Done without opening the app (scenario 10), block Skip surviving a re-plan, +15 on bedtime and on a block, and Winding down. The step 1 category assertion was updated to `anchor.gym`.
   - Full run: **155 tests, 1 skipped, 2 failed**. The failures are only TD-012. No restarts.
+- **Step 6 (2026-12-06):**
+  - **Delivery history (D6 fixed):** each `refresh(context:)` reads `deliveredNotifications()` and records a missing `.delivered` outcome for each Anchor request. It is de-duplicated by identifier and planned minute through `NotificationScheduler.recordDeliveryIfMissing`.
+    - The foreground `willPresent` path and every action handled by the bridge use the same function, so a reminder acted on from the lock screen is also recorded as delivered.
+    - Limitation: notifications the user cleared before any refresh or action leave no trace. iOS gives no callback for those.
+  - **Background refresh (P1-A):**
+    - `project.yml` adds `UIBackgroundModes: [fetch]` and `BGTaskSchedulerPermittedIdentifiers: [com.ayushnanda.Anchor.refresh]`, and xcodegen regenerated `Info.plist`. Verified in the built app's Info.plist.
+    - New `BackgroundRefresh` uses SwiftUI's `.backgroundTask(.appRefresh)` on the scene. It reschedules itself, then reconciles. The earliest next run is 6 hours later, and it is submitted whenever the app goes to the background.
+    - No entitlement or signing change; the signing team was restored after regeneration.
+  - **Tests:** 3 new: delivered once across refreshes (other apps' requests ignored), no duplicate from foreground plus sync, an action records the delivery. Four earlier tests now filter out `.delivered` events.
+  - Full run: **158 tests, 1 skipped, 2 failed**. The failures are only TD-012.
+  - Can't be verified in the simulator: whether and when iOS runs the refresh. That's part of the device check (leave the app closed for a day).
 
 ## Outcome
 

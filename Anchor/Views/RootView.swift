@@ -46,6 +46,8 @@ struct RootView: View {
         .onChange(of: scenePhase) { _, phase in
             if phase == .active {
                 refreshNotifications()
+            } else if phase == .background {
+                BackgroundRefresh.schedule()
             }
         }
     }

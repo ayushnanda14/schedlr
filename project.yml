@@ -38,6 +38,11 @@ targets:
           - Lato-Bold.ttf
           - Lato-Italic.ttf
         UIUserInterfaceStyle: Automatic
+        # Background app refresh reconciles reminders when the app isn't opened (PLAN-003 P1-A).
+        UIBackgroundModes:
+          - fetch
+        BGTaskSchedulerPermittedIdentifiers:
+          - com.ayushnanda.Anchor.refresh
     scheme:
       testTargets:
         - AnchorTests

@@ -46,5 +46,9 @@ struct AnchorApp: App {
                 StoreUnavailableView(errorCode: storeErrorCode ?? "unknown")
             }
         }
+        .backgroundTask(.appRefresh(BackgroundRefresh.identifier)) {
+            guard let container = sharedModelContainer else { return }
+            await BackgroundRefresh.run(container: container)
+        }
     }
 }

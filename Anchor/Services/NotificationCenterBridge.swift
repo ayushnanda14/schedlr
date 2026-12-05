@@ -62,6 +62,8 @@ final class NotificationCenterBridge: NSObject, UNUserNotificationCenterDelegate
         now: Date,
         calendar: Calendar = .current
     ) async -> NotificationActionResult {
+        // Acting on a notification proves it was delivered, even if the app never saw it arrive.
+        recordDelivery(delivered)
         let payload = delivered.payload
         let request = NotificationActionRequest(
             actionIdentifier: actionIdentifier,
@@ -92,18 +94,6 @@ final class NotificationCenterBridge: NSObject, UNUserNotificationCenterDelegate
     }
 
     private func recordDelivery(_ delivered: DeliveredNotification) {
-        let store = LocalSwiftDataStore(context: context)
-        store.recordNotificationOutcome(
-            requestIdentifier: delivered.identifier,
-            kind: delivered.payload.kind,
-            title: delivered.title,
-            body: delivered.body,
-            plannedFireAt: delivered.payload.plannedAt ?? delivered.deliveredAt,
-            relatedRecordID: delivered.payload.relatedIDs.first,
-            outcome: .delivered,
-            source: .notification,
-            snoozeMinutes: 0,
-            at: Date()
-        )
+        NotificationScheduler.recordDeliveryIfMissing(delivered, context: context)
     }
 }

@@ -65,6 +65,7 @@
 		623CC5046FEB3227365971FF /* TodaySnapshot.swift in Sources */ = {isa = PBXBuildFile; fileRef = D17752F7DC90C2F15E0A4DF3 /* TodaySnapshot.swift */; };
 		63FBECF7412B2F4AB27F4E27 /* GymDay.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2A3C08D540B08057EE7D10DE /* GymDay.swift */; };
 		65ECBC83F4C22C4D60446108 /* Lato-Bold.ttf in Resources */ = {isa = PBXBuildFile; fileRef = 982550444199ADA0AC3CD7BC /* Lato-Bold.ttf */; };
+		66E7215B4C9F34E23C595FBB /* BackgroundRefresh.swift in Sources */ = {isa = PBXBuildFile; fileRef = 98246312C2D2AC4648350C14 /* BackgroundRefresh.swift */; };
 		66FE561B4069329C3B4F33B0 /* ScheduleRepository.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6DDCA588F066667441C1754E /* ScheduleRepository.swift */; };
 		6A2DC6437CFE01534280C7F8 /* AnchorApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 866055A5F4531363938F3758 /* AnchorApp.swift */; };
 		6A398DADA1D3FC65A58CB2EF /* PreviewContainer.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7EB5D6F9BCED2FB609688144 /* PreviewContainer.swift */; };
@@ -219,6 +220,7 @@
 		95939204D504C7048AC898C0 /* NotificationSettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NotificationSettingsView.swift; sourceTree = "<group>"; };
 		9593D6A086A35AA0BFB5DAF3 /* NotificationSchedulerTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NotificationSchedulerTests.swift; sourceTree = "<group>"; };
 		9738D3FD0543E435E647E342 /* DayException.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DayException.swift; sourceTree = "<group>"; };
+		98246312C2D2AC4648350C14 /* BackgroundRefresh.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BackgroundRefresh.swift; sourceTree = "<group>"; };
 		982550444199ADA0AC3CD7BC /* Lato-Bold.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; path = "Lato-Bold.ttf"; sourceTree = "<group>"; };
 		98EE2F7AB5E53B859DD1A23B /* DataStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DataStore.swift; sourceTree = "<group>"; };
 		99967C96C92A212B21AEA808 /* Exercise.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Exercise.swift; sourceTree = "<group>"; };
@@ -359,6 +361,7 @@
 			isa = PBXGroup;
 			children = (
 				27CCFC083B48ECC356452352 /* ActivityEventRepository.swift */,
+				98246312C2D2AC4648350C14 /* BackgroundRefresh.swift */,
 				B64E248C52C93BC418AF6958 /* CaptureCoordinator.swift */,
 				98EE2F7AB5E53B859DD1A23B /* DataStore.swift */,
 				999E9500E9E10CC388B5CBC8 /* DeepLinkInbox.swift */,
@@ -663,6 +666,7 @@
 				9D04FB133B6D0C47C31D25BB /* AnchorLog.swift in Sources */,
 				BB3EA9310F2FCF83B53235DA /* AnchorSchema.swift in Sources */,
 				DC16C3E48B6CE4DC4D39DC50 /* AvailabilityCalculator.swift in Sources */,
+				66E7215B4C9F34E23C595FBB /* BackgroundRefresh.swift in Sources */,
 				50CC55286A979EDFA78F7597 /* Calendar+Day.swift in Sources */,
 				5236826063A2632BA4983012 /* CaptureCoordinator.swift in Sources */,
 				03AC436C1DC343F304364E65 /* CaptureDraft.swift in Sources */,

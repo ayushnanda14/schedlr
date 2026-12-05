@@ -68,6 +68,7 @@ enum NotificationScheduler {
         ensurePreferences(in: context)
         ensureReminderKeys(in: context)
         registerCategories(center: center)
+        await syncDeliveredHistory(context: context, center: center)
 
         let profile = fetchFirst(UserProfile.self, context: context)
         let preferences = fetchFirst(NotificationPreferences.self, context: context)
@@ -227,6 +228,47 @@ enum NotificationScheduler {
             activeInModes: task.activeInModes,
             nextDueDate: task.nextDueDate(now: now, calendar: calendar)
         )
+    }
+
+    // MARK: - Delivery history (D6)
+
+    /// Records a `.delivered` outcome for each of Anchor's delivered notifications that has none yet.
+    /// iOS keeps delivered notifications in Notification Center until they are cleared, so this
+    /// catches deliveries that happened while the app wasn't in the foreground.
+    static func syncDeliveredHistory(context: ModelContext, center: any NotificationCenterClient) async {
+        for delivered in await center.deliveredNotifications() {
+            recordDeliveryIfMissing(delivered, context: context)
+        }
+    }
+
+    /// De-duplicated by request identifier and planned minute, so the foreground delegate and the
+    /// sync can both see the same delivery.
+    @discardableResult
+    static func recordDeliveryIfMissing(_ delivered: DeliveredNotification, context: ModelContext) -> Bool {
+        guard delivered.identifier.hasPrefix(NotificationPlanner.identifierPrefix) else { return false }
+        let identifier = delivered.identifier
+        let deliveredRaw = NotificationOutcome.delivered.rawValue
+        let plannedAt = delivered.payload.plannedAt ?? delivered.deliveredAt
+        let existing = (try? context.fetch(FetchDescriptor<NotificationEvent>(
+            predicate: #Predicate { $0.requestIdentifier == identifier && $0.outcomeRaw == deliveredRaw }
+        ))) ?? []
+        let minute = floor(plannedAt.timeIntervalSince1970 / 60)
+        guard !existing.contains(where: { floor($0.plannedFireAt.timeIntervalSince1970 / 60) == minute }) else {
+            return false
+        }
+        LocalSwiftDataStore(context: context).recordNotificationOutcome(
+            requestIdentifier: identifier,
+            kind: delivered.payload.kind,
+            title: delivered.title,
+            body: delivered.body,
+            plannedFireAt: plannedAt,
+            relatedRecordID: delivered.payload.relatedIDs.first,
+            outcome: .delivered,
+            source: .notification,
+            snoozeMinutes: 0,
+            at: delivered.deliveredAt
+        )
+        return true
     }
 
     // MARK: - Plan inputs
