@@ -284,6 +284,7 @@ D-02 (iOS 26 target) is **not** needed for Phase 1. Everything here works on iOS
   - **Tests:** 3 new: delivered once across refreshes (other apps' requests ignored), no duplicate from foreground plus sync, an action records the delivery. Four earlier tests now filter out `.delivered` events.
   - Full run: **158 tests, 1 skipped, 2 failed**. The failures are only TD-012.
   - Can't be verified in the simulator: whether and when iOS runs the refresh. That's part of the device check (leave the app closed for a day).
+- **Step 7 (2026-12-06):** `NotificationKind.isTimeSensitive` is true for gym and timeBlock. The adapter sets `interruptionLevel = .timeSensitive` for those and `.active` for the rest. No entitlement and no capability change (P1-B), so until D-03 is decided iOS delivers these as normal. 1 new test. Full run: **159 tests, 1 skipped, 2 failed**. The failures are only TD-012.
 
 ## Outcome
 

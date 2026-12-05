@@ -146,6 +146,7 @@ final class SystemNotificationCenter: NotificationCenterClient {
         content.categoryIdentifier = notification.payload.categoryID
         content.threadIdentifier = notification.threadIdentifier
         content.userInfo = notification.payload.userInfo
+        content.interruptionLevel = notification.payload.kind.isTimeSensitive ? .timeSensitive : .active
         let components = calendar.dateComponents([.year, .month, .day, .hour, .minute], from: fireAt)
         let trigger = UNCalendarNotificationTrigger(dateMatching: components, repeats: false)
         try await center.add(UNNotificationRequest(identifier: notification.identifier, content: content, trigger: trigger))

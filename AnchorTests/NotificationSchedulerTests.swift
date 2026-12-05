@@ -517,6 +517,11 @@ final class NotificationSchedulerTests: XCTestCase {
         XCTAssertEqual(event.outcome, .completed)
     }
 
+    func testOnlyGymAndBlockRemindersAreTimeSensitive() {
+        let sensitive = NotificationKind.allCases.filter(\.isTimeSensitive)
+        XCTAssertEqual(Set(sensitive), [.gym, .timeBlock])
+    }
+
     // MARK: - Delivery history (D6)
 
     func testDeliveredNotificationsAreRecordedOnceAcrossRefreshes() async throws {

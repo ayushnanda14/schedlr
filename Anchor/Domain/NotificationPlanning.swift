@@ -15,6 +15,13 @@ enum NotificationKind: String, Codable, Equatable, CaseIterable {
     init(decoding raw: String?) {
         self = raw.flatMap(NotificationKind.init(rawValue:)) ?? .unknown
     }
+
+    /// Reminders tied to a planned start time. Requested as time-sensitive so they can break
+    /// through Focus. iOS only honours that once the Time Sensitive Notifications capability is added
+    /// (PLAN-003 P1-B, after decision D-03); until then they are delivered as normal.
+    var isTimeSensitive: Bool {
+        self == .gym || self == .timeBlock
+    }
 }
 
 enum NotificationActionID: String, Equatable {
