@@ -38,6 +38,7 @@ struct TodayView: View {
     @State private var previewProposal: PlanProposal?
     @State private var evidenceSuggestion: RoutineSuggestion?
     @State private var editingSuggestion: RoutineSuggestion?
+    @State private var notificationStatus: NotificationStatus?
     private let todayComposer = TodayComposer()
 
     private var profile: UserProfile? { profiles.first }
@@ -57,6 +58,10 @@ struct TodayView: View {
                     VStack(alignment: .leading, spacing: 14) {
                         if let profile {
                             todayHero(profile: profile)
+
+                            if notificationStatus?.needsAttention == true {
+                                RemindersOffBanner()
+                            }
 
                             if let token = undoCoordinator.token {
                                 UndoBanner(message: token.message) {
@@ -208,12 +213,15 @@ struct TodayView: View {
                 refreshNotifications()
                 refreshProposal()
                 refreshSuggestion()
+                loadNotificationStatus()
             }
             .onChange(of: scenePhase) { _, phase in
                 if phase == .active {
                     resetLateNightIfNeeded()
                     refreshNotifications()
                     refreshSuggestion()
+                    // Permission may have changed in iOS Settings.
+                    loadNotificationStatus()
                 }
             }
         }
@@ -621,6 +629,10 @@ struct TodayView: View {
         guard let profile else { return }
         profile.resetLateNightIfNeeded()
         modelContext.saveLogged()
+    }
+
+    private func loadNotificationStatus() {
+        Task { notificationStatus = await NotificationScheduler.status(context: modelContext) }
     }
 
     private func refreshNotifications() {

@@ -31,6 +31,12 @@ struct NotificationStatus: Equatable, Sendable {
     var state: State
     var nextReminderAt: Date?
 
+    /// Whether Today should show the reminders-off banner: only when iOS is the reason reminders
+    /// can't arrive. Turning every reminder type off is the user's own choice and gets no banner.
+    var needsAttention: Bool {
+        state == .notAskedYet || state == .deniedInSettings
+    }
+
     static func make(
         authorization: NotificationAuthorization,
         remindersEnabled: Bool,

@@ -1,8 +1,8 @@
 # PLAN-003: Phase 1 — Reliable, plan-driven notifications
 
-- **Status:** Done (device check pending: user; Today banner pending copy approval)
+- **Status:** Done (device check pending: user)
 - **Created:** 2026-12-06
-- **Approved:** 2026-12-06. The user replied "Approve as recommended". P1-A: background refresh yes. P1-B: set the time-sensitive level in code; add the entitlement only after D-03. P1-C: movement stays on, with suppression. P1-D: merge Phase 0 into `main` locally after the device check. Until then, Phase 1 builds on `phase-1-notifications`, branched from the Phase 0 tip.
+- **Approved:** 2026-12-06. The user replied "Approve as recommended". P1-A: background refresh yes. P1-B: set the time-sensitive level in code; add the entitlement only after D-03. P1-C: movement stays on, with suppression. P1-D: merge Phase 0 into `main` locally after the device check. **Today banner copy** approved 2026-12-06: the user replied "Yes, add banner" to the proposed copy "Reminders are off. Turn them on in Settings." Until then, Phase 1 builds on `phase-1-notifications`, branched from the Phase 0 tip.
 - **Related:** PLAN-001 §2 hypotheses, §4 Phase 1; PLAN-002 (done); decisions D-02 and D-03 (open); TD-005 (NotificationScheduler clock); `docs/product-context.md` contracts 1–3; `docs/smart-scheduling.md` "Learning from notifications"
 
 ## Goal
@@ -297,17 +297,26 @@ D-02 (iOS 26 target) is **not** needed for Phase 1. Everything here works on iOS
   - **Deferred to TD-015:** L7 (a training day near midnight is attributed to the wrong day) and L9 (a second delivery of the same snooze isn't recorded).
   - Docs updated: `DATA_FLOWS.md` §9, `MODULES.md`, `SYSTEM.md`, `QUALITY.md`, debt TD-005, TD-013, TD-014 and TD-015, the change record, and `CHANGELOG`.
   - Full run: **165 tests, 1 skipped, 2 failed**. The failures are only TD-012. No restarts.
+- **Banner (2026-12-06, after approval):**
+  - New `RemindersOffBanner` on Today, below the header. Copy as approved. It shows only when `NotificationStatus.needsAttention`, meaning iOS permission is denied or not yet asked. All reminder types turned off by the user gets no banner.
+  - Tapping it pushes `NotificationSettingsView` inside Today's navigation stack. The status reloads on appear and when the app becomes active.
+  - 1 new test. Full run: **166 tests, 1 skipped, 2 failed**. The failures are only TD-012.
+  - Simulator check (iPhone 17, iOS 26.5, fresh install):
+    - The banner shows on first launch behind the iOS permission prompt, because status is "not asked yet".
+    - After Don't Allow it stays.
+    - Tapping it opens Notifications, showing "Reminders are off in iOS Settings" with Open iOS Settings.
+  - Not checked: Dynamic Type sizes and dark mode.
 
 ## Outcome
 
 - **Defects:**
   - D1–D6, D8, D9 and D10 are fixed, each with regression tests.
-  - D7 is **partial**. Status, failures and the fix actions are visible in Settings → Notifications and in the log. The calm Today banner waits for your copy approval.
+  - D7 is fixed. Status, failures and the fix actions are visible in Settings → Notifications and in the log, and Today shows a calm banner when iOS blocks reminders.
 - **Acceptance criteria:**
   - Timeline and gym rules: met.
   - One-shot rolling horizon: met.
   - Every action has an effect without opening the app: met, except Start, which opens the app by design.
-  - App tells the user when reminders are off: partial, Settings only.
+  - App tells the user when reminders are off: met, in Settings and in the Today banner.
   - Reconciliation triggers, including background refresh: met.
   - No schema change: met.
   - Scenario tests 7–10 with the fake center: met.
@@ -317,4 +326,4 @@ D-02 (iOS 26 target) is **not** needed for Phase 1. Everything here works on iOS
   - Block reminders have no toggle (TD-014) and fire in Away mode.
   - Day exceptions are not used as inputs.
   - Old `maxPendingRequests` is unused (TD-013).
-- **Tests:** 112 (start of phase) → 165. The 2 TD-012 failures are pre-existing and unchanged.
+- **Tests:** 112 (start of phase) → 166. The 2 TD-012 failures are pre-existing and unchanged.

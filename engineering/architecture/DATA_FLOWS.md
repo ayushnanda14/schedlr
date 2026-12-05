@@ -133,7 +133,7 @@ Each flow below lists the trigger, who owns the state, the operation, what is re
    - Snoozes keep the payload. There is one per original request (`anchor.snooze.<original>`), and bedtime snoozes ignore quiet hours.
    - Outcomes record the payload's planned time. Unknown kinds never write completions.
    - Every action records the delivery if it is missing, then reconciles.
-4. **Status.** `NotificationScheduler.status` gives on, not asked yet, denied in Settings, or all off, plus the next reminder. `NotificationSettingsView` shows it, with Open iOS Settings and Allow reminders actions.
+4. **Status.** `NotificationScheduler.status` gives on, not asked yet, denied in Settings, or all off, plus the next reminder. `NotificationSettingsView` shows it, with Open iOS Settings and Allow reminders actions. Today shows `RemindersOffBanner` when `needsAttention` (permission denied or not yet asked), which links to the same screen.
 - **Interruption level:** gym and block reminders request `.timeSensitive`. Without the capability (D-03) iOS delivers them as normal.
 - **Tests:** `NotificationPlannerTests`, `NotificationSchedulerTests` (scheduler and bridge against `FakeNotificationCenter`), `NotificationActionRouterTests`.
 - **Not verifiable in the simulator:** real delivery timing, background refresh scheduling, lock-screen actions, Focus behavior.

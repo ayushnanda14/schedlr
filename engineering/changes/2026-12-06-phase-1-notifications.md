@@ -41,7 +41,7 @@ Your main complaint was that "the notifications weren't consistent". The verifie
   - `NotificationSettingsView` has a new Status section.
   - `ContentView` consumes `DeepLinkInbox`.
   - `RootView` schedules background refresh when the app goes to the background.
-  - The Today banner for "reminders off" is **not** built yet; its copy is waiting for your OK.
+  - Today shows "Reminders are off. Turn them on in Settings." when iOS permission is denied or not yet asked. You approved this copy. Tapping it opens Notifications settings.
 - **Models / persistence:** no `@Model` changes. New raw values go into existing string fields: kind `timeBlock`/`unknown` and outcome `skipped`/`started`. Older builds read them through their existing fallbacks. `maxPendingRequests` is now unused (TD-013).
 - **Services:**
   - New: `NotificationCenterClient`, `BackgroundRefresh`, `DeepLinkInbox`.
@@ -60,7 +60,7 @@ PLAN-003 P1-A…P1-D, approved as recommended. Choices made during implementatio
 ## Validation
 
 - Per-step results are in PLAN-003's progress log.
-- Final: **165 tests, 1 skipped, 2 failed**. The failures are the same pre-existing TD-012 `CaptureInterpreterTests` cases as before. The phase started at 112 tests.
+- Final: **166 tests, 1 skipped, 2 failed**. The failures are the same pre-existing TD-012 `CaptureInterpreterTests` cases as before. The phase started at 112 tests.
 - The `reviewer` agent found no Critical issues. Both High issues and all four Medium issues are fixed, along with two of the four Low issues. The other two Low issues are logged as TD-015.
 
 - Command: `xcodebuild test -project Anchor.xcodeproj -scheme Anchor -destination 'platform=iOS Simulator,name=iPhone 17,OS=26.5' -derivedDataPath <outside repo>`
@@ -75,6 +75,5 @@ PLAN-003 P1-A…P1-D, approved as recommended. Choices made during implementatio
 ## Risks and follow-up
 
 - If the app isn't opened for 7 days and iOS never runs the background refresh, reminders run out. The Status section shows the next reminder.
-- The Today banner needs your copy approval.
 - TD-013 and TD-014 wait for the next schema version. TD-015 covers wrong-day attribution near midnight and undercounted repeat snooze deliveries.
 - D-03 (developer account) is still open, so the time-sensitive capability isn't added yet.

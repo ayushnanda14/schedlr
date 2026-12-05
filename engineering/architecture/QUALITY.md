@@ -29,7 +29,7 @@ Labels: V = Verified · D = Documented · P = Proposed · U = Unknown.
 
 ## Test inventory (V)
 
-As of PLAN-003 there are 19 test classes and 165 tests: 1 skipped (the fixture generator) and 2 known failures (TD-012). PLAN-002 ended at 112. The baseline at `8da4ee3` was 89 tests, with 87 passing. They are in-memory containers plus `FixedAnchorClock` for the repository and coordinator tests, and pure inputs for the engine tests.
+As of PLAN-003 there are 19 test classes and 166 tests: 1 skipped (the fixture generator) and 2 known failures (TD-012). PLAN-002 ended at 112. The baseline at `8da4ee3` was 89 tests, with 87 passing. They are in-memory containers plus `FixedAnchorClock` for the repository and coordinator tests, and pure inputs for the engine tests.
 
 | Covered | Not covered |
 |---|---|

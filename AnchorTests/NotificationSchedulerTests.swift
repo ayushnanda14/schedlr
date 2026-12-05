@@ -522,6 +522,15 @@ final class NotificationSchedulerTests: XCTestCase {
         XCTAssertEqual(Set(sensitive), [.gym, .timeBlock])
     }
 
+    func testTodayBannerShowsOnlyWhenIOSBlocksReminders() {
+        let states: [(NotificationStatus.State, Bool)] = [
+            (.on, false), (.allRemindersOff, false), (.notAskedYet, true), (.deniedInSettings, true)
+        ]
+        for (state, expected) in states {
+            XCTAssertEqual(NotificationStatus(state: state, nextReminderAt: nil).needsAttention, expected, "\(state)")
+        }
+    }
+
     // MARK: - Review fixes
 
     func testAutomaticRefreshIsOffInUnitTests() {
