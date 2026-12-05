@@ -5,6 +5,8 @@
 - **Approved:** 2026-12-06. The user replied "Approve, plan Phase 0". This approves the direction and phase order. Decisions D-01…D-07 stay open and are taken when their phase starts. No phase implementation is approved.
 - **Related:** product brief in `design_conversation.txt` (ChatGPT conversation, 2026-12); baseline `engineering/architecture/*` (verified at `8da4ee3`); `docs/product-context.md`; `docs/smart-scheduling.md`; TD-001…TD-011
 
+- **Amended:** 2026-12-06 (amendment 1, below). The user asked to do the UI/UX improvements before the remaining phases, "so that all the succeeding changes will be aligned with the updated UI". They then chose these answers to the questions about it: order "Redesign next, split", D-05 "Light green", D-06 "Today·Plan·Progress·Settings", D-02 "Raise to iOS 26".
+
 This is a **roadmap plan**. Approving it approves the direction, the phase order and the decisions in §5. It does **not** approve implementation of any phase. Each phase gets its own `PLAN-NNN` with impact analysis, and needs its own approval.
 
 ---
@@ -158,11 +160,11 @@ Each decision gets a Proposed ADR when its phase or spike starts. Recommendation
 | ID | Decision | Recommendation | Blocks |
 |---|---|---|---|
 | D-01 | **Exception to local-only.** Allow network use for Teams ingestion and cross-device delivery? | Allow a narrow exception. Only the Windows companion talks to Microsoft Graph and APNs. The iPhone app gets pushes but makes no network calls of its own. No Anchor backend, no accounts, no analytics. Revisit a cloud relay only if the coverage gap while the PC sleeps turns out to matter. | Phase 5, S-1, S-2 |
-| D-02 | **Raise the deployment target to iOS 26?** (AlarmKit; the app already uses iOS 26 APIs behind `#available`) | Yes, raise it. It's a personal app and the dev device runs iOS 26. Alternative: keep 17 and gate AlarmKit features. | Phase 5 (and simplifies Phase 3) |
+| D-02 | **Decided 2026-12-06: raise to iOS 26** (amendment 1). **Raise the deployment target to iOS 26?** (AlarmKit; the app already uses iOS 26 APIs behind `#available`) | Yes, raise it. It's a personal app and the dev device runs iOS 26. Alternative: keep 17 and gate AlarmKit features. | Phase 5 (and simplifies Phase 3) |
 | D-03 | **Paid Apple Developer Program** (needed for APNs and the time-sensitive entitlement) | Required for Phase 1 time-sensitive alerts and for Phase 5. | Phase 1 partially, Phase 5 |
 | D-04 | **How much re-planning is automatic?** The brief says "automatic rescheduling"; product contract 2 says proposals need accept/edit/dismiss. | Keep confirmation (level 2). Add explicit opt-in rules for low-risk moves only (level 3), such as "move flexible study after work runs late, never touch sleep". | Phase 2 |
-| D-05 | **Visual direction:** light green accent (brief) vs vermillion (`docs/design-system.md`) | The user's call. Whichever is chosen, update `design-system.md` first, then the tokens. | Phase 3 |
-| D-06 | **Navigation:** where Workout, Nutrition and Skincare live | Today · Plan · Goals · Progress · Settings. Workout goes under Goals or Plan. Nutrition and Skincare go under Progress or Plan, as routines. | Phase 3 |
+| D-05 | **Decided 2026-12-06: light green** (amendment 1). **Visual direction:** light green accent (brief) vs vermillion (`docs/design-system.md`) | The user's call. Whichever is chosen, update `design-system.md` first, then the tokens. | Phase 3 |
+| D-06 | **Decided 2026-12-06: Today · Plan · Progress · Settings** (amendment 1). **Navigation:** where Workout, Nutrition and Skincare live | Today · Plan · Goals · Progress · Settings. Workout goes under Goals or Plan. Nutrition and Skincare go under Progress or Plan, as routines. | Phase 3 |
 | D-07 | **LLM use** (on-device vs cloud vs none) | None until Phase 6. If added, it's off by default, recommends only, and on-device is preferred. Any cloud use falls under D-01. | Phase 6 |
 
 ## 6. Cross-cutting rules for every phase
@@ -186,6 +188,31 @@ Each decision gets a Proposed ADR when its phase or spike starts. Recommendation
 ## 8. Validation of this plan
 
 This plan doesn't change code. The spike outcomes and each phase plan's impact analysis will check the assumptions here. The U items in §3 must be resolved before Phase 5 is planned in detail.
+
+## Amendment 1 (2026-12-06): UI foundation moves ahead of status and sleep
+
+**Why:** every later phase adds screens: the status control, sleep settings, "what doesn't fit" proposals, goals, and the briefing. Building them on the current look means redoing them after the redesign.
+
+**New order.** Phases 0 and 1 are done. In the list below, the old phase numbers are in brackets.
+
+| New | Phase | Notes |
+|---|---|---|
+| 2 | **UI foundation** (part of old 3): design system in light green, component kit, navigation Today · Plan · Progress · Settings, Today restructured as Now / Next / Later using today's actions, remaining screens restyled, UI test target, iOS 26 target | Planned in PLAN-004 |
+| 3 | Status, interruptions and sleep-protected replanning [old 2], **plus** the Now status control and quick actions (pause, extend) [the rest of old 3], built with the Phase 2 components | PLAN-003 calls this "Phase 2" |
+| 4 | Goals and interview preparation [unchanged]. Adds the **Goals** tab, so navigation becomes Today · Plan · Goals · Progress · Settings | |
+| 5 | Work awareness (Teams) and morning briefing [unchanged] | |
+| 6 | Execution intelligence [unchanged] | |
+
+**Split rationale:** the Now area's status control needs the status model from the status phase. Building the control now would mean either pulling status work forward or adding a control that does nothing, and the repo rules forbid placeholders. So the UI foundation lays out Now / Next / Later with the actions that exist today (complete, edit or reschedule, correct the current activity), and Phase 3 adds status to that layout.
+
+**Decisions taken** (from §5):
+- **D-02:** raise the deployment target to **iOS 26**. The app will no longer install on iOS 17–25.
+- **D-05:** **light green** is the single accent. `docs/design-system.md` is updated first, then the tokens. The exact values need your approval from a component gallery (PLAN-004).
+- **D-06:** tabs are **Today · Plan · Progress · Settings**.
+  - Workout, Nutrition and Skincare become routines under Plan.
+  - Their history goes under Progress.
+  - Settings becomes a tab.
+  - Goals is added in Phase 4.
 
 ## Outcome
 

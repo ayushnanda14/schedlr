@@ -38,6 +38,7 @@ A plan is not approval. "Approved" requires an explicit yes from the user. Appro
 
 | Plan | Title | Status | ADRs | Change record |
 |---|---|---|---|---|
-| [PLAN-001](PLAN-001-adaptive-execution-roadmap.md) | Adaptive execution roadmap (phases 0–6, spikes S-1…S-3, decisions D-01…D-07) | Approved (direction) | to be drafted per decision | — |
+| [PLAN-001](PLAN-001-adaptive-execution-roadmap.md) | Adaptive execution roadmap (phases 0–6, spikes S-1…S-3, decisions D-01…D-07) | Approved (direction); amended 2026-12-06 (UI foundation moved to Phase 2) | to be drafted per decision | — |
 | [PLAN-002](PLAN-002-phase-0-safety-net.md) | Phase 0: safety net (versioned schema, failure visibility, tests, repo hygiene) | Done (device check pending) | ADR-001 (Accepted) | [2026-12-06](../changes/2026-12-06-phase-0-safety-net.md) |
 | [PLAN-003](PLAN-003-phase-1-reliable-notifications.md) | Phase 1: reliable, plan-driven notifications | Done (device check pending: user) | — (P1-A/B decisions in plan) | — |
+| [PLAN-004](PLAN-004-phase-2-ui-foundation.md) | Phase 2: UI foundation (light-green design system, Today·Plan·Progress·Settings, Today Now/Next/Later, iOS 26) | Draft — awaiting approval | — (P2-A…P2-D in plan) | — |
