@@ -1,0 +1,84 @@
+# Module and Component Inventory
+
+**Status:** Verified baseline. Last verified 2026-12-06 at `8da4ee3`.
+Labels: V = Verified · D = Documented · P = Proposed · U = Unknown. Paths are relative to `Anchor/`.
+
+## App shell
+
+| Component | Source | Responsibility | Depends on | Label |
+|---|---|---|---|---|
+| `AnchorApp` | `AnchorApp.swift` | Creates the container. Installs the notification delegate, the notification categories and the theme. | AnchorSchema, NotificationCenterBridge, NotificationScheduler, AnchorTheme | V |
+| `RootView` | `Views/RootView.swift` | Owns `LocalSwiftDataStore` and `UndoCoordinator`. Seeds data, gates onboarding, refreshes notifications. | SeedData, NotificationScheduler, OnboardingView, ContentView | V |
+| `ContentView` / `AppTab` | `ContentView.swift` | TabView for the 5 tabs, the Settings sheet and the capture presentation state. | Tab views, AnchorChrome | V |
+
+## Domain (pure; imports Foundation only)
+
+| Component | Source | Responsibility | Tests | Label |
+|---|---|---|---|---|
+| `AnchorClock` | `Domain/AnchorClock.swift` | Injectable clock and calendar. `SystemAnchorClock` for the app, `FixedAnchorClock` for tests. | used by most coordinator tests | V |
+| `AvailabilityCalculator` | `Domain/AvailabilityCalculator.swift` | Day window, occupied blocks, padding around fixed items, schedule pressure, protected buffers. | AvailabilityCalculatorTests | V |
+| `PlannerEngine` (+ `Planning.swift`) | `Domain/PlannerEngine.swift` | Rule-based replan → `PlanProposal?` | PlannerEngineTests | V |
+| `CaptureInterpreter` (+ `CaptureDraft.swift`) | `Domain/CaptureInterpreter.swift` | Local regex parsing of free text into a draft. Keeps edits the user already made. No NLP, LLM or network. | CaptureInterpreterTests | V |
+| `ObservationEngine` | `Domain/ObservationEngine.swift` | Turns facts into `[RoutineObservation]`. | ObservationEngineTests | V |
+| `SuggestionEngine` (+ `SuggestionDomain.swift`) | `Domain/SuggestionEngine.swift` | Turns observations into `RoutineSuggestion?`, with evidence and confidence bands. | indirectly via SuggestionCoordinatorTests | V |
+| `NotificationPlanner` (+ `NotificationPlanning.swift`) | `Domain/NotificationPlanner.swift` | Builds the notification plan from a preference snapshot: quiet hours, cap, batching, removal of stale requests. | NotificationPlannerTests | V |
+| `HistoryInsightQuery` (+ `HistoryInsights.swift`) | `Domain/HistoryInsightQuery.swift` | Builds the history insight snapshot. | HistoryInsightQueryTests | V |
+| Schedule / routine enums | `Domain/ScheduleDomain.swift`, `Domain/RoutineDomain.swift` | Enums plus `RoutineCatalog` (6 skincare steps). | — | V |
+| `TodaySnapshot`, `UndoToken`, `DurationFormatting` | `Domain/` | Value types and formatting. | — | V |
+
+## Persistence services
+
+| Component | Source | Responsibility | Label |
+|---|---|---|---|
+| `DataStore` protocol | `Services/DataStore.swift` | Persistence API surface. The comment says "local-only for now". `LocalSwiftDataStore` is the only implementation. | V |
+| `LocalSwiftDataStore` | `Services/LocalSwiftDataStore.swift` | `@Observable @MainActor`. Wraps `ModelContext` and `AnchorClock`. Completions, undo, workouts, weight, skincare, notification outcomes, history. | V |
+| `ScheduleRepository` | `Services/ScheduleRepository.swift` | Protocol plus extension on the store: Activity, PlanTask, TimeBlock, ScheduleConstraint, DayException, ScheduleChangeEvent. | V |
+| `RoutineRepository` | `Services/RoutineRepository.swift` | Extension: RoutineStep catalog, routine completions, legacy UserDefaults backfill. | V |
+| `ActivityEventRepository` | `Services/ActivityEventRepository.swift` | Extension: ActivityCompletionEvent, current-activity corrections. | V |
+| `SeedData` | `Services/SeedData.swift` | Seeds on first launch and runs idempotent backfills on every launch. | V |
+
+## Coordinators and composers
+
+| Component | Source | Kind | Responsibility | Label |
+|---|---|---|---|---|
+| `CaptureCoordinator` | `Services/CaptureCoordinator.swift` | struct, created per call | Confirms, updates, removes and shifts timeline items. | V |
+| `ProposalCoordinator` | `Services/ProposalCoordinator.swift` | struct | Makes, applies and undoes plan proposals. Reports current pressure. | V |
+| `SuggestionCoordinator` | `Services/SuggestionCoordinator.swift` | struct over the store | Evaluates, accepts, dismisses and undoes suggestions. Learned preferences. | V |
+| `UndoCoordinator` | `Services/UndoCoordinator.swift` | `@Observable` class, owned by RootView | Holds one `UndoToken` and undoes through the coordinators. | V |
+| `TodayComposer` | `Services/TodayComposer.swift` | enum/static | Builds `TodaySnapshot` from schedule models. | V |
+| `HistoryComposer` | `Services/HistoryComposer.swift` | static | Filters history and builds detail text. | V |
+| `StreakMath` | `Services/StreakMath.swift` | static | Recomputes streak and last-completed values from completion events. | V |
+| `WorkoutProgression`, `SkincareRotation`, `NutritionMath` | `Services/` | static | Progression and deload, picking the next active, protein and calorie targets. | V |
+
+## Notifications
+
+| Component | Source | Responsibility | Label |
+|---|---|---|---|
+| `NotificationScheduler` | `Services/NotificationScheduler.swift` | Registers categories, `refresh`/`refreshSoon`, asks for authorization lazily, schedules snoozes. | V |
+| `NotificationCenterBridge` | `Services/NotificationCenterBridge.swift` | `UNUserNotificationCenterDelegate`. Creates a store for each callback. | V |
+| `NotificationActionRouter` | `Services/NotificationActionRouter.swift` | Maps an action to a completion, snooze or outcome record. | V (NotificationActionRouterTests) |
+
+## Views (by tab)
+
+| Area | Files | Data access | Label |
+|---|---|---|---|
+| Today | `TodayView.swift` (+ `TodayBottomBar`), `SmartTodayList.swift`, `Components/*`, `Capture/*` | `@Query`, store, UndoCoordinator, capture presentation. Also calls `modelContext.save()` directly for late-night mode. | V |
+| Workout | `Workout/WorkoutView.swift`, `ExerciseLogCard.swift`, `ExerciseHistoryView.swift`, `Components/CompactGymLogger.swift` | `@Query` plus store | V |
+| Tasks | `TasksView.swift`, `PeriodicTaskRow.swift` | `@Query` plus store | V |
+| Nutrition | `NutritionView.swift` | `@Query` plus store | V |
+| Skincare | `SkincareView.swift` | `@Query` plus store | V |
+| History / Insights | `HistoryView.swift`, `InsightsView.swift` | store; `@Query` in Insights | V |
+| Settings | `SettingsView.swift`, `NotificationSettingsView.swift` | `@Query`, modelContext, store | V |
+| Onboarding | `OnboardingView.swift` | none; sends results back through a callback | V |
+| Unused | `PlaceholderTabView.swift` | referenced only by its own preview | V |
+
+## Theme and utilities
+
+| Component | Source | Responsibility | Label |
+|---|---|---|---|
+| `AnchorColor`, `AnchorRadius`, `AnchorSpacing`, `AnchorMotion` | `Theme/AnchorColor.swift` | Light and dark tokens. Motion respects Reduce Motion. | V |
+| `AnchorFont` | `Theme/AnchorFont.swift` | Lato that scales with Dynamic Type (`relativeTo:`). Falls back to the system font. | V |
+| `AnchorChrome` / `AnchorTheme` | `Theme/AnchorChrome.swift` | Surface and pill components, view modifiers, UIKit appearance. | V |
+| `Calendar+Day`, `GymDay`, `TodayGrouping`/`DayPeriod` | `Utilities/` | Day helpers, weekday → split, grouping by morning, day and evening. | V |
+| `DayScopedFlag` | `Utilities/DayScopedFlag.swift` | Legacy day-scoped UserDefaults flags. Only read by the backfill now. | V |
+| `PreviewContainer`, `Haptics` | `Utilities/` | In-memory preview data and haptic feedback. | V |

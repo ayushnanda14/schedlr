@@ -1,0 +1,91 @@
+# Technical Debt Register
+
+Record debt that has actually been observed, not speculative criticism.
+
+Each item should include:
+- ID and concise title.
+- Status: Open / Accepted / In progress / Resolved.
+- Evidence: source paths, symbols, tests, or reproducible behavior.
+- Impact and likelihood.
+- Why it matters to users or future changes.
+- Suggested remediation and estimated scope.
+- Related modules and ADRs.
+
+Fix data-loss risks, privacy violations, correctness bugs in date and streak logic, and fragile persistence before cosmetic refactors.
+
+## Items
+
+The items below were observed during baseline initialization on 2026-12-06, at commit `8da4ee3`. Every remediation listed is **Proposed** and needs its own plan or approval.
+
+| ID | Title | Status | Severity |
+|---|---|---|---|
+| TD-001 | Build artifacts and ignored docs tracked in git | Open | Medium |
+| TD-002 | README describes Phase 1; code is past Phase 2.2 | Open | Low |
+| TD-003 | No SwiftData migration plan; container failure is `fatalError` | Open | High |
+| TD-004 | Save errors swallowed (`try? context.save()`) | Open | Medium |
+| TD-005 | Date logic bypasses the injectable `AnchorClock` | Open | Medium |
+| TD-006 | Dead legacy streak logic in `DailyChecklistItem` | Open | Low |
+| TD-007 | Test gaps in date- and streak-sensitive code | Open | Medium |
+| TD-008 | Legacy `DayScopedFlag` UserDefaults keys never cleaned up | Open | Low |
+| TD-009 | Unused `PlaceholderTabView` | Open | Low |
+| TD-010 | `uniquifyAllRecordIDs` skips the 6 schedule models | Open | Low (U) |
+| TD-011 | AGENTS.md has guidance written for the web | Open | Low |
+
+### TD-001: Build artifacts and ignored docs tracked in git
+- **Evidence:** `git ls-files` shows 4,351 files under `.derivedData/`, plus `AGENTS.md` and `docs/*.md`. All of these are tracked even though `.gitignore` lists them. The ignore rules were added in `8da4ee3`, after the files had already been committed.
+- **Impact:** a build into `.derivedData/` dirties the working tree. Commits get noisy, and the repo grows. It is also unclear whether `AGENTS.md` and `docs/` are meant to be versioned.
+- **Remediation (P):** run `git rm -r --cached .derivedData`. Decide separately whether `AGENTS.md` and `docs/` should stay tracked (which means taking them out of `.gitignore`) or be untracked.
+
+### TD-002: README describes Phase 1; code is past Phase 2.2
+- **Evidence:** `README.md` says "Phase 1 (current)", lists placeholder tabs, and describes an old folder layout. `ContentView.swift` shows five real tabs, and folders such as `Domain/` and `Theme/` exist.
+- **Remediation (P):** update the README. Point to `engineering/architecture/SYSTEM.md` for structure.
+
+### TD-003: No SwiftData migration plan; container failure is `fatalError`
+- **Evidence:** there is no `VersionedSchema` or `SchemaMigrationPlan` anywhere. `AnchorApp.swift:17` calls `fatalError`. The comment at `SeedData.swift:35` points to an earlier migration that wasn't planned.
+- **Impact:** if a schema change can't be inferred automatically, the app crashes on launch for existing users, with no way to recover. This is the highest data-integrity risk.
+- **Remediation (P):** introduce `VersionedSchema` V1, matching the current schema exactly, before the next model change. Consider a recovery screen that is not destructive. Needs an ADR (candidate C-03).
+
+### TD-004: Save errors swallowed
+- **Evidence:** `LocalSwiftDataStore.save()` uses `try? context.save()`. So do `ScheduleRepository.saveScheduleChanges()` and the seed call in `RootView`.
+- **Impact:** a failed write looks like a success, so data the user entered can be silently lost.
+- **Remediation (P):** at minimum, log failures with `os.Logger` (this stays on the device). Decide where to show errors to the user.
+
+### TD-005: Date logic bypasses the injectable `AnchorClock`
+- **Evidence:** these call `Date()` or `Calendar.current` directly:
+  - `PeriodicTask.nextDueDate`, `isOverdue`, `isDueTodayOrOverdue`, `daysOverdue`
+  - `DailyChecklistItem.isCompletedToday`
+  - `GymDay.split`
+  - `WorkoutProgression`
+  - `LocalSwiftDataStore` weight, skincare and workout writes
+  - `SmartTodayList`
+  - the `NotificationScheduler` default `now`
+  - the `StreakMath` default calendar
+- **Impact:** behavior at the day boundary can't be tested deterministically. Different paths can disagree about what "today" is.
+- **Remediation (P):** thread `clock` or `calendar` through, one area at a time. Add tests alongside each change.
+
+### TD-006: Dead legacy streak logic in `DailyChecklistItem`
+- **Evidence:** `toggleCompletion`, `completeToday`, `undoTodayCompletion` and `streakIncrementedOn` have no callers outside the model. They encode different streak rules after a gap than `StreakMath` does.
+- **Impact:** someone could easily call this by mistake. Note that `streakIncrementedOn` is a persisted property, so removing it is a schema change.
+- **Remediation (P):** remove the methods. Keep the property until a planned migration.
+
+### TD-007: Test gaps in date- and streak-sensitive code
+- **Evidence:** there are no tests for `StreakMath`, `TodayComposer`, `WorkoutProgression`, `NutritionMath`, `SkincareRotation`, `SeedData` backfills, `PeriodicTask` due logic, `GymDay`, or the late-night reset. There is no UI test target.
+- **Remediation (P):** start with `StreakMath` and `PeriodicTask`. Both are pure, so they're cheap to test.
+
+### TD-008: Legacy `DayScopedFlag` UserDefaults keys never cleaned up
+- **Evidence:** `Utilities/DayScopedFlag.swift`. The only reader is `RoutineRepository.backfillRoutineCompletions`, and nothing removes the keys.
+- **Impact:** small. Keys keep accumulating, and the backfill runs on every launch.
+- **Remediation (P):** after the backfill has run, remove the keys or mark the migration as complete.
+
+### TD-009: Unused `PlaceholderTabView`
+- **Evidence:** the only reference is its own `#Preview`.
+- **Remediation (P):** delete it.
+
+### TD-010: `uniquifyAllRecordIDs` skips the 6 schedule models
+- **Evidence:** `SeedData.swift:36-58` covers 21 models but not Activity, PlanTask, TimeBlock, ScheduleConstraint, ScheduleChangeEvent or DayException.
+- **Impact:** unknown. It matters only if those models went through a migration that produced duplicate IDs. They may have been added after that migration.
+- **Remediation (P):** confirm when these models were introduced (check git history) before doing anything.
+
+### TD-011: AGENTS.md has guidance written for the web
+- **Evidence:** `AGENTS.md` mentions desktop vs. mobile layouts, keyboard focus states and "hooks". The app targets iPhone only. It also leaves `docs/ios-guidelines.md` and `docs/accessibility-qa.md` out of its source list.
+- **Remediation (P):** align it with `CLAUDE.md`, or retire it in favor of `CLAUDE.md`.

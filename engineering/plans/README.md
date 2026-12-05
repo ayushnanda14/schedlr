@@ -1,0 +1,41 @@
+# Plans
+
+Plans are the approval gate for non-trivial work: new features, data-model changes, changes that span screens, refactors, and persistence changes (see `CLAUDE.md` → "Non-trivial changes"). A plan records what will change, why, how it is validated, and who approved it. That way, approval is explicit and nobody has to reconstruct it from the conversation later.
+
+Small, localized changes don't need a plan file.
+
+## Lifecycle
+
+`Draft → Approved → In progress → Done`. A plan can also be `Abandoned` or `Superseded`.
+
+| Status | Meaning | Who moves it |
+|---|---|---|
+| Draft | Investigation and impact analysis are done, and the plan is waiting for review. | Claude |
+| Approved | The user explicitly approved it in chat, with the date and their words recorded. | User only |
+| In progress | Implementation has started, following the plan. | Claude |
+| Done | Implemented and validated, with a change record linked. | Claude, after validation |
+| Abandoned / Superseded | Not pursued, or replaced by `PLAN-NNN`. The file is kept. | Claude or the user |
+
+A plan is not approval. "Approved" requires an explicit yes from the user. Approval to implement one plan does not carry over to another plan or to added scope.
+
+## Workflow and the skills that support it
+
+1. **Investigate:** the `investigate` skill or the `investigator` agent, for behavior and bugs.
+2. **Impact analysis:** the `impact-analysis` skill. Its output fills the plan's "Impact" section.
+3. **Design choices:** the `architecture-review` skill or the `architect` agent, when there are material alternatives.
+4. **Decisions:** if a material decision is needed, draft a Proposed ADR (the `document-decision` skill) and link it. Implementation waits until that ADR is Accepted.
+5. **Approval:** the user approves the plan. Record the date and their words in the plan.
+6. **Implement:** the `implement` skill. Stop and update the plan if new scope, a migration risk, or a new decision appears.
+7. **Verify:** the `verify` skill, plus the `reviewer` agent for an independent look at the diff.
+8. **Close:** write a change record in `engineering/changes/` (when warranted), set the plan to Done, and update the architecture docs if boundaries, data flow, or persistence changed.
+
+## Naming
+
+- Files are named `PLAN-NNN-short-title.md` and numbered in sequence. Start from `engineering/templates/PLAN-TEMPLATE.md`.
+- Keep scratch notes and tool transcripts out of plan files. Record conclusions and evidence only.
+
+## Index
+
+| Plan | Title | Status | ADRs | Change record |
+|---|---|---|---|---|
+| — | _No plans yet_ | — | — | — |
