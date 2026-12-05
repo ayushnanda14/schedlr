@@ -1,8 +1,8 @@
 # ADR-001: Versioned SwiftData schema and migration policy
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Date:** 2026-12-06
-- **Decision owner:** Human approval required
+- **Decision owner:** The user. Accepted 2026-12-06; the user replied "Accept ADR-001".
 - **Scope:** `Anchor/Models/`, `AnchorApp.swift`, `Utilities/PreviewContainer.swift`, `AnchorTests/`
 - **Related:** PLAN-001 (Phase 0), PLAN-002 steps 3–5, TD-003, candidate C-03, `engineering/architecture/PERSISTENCE.md`
 

@@ -39,7 +39,7 @@ Small implementation choices don't need an ADR.
 
 | ADR | Title | Status | Date |
 |---|---|---|---|
-| [ADR-001](ADR-001-versioned-swiftdata-schema.md) | Versioned SwiftData schema and migration policy | Proposed | 2026-12-06 |
+| [ADR-001](ADR-001-versioned-swiftdata-schema.md) | Versioned SwiftData schema and migration policy | Accepted | 2026-12-06 |
 
 ## ADR candidates (not yet written)
 

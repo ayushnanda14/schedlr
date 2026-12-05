@@ -141,6 +141,12 @@ Each step is its own commit and can be reviewed on its own.
   - `project.yml` adds the fixtures as a resources folder.
   - Running `xcodegen generate` removed `DEVELOPMENT_TEAM = PT666Q93MX` from the app's Debug and Release configs, and it was restored by hand so signing stays unchanged.
   - ADR-001 drafted as Proposed.
+- **Step 4 (2026-12-06):**
+  - ADR-001 accepted by the user ("Accept ADR-001").
+  - `AnchorSchemaV1` (1.0.0, 27 live types) and `AnchorMigrationPlan` (no stages) added. `AnchorSchema.make()` now returns `Schema(versionedSchema: AnchorSchema.Current.self)`, and `AnchorApp` passes the migration plan.
+  - New `SchemaMigrationTests` (3 tests) open a copy of the v0 fixture. All records survive, including the `WorkoutSession` → `SetLog` relationship and the UUID link from `TimeBlock` to `PlanTask`. The reopened store accepts writes. **This resolves the Unknown:** an unversioned store opens cleanly under a migration plan that has only V1.
+  - Full run: 93 tests, 1 skipped (the generator), 2 failed (the known TD-012 failures only).
+  - **Device check still pending (user):** after a backup, install this build over the current one and confirm history, streaks and workouts are intact.
 
 ## Outcome
 
