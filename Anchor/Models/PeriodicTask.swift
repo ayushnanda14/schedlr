@@ -20,29 +20,40 @@ final class PeriodicTask {
         set { activeInModesRaw = newValue.map(\.rawValue) }
     }
 
-    var nextDueDate: Date? {
-        guard let last = lastCompletedDate else { return Date() }
-        return Calendar.current.date(byAdding: .day, value: cadenceDays, to: last)
-    }
+    var nextDueDate: Date? { nextDueDate(now: Date(), calendar: .current) }
 
-    var isOverdue: Bool {
-        guard let due = nextDueDate else { return true }
-        return due < Calendar.current.startOfDay(for: Date())
-    }
+    var isOverdue: Bool { isOverdue(now: Date(), calendar: .current) }
 
-    func isDueTodayOrOverdue(calendar: Calendar = .current) -> Bool {
-        guard let due = nextDueDate else { return true }
-        let todayStart = calendar.startOfDay(for: Date())
-        let dueStart = calendar.startOfDay(for: due)
-        return dueStart <= todayStart
-    }
-
-    var daysOverdue: Int {
-        guard isOverdue, let due = nextDueDate else { return 0 }
-        return max(0, Calendar.current.daysBetween(due, and: Date()))
-    }
+    var daysOverdue: Int { daysOverdue(now: Date(), calendar: .current) }
 
     var isSeverelyOverdue: Bool { daysOverdue >= 3 }
+
+    // Clock-injectable forms. The properties above delegate to these with the real clock.
+
+    /// A task that was never completed is due now.
+    func nextDueDate(now: Date, calendar: Calendar) -> Date? {
+        guard let last = lastCompletedDate else { return now }
+        return calendar.date(byAdding: .day, value: cadenceDays, to: last)
+    }
+
+    func isOverdue(now: Date, calendar: Calendar) -> Bool {
+        guard let due = nextDueDate(now: now, calendar: calendar) else { return true }
+        return due < calendar.startOfDay(for: now)
+    }
+
+    func isDueTodayOrOverdue(now: Date = Date(), calendar: Calendar = .current) -> Bool {
+        guard let due = nextDueDate(now: now, calendar: calendar) else { return true }
+        return calendar.startOfDay(for: due) <= calendar.startOfDay(for: now)
+    }
+
+    func daysOverdue(now: Date, calendar: Calendar) -> Int {
+        guard isOverdue(now: now, calendar: calendar), let due = nextDueDate(now: now, calendar: calendar) else { return 0 }
+        return max(0, calendar.daysBetween(due, and: now))
+    }
+
+    func isSeverelyOverdue(now: Date, calendar: Calendar) -> Bool {
+        daysOverdue(now: now, calendar: calendar) >= 3
+    }
 
     init(
         title: String,

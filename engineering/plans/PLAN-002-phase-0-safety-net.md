@@ -154,6 +154,14 @@ Each step is its own commit and can be reviewed on its own.
   - `AnchorApp` no longer calls `fatalError`. If the container fails to open, it logs the error and shows `StoreUnavailableView`, which says nothing was deleted and shows the error code. The screen has no reset button.
   - Not covered: `PreviewContainer` still uses `try!`/`try?`, which is preview-only.
   - Full run: 93 tests, 1 skipped, 2 known TD-012 failures, no new warnings in the changed files.
+- **Step 6 (2026-12-06):**
+  - `PeriodicTask` gets clock-injectable `nextDueDate(now:calendar:)`, `isOverdue`, `daysOverdue`, `isSeverelyOverdue` and `isDueTodayOrOverdue(now:calendar:)`. The existing properties delegate to them using `Date()`/`.current`.
+  - One small change: `isDueTodayOrOverdue(calendar:)` now uses the passed calendar for the due-date addition as well. Before, it used `Calendar.current`. Its only callers (`NotificationScheduler`) pass `Calendar.current`-derived calendars (U whether they ever differ).
+  - New tests:
+    - `StreakMathTests` (8): consecutive days, same-day dedupe, gap, ordering, deleted and foreign events.
+    - `PeriodicTaskDueTests` (5): never completed, before due, due day, overdue and severity, late-night boundary.
+    - `SeedDataTests` (4): first seed counts, idempotent re-seed, one-time backfill of legacy dates, unique IDs.
+  - Full run: 110 tests, 1 skipped, only the 2 known TD-012 failures.
 
 ## Outcome
 
