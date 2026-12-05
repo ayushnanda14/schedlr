@@ -111,8 +111,38 @@ enum NotificationScheduler {
         guard await isAuthorized(center: center) else { return }
 
         for item in planned {
-            try? await center.add(item.scheduled, calendar: calendar)
+            do {
+                try await center.add(item.scheduled, calendar: calendar)
+            } catch {
+                AnchorLog.notificationFailure("add", kind: item.kind.rawValue, error)
+            }
         }
+    }
+
+    static func status(
+        context: ModelContext,
+        center: any NotificationCenterClient = SystemNotificationCenter.shared,
+        now: Date = Date()
+    ) async -> NotificationStatus {
+        NotificationStatus.make(
+            authorization: await center.authorizationStatus(),
+            remindersEnabled: fetchFirst(NotificationPreferences.self, context: context)?.anyEnabled ?? false,
+            pending: await center.pendingNotifications(),
+            now: now
+        )
+    }
+
+    /// Asks iOS for permission (only shows a prompt when the user hasn't been asked), then reschedules.
+    static func requestAuthorization(
+        context: ModelContext,
+        center: any NotificationCenterClient = SystemNotificationCenter.shared
+    ) async {
+        do {
+            _ = try await center.requestAuthorization()
+        } catch {
+            AnchorLog.notificationFailure("requestAuthorization", error)
+        }
+        await refresh(context: context, center: center)
     }
 
     /// Schedules a snooze. It keeps the original kind, related IDs, category and planned time (D4),
@@ -122,7 +152,11 @@ enum NotificationScheduler {
         center: any NotificationCenterClient = SystemNotificationCenter.shared,
         calendar: Calendar = .current
     ) async {
-        try? await center.add(snooze, calendar: calendar)
+        do {
+            try await center.add(snooze, calendar: calendar)
+        } catch {
+            AnchorLog.notificationFailure("add snooze", kind: snooze.payload.kind.rawValue, error)
+        }
     }
 
     @discardableResult
@@ -179,8 +213,14 @@ enum NotificationScheduler {
         case .authorized, .provisional, .ephemeral:
             return true
         case .notDetermined:
-            return (try? await center.requestAuthorization()) ?? false
+            do {
+                return try await center.requestAuthorization()
+            } catch {
+                AnchorLog.notificationFailure("requestAuthorization", error)
+                return false
+            }
         case .denied:
+            AnchorLog.notifications.notice("Skipped scheduling: notifications are denied in iOS Settings")
             return false
         }
     }

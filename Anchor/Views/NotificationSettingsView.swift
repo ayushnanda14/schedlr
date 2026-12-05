@@ -4,12 +4,16 @@ import SwiftData
 struct NotificationSettingsView: View {
     @Environment(\.modelContext) private var modelContext
     @Environment(LocalSwiftDataStore.self) private var store
+    @Environment(\.openURL) private var openURL
+    @Environment(\.scenePhase) private var scenePhase
+    @State private var status: NotificationStatus?
     @Query(filter: #Predicate<NotificationPreferences> { $0.isDeleted == false }) private var preferences: [NotificationPreferences]
 
     private var prefs: NotificationPreferences? { preferences.first }
 
     var body: some View {
         Form {
+            statusSection
             if let prefs {
                 quietHoursSection(prefs)
                 remindersSection(prefs)
@@ -28,6 +32,75 @@ struct NotificationSettingsView: View {
         .onAppear {
             NotificationScheduler.ensurePreferences(in: modelContext)
         }
+        .task { await loadStatus() }
+        .onChange(of: scenePhase) { _, phase in
+            // Returning from iOS Settings may have changed permission.
+            if phase == .active { Task { await loadStatus() } }
+        }
+    }
+
+    // MARK: - Status
+
+    @ViewBuilder
+    private var statusSection: some View {
+        Section("Status") {
+            if let status {
+                VStack(alignment: .leading, spacing: AnchorSpacing.xs) {
+                    Text(statusTitle(status.state))
+                    Text(statusDetail(status))
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+                .accessibilityElement(children: .combine)
+                switch status.state {
+                case .deniedInSettings:
+                    Button("Open iOS Settings") {
+                        if let url = URL(string: UIApplication.openNotificationSettingsURLString) {
+                            openURL(url)
+                        }
+                    }
+                case .notAskedYet:
+                    Button("Allow reminders") {
+                        Task {
+                            await NotificationScheduler.requestAuthorization(context: modelContext)
+                            await loadStatus()
+                        }
+                    }
+                case .on, .allRemindersOff:
+                    EmptyView()
+                }
+            } else {
+                Text("Checking…")
+                    .foregroundStyle(.secondary)
+            }
+        }
+    }
+
+    private func statusTitle(_ state: NotificationStatus.State) -> String {
+        switch state {
+        case .on: return "Reminders are on"
+        case .notAskedYet: return "Reminders aren't set up yet"
+        case .deniedInSettings: return "Reminders are off in iOS Settings"
+        case .allRemindersOff: return "All reminder types are off"
+        }
+    }
+
+    private func statusDetail(_ status: NotificationStatus) -> String {
+        switch status.state {
+        case .on:
+            guard let next = status.nextReminderAt else { return "Nothing is scheduled right now." }
+            return "Next reminder: \(next.formatted(.dateTime.weekday(.abbreviated).hour().minute()))."
+        case .notAskedYet:
+            return "Anchor needs permission before it can remind you."
+        case .deniedInSettings:
+            return "Anchor can't remind you until notifications are allowed for it."
+        case .allRemindersOff:
+            return "Turn on a reminder type below to get reminders."
+        }
+    }
+
+    private func loadStatus() async {
+        status = await NotificationScheduler.status(context: modelContext)
     }
 
     private func quietHoursSection(_ prefs: NotificationPreferences) -> some View {
@@ -138,7 +211,10 @@ struct NotificationSettingsView: View {
 
     private func save(_ prefs: NotificationPreferences) {
         store.persist(prefs)
-        NotificationScheduler.refreshSoon(context: modelContext)
+        Task {
+            await NotificationScheduler.refresh(context: modelContext)
+            await loadStatus()
+        }
     }
 }
 

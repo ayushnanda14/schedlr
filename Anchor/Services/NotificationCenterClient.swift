@@ -16,6 +16,44 @@ enum NotificationAuthorization: Equatable, Sendable {
     }
 }
 
+/// What the user should know about reminders: whether iOS lets Anchor send them, and when the next one is.
+struct NotificationStatus: Equatable, Sendable {
+    enum State: Equatable, Sendable {
+        case on
+        /// iOS hasn't asked the user yet.
+        case notAskedYet
+        /// The user turned notifications off for Anchor in iOS Settings.
+        case deniedInSettings
+        /// iOS allows them, but every reminder type is off in Anchor.
+        case allRemindersOff
+    }
+
+    var state: State
+    var nextReminderAt: Date?
+
+    static func make(
+        authorization: NotificationAuthorization,
+        remindersEnabled: Bool,
+        pending: [ScheduledNotification],
+        now: Date
+    ) -> NotificationStatus {
+        let next = pending
+            .filter { $0.identifier.hasPrefix(NotificationPlanner.identifierPrefix) }
+            .compactMap(\.fireAt)
+            .filter { $0 > now }
+            .min()
+        switch authorization {
+        case .denied:
+            return NotificationStatus(state: .deniedInSettings, nextReminderAt: nil)
+        case .notDetermined:
+            return NotificationStatus(state: .notAskedYet, nextReminderAt: nil)
+        case .authorized, .provisional, .ephemeral:
+            guard remindersEnabled else { return NotificationStatus(state: .allRemindersOff, nextReminderAt: nil) }
+            return NotificationStatus(state: .on, nextReminderAt: next)
+        }
+    }
+}
+
 struct DeliveredNotification: Equatable, Sendable {
     var identifier: String
     var deliveredAt: Date

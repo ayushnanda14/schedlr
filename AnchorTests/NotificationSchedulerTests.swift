@@ -212,6 +212,76 @@ final class NotificationSchedulerTests: XCTestCase {
         XCTAssertTrue(try context.fetch(FetchDescriptor<PeriodicTaskCompletionEvent>()).isEmpty)
     }
 
+    // MARK: - Authorization and status (D7)
+
+    func testDeniedPermissionAddsNothingAndReportsDenied() async throws {
+        try insertProfileAndPreferences(gymOnly: true)
+        context.insert(GymScheduleDay(weekday: 5, splitDay: .upperA))
+        try context.save()
+        center.status = .denied
+
+        await NotificationScheduler.refresh(context: context, center: center, now: now, calendar: Self.calendar)
+        let status = await NotificationScheduler.status(context: context, center: center, now: now)
+
+        XCTAssertEqual(center.addCount, 0)
+        XCTAssertEqual(center.authorizationRequests, 0)
+        XCTAssertEqual(status, NotificationStatus(state: .deniedInSettings, nextReminderAt: nil))
+    }
+
+    func testNotDeterminedAsksOnceThenSchedules() async throws {
+        try insertProfileAndPreferences(gymOnly: true)
+        context.insert(GymScheduleDay(weekday: 5, splitDay: .upperA))
+        try context.save()
+        center.status = .notDetermined
+
+        await NotificationScheduler.refresh(context: context, center: center, now: now, calendar: Self.calendar)
+        await NotificationScheduler.refresh(context: context, center: center, now: now, calendar: Self.calendar)
+
+        XCTAssertEqual(center.authorizationRequests, 1)
+        XCTAssertFalse(center.pending.isEmpty)
+    }
+
+    func testAddFailureDoesNotStopRefresh() async throws {
+        try insertProfileAndPreferences(gymOnly: true)
+        context.insert(GymScheduleDay(weekday: 5, splitDay: .upperA))
+        try context.save()
+        center.failAdds = true
+
+        await NotificationScheduler.refresh(context: context, center: center, now: now, calendar: Self.calendar)
+
+        XCTAssertTrue(center.pending.isEmpty)
+    }
+
+    func testStatusReportsNextReminderAndAllOff() async throws {
+        try insertProfileAndPreferences(gymOnly: true)
+        context.insert(GymScheduleDay(weekday: 5, splitDay: .upperA))
+        try context.save()
+        await NotificationScheduler.refresh(context: context, center: center, now: now, calendar: Self.calendar)
+
+        let on = await NotificationScheduler.status(context: context, center: center, now: now)
+        XCTAssertEqual(on.state, .on)
+        XCTAssertEqual(on.nextReminderAt, center.pending.compactMap(\.fireAt).min())
+
+        let preferences = try XCTUnwrap(try context.fetch(FetchDescriptor<NotificationPreferences>()).first)
+        preferences.gymEnabled = false
+        try context.save()
+        let off = await NotificationScheduler.status(context: context, center: center, now: now)
+        XCTAssertEqual(off, NotificationStatus(state: .allRemindersOff, nextReminderAt: nil))
+    }
+
+    func testStatusIgnoresPastAndForeignRequests() {
+        let past = ScheduledNotification(
+            identifier: "anchor.gym.1", title: "", body: "", threadIdentifier: "",
+            payload: NotificationPayload(kind: .gym, reason: "", relatedIDs: [], plannedAt: nil, categoryID: ""),
+            fireAt: now.addingTimeInterval(-60), repeatsWeekly: false
+        )
+        var foreign = past
+        foreign.identifier = "other.app"
+        foreign.fireAt = now.addingTimeInterval(60)
+        let status = NotificationStatus.make(authorization: .authorized, remindersEnabled: true, pending: [past, foreign], now: now)
+        XCTAssertEqual(status, NotificationStatus(state: .on, nextReminderAt: nil))
+    }
+
     // MARK: - Helpers
 
     private func insertProfileAndPreferences(gymOnly: Bool = false, tasksOnly: Bool = false) throws {

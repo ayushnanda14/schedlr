@@ -204,6 +204,23 @@ D-02 (iOS 26 target) is **not** needed for Phase 1. Everything here works on iOS
   - **New finding, D10 (verified):** bedtime was planned as a "daily" repeat, but the old `add` built weekly trigger components (`weekday`, `hour`, `minute`) for every repeating item. Bedtime therefore fired once a week, on the weekday of its first fire date. Step 1 keeps the behavior the same; step 3's one-shot horizon fixes it.
   - New `NotificationSchedulerTests` has 11 tests. The router snooze test was updated for the new result shape.
   - Full run: **123 tests, 1 skipped, 2 failed**. The failures are only the known TD-012 `CaptureInterpreterTests` cases. No new warnings in the changed files.
+- **Step 2 (2026-12-06):**
+  - New `AnchorLog.notifications` category. Add, snooze-add and authorization failures are logged with operation, kind and error code only. A refresh skipped because permission is denied is logged as a notice.
+  - `NotificationStatus` (on / not asked yet / denied in Settings / all reminder types off, plus the next reminder time) is computed by `NotificationScheduler.status(context:)`.
+  - `NotificationSettingsView` has a new **Status** section:
+    - It shows the status and the next reminder.
+    - When permission is denied, it offers **Open iOS Settings**.
+    - When permission hasn't been asked yet, it offers **Allow reminders**.
+    - It reloads on appear, when the app returns to the foreground, and after each setting change.
+  - **D7 fixed** in Settings. **The Today banner is not built yet**: its copy is waiting for your OK.
+  - 5 new tests:
+    - denied permission adds nothing
+    - the permission prompt appears only once
+    - an add failure doesn't stop the refresh
+    - next reminder and all-off status
+    - past and other apps' requests are ignored
+  - Full run: **128 tests, 1 skipped, 2 failed**. The failures are only TD-012.
+  - Not checked visually: the Status section with Dynamic Type and in dark mode. That's part of the device check.
 
 ## Outcome
 
