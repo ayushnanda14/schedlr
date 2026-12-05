@@ -7,31 +7,15 @@ struct RemindersOffBanner: View {
         NavigationLink {
             NotificationSettingsView()
         } label: {
-            HStack(alignment: .center, spacing: 8) {
-                Image(systemName: "bell.slash")
-                    .font(AnchorFont.captionEmphasized)
-                    .foregroundStyle(AnchorColor.accentStrong)
-                    .frame(width: 28, height: 28)
-                    .background(AnchorColor.accentSoft)
-                    .clipShape(Circle())
-                    .accessibilityHidden(true)
-                Text("Reminders are off. Turn them on in Settings.")
-                    .font(AnchorFont.footnote)
-                    .foregroundStyle(AnchorColor.textSecondary)
-                    .multilineTextAlignment(.leading)
-                Spacer(minLength: 0)
-                Image(systemName: "chevron.right")
-                    .font(AnchorFont.captionEmphasized)
-                    .foregroundStyle(AnchorColor.textSecondary)
-                    .accessibilityHidden(true)
-            }
-            .padding(.horizontal, 12)
-            .padding(.vertical, 8)
-            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
-            .anchorSurface(.raised)
+            AnchorNotice(
+                systemImage: "bell.slash",
+                message: "Reminders are off. Turn them on in Settings.",
+                tone: .attention,
+                showsDisclosure: true
+            )
+            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .accessibilityElement(children: .combine)
         .accessibilityHint("Opens notification settings")
         .accessibilityIdentifier("today.remindersOff")
     }

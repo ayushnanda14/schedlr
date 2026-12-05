@@ -37,6 +37,7 @@ struct TodayView: View {
     @State private var evidenceSuggestion: RoutineSuggestion?
     @State private var editingSuggestion: RoutineSuggestion?
     @State private var notificationStatus: NotificationStatus?
+    @State private var showEvidenceDetail = false
     private let todayComposer = TodayComposer()
 
     private var profile: UserProfile? { profiles.first }
@@ -53,65 +54,16 @@ struct TodayView: View {
         NavigationStack {
             TimelineView(.everyMinute) { timeline in
                 ScrollView {
-                    VStack(alignment: .leading, spacing: 14) {
+                    VStack(alignment: .leading, spacing: AnchorSpacing.xl) {
                         if let profile {
-                            todayHero(profile: profile)
-
-                            if notificationStatus?.needsAttention == true {
-                                RemindersOffBanner()
-                            }
-
-                            if let token = undoCoordinator.token {
-                                UndoBanner(message: token.message) {
-                                    undoCoordinator.undo(using: store)
-                                    refreshProposal()
-                                    refreshSuggestion()
-                                }
-                            } else if let captureNotice {
-                                UndoBanner(message: captureNotice)
-                            }
-
-                            if profile.currentMode != .away, let summary = pressureSummary(at: timeline.date) {
-                                VStack(alignment: .leading, spacing: 10) {
-                                    Text(summary)
-                                        .font(AnchorFont.subheadline)
-                                        .foregroundStyle(AnchorColor.textPrimary)
-                                    Button("Replan") {
-                                        refreshProposal()
-                                        if let activeProposal {
-                                            previewProposal = activeProposal
-                                        } else {
-                                            captureNotice = "Nothing needs to move."
-                                        }
-                                    }
-                                    .buttonStyle(.bordered)
-                                    .frame(minHeight: 44)
-                                    .accessibilityIdentifier("pressure.replan")
-                                }
-                                .padding(12)
-                                .frame(maxWidth: .infinity, alignment: .leading)
-                                .anchorSurface(.raised)
-                                .accessibilityIdentifier("pressure.summary")
-                            }
-                            if profile.currentMode != .away, let activeProposal {
-                                SmartSuggestionCard(
-                                    proposal: activeProposal,
-                                    onReview: { previewProposal = activeProposal },
-                                    onDismiss: { self.activeProposal = nil }
-                                )
-                            } else if profile.currentMode != .away, let evidenceSuggestion {
-                                EvidenceSuggestionCard(
-                                    suggestion: evidenceSuggestion,
-                                    onTry: { acceptSuggestion(evidenceSuggestion) },
-                                    onEdit: { editingSuggestion = evidenceSuggestion },
-                                    onDismiss: { dismissSuggestion(evidenceSuggestion) }
-                                )
-                            }
-
+                            header(profile: profile, now: timeline.date)
+                            noticeSlot(profile: profile, now: timeline.date)
                             if profile.currentMode != .away {
-                                scheduleSection(snapshot: todaySnapshot(at: timeline.date, profile: profile))
+                                schedule(snapshot: todaySnapshot(at: timeline.date, profile: profile), now: timeline.date)
                             }
-
+                            if profile.currentMode != .away, todaySplit != .rest {
+                                workoutSection
+                            }
                             SmartTodayList(
                                 profile: profile,
                                 items: checklistItems.filter { $0.applicableModes.contains(profile.currentMode) },
@@ -124,10 +76,6 @@ struct TodayView: View {
                                     completePeriodicTask(task)
                                 }
                             )
-
-                            if profile.currentMode != .away, todaySplit != .rest {
-                                gymShortcut
-                            }
                         } else {
                             ContentUnavailableView(
                                 "No profile",
@@ -136,17 +84,16 @@ struct TodayView: View {
                             )
                         }
                     }
-                    .padding(.horizontal, 16)
-                    .padding(.top, 4)
-                    .padding(.bottom, 20)
+                    .padding(.horizontal, AnchorSpacing.xl)
+                    .padding(.top, AnchorSpacing.sm)
+                    .padding(.bottom, AnchorSpacing.xl)
                 }
                 .scrollIndicators(.hidden)
                 .anchorHardScrollEdge(.bottom)
             }
             .scrollDismissesKeyboard(.interactively)
-            .background(AnchorScreenBackground())
-            .navigationTitle("Today")
-            .anchorTabRoot()
+            .anchorScreen()
+            .toolbar(.hidden, for: .navigationBar)
             .sheet(isPresented: Bindable(capture).showCapture) {
                 QuickCaptureSheet(store: store) { confirmation in
                     handleScheduleMutation(confirmation)
@@ -182,6 +129,25 @@ struct TodayView: View {
                     onCancel: { editingSuggestion = nil }
                 )
             }
+            .anchorDetailSheet(isPresented: $showEvidenceDetail, title: "Experiment") {
+                if let evidenceSuggestion {
+                    EvidenceSuggestionDetail(
+                        suggestion: evidenceSuggestion,
+                        onTry: {
+                            showEvidenceDetail = false
+                            acceptSuggestion(evidenceSuggestion)
+                        },
+                        onEdit: {
+                            showEvidenceDetail = false
+                            editingSuggestion = evidenceSuggestion
+                        },
+                        onDismiss: {
+                            showEvidenceDetail = false
+                            dismissSuggestion(evidenceSuggestion)
+                        }
+                    )
+                }
+            }
             .onAppear {
                 resetLateNightIfNeeded()
                 refreshNotifications()
@@ -201,182 +167,224 @@ struct TodayView: View {
         }
     }
 
-    @ViewBuilder
-    private func todayHero(profile: UserProfile) -> some View {
-        VStack(alignment: .leading, spacing: 14) {
-            VStack(alignment: .leading, spacing: 4) {
-                Text(Date().formattedDayName())
-                    .font(AnchorFont.captionEmphasized)
-                    .foregroundStyle(AnchorColor.textSecondary)
-                Text(profile.currentMode == .away
-                     ? "Away"
-                     : (todaySplit == .rest ? "Rest day" : todaySplit.displayName))
-                    .font(AnchorFont.display)
-                    .foregroundStyle(AnchorColor.textPrimary)
-                    .minimumScaleFactor(0.7)
-                    .lineLimit(1)
-            }
-            modeSwitcher(profile: profile)
-        }
-        .padding(14)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .anchorSurface(.hero)
-        .accessibilityElement(children: .contain)
-    }
+    // MARK: - Header
 
-    @ViewBuilder
-    private func modeSwitcher(profile: UserProfile) -> some View {
-        Picker("Mode", selection: Binding(
-            get: { profile.currentMode },
-            set: { newMode in
-                profile.currentMode = newMode
-                store.persist(profile)
-                refreshNotifications()
-            }
-        )) {
-            ForEach(AppMode.allCases) { mode in
-                Text(mode.displayName).tag(mode)
-            }
-        }
-        .pickerStyle(.segmented)
-        .labelsHidden()
-        .accessibilityLabel("Mode")
-    }
-
-    private var gymShortcut: some View {
-        DisclosureGroup("Log today's lifts", isExpanded: $gymExpanded) {
-            CompactGymLogger(
-                split: todaySplit,
-                exercises: exercises,
-                sessions: sessions,
-                showsChrome: false,
-                onEnsureSession: {
-                    store.ensureWorkoutSession(splitDay: todaySplit, notes: nil)
-                }
-            )
-            .padding(.top, 8)
-        }
-        .font(AnchorFont.subheadlineEmphasized)
-        .foregroundStyle(AnchorColor.textPrimary)
-        .padding(12)
-        .anchorSurface(.raised)
-    }
-
-    @ViewBuilder
-    private func scheduleSection(snapshot: TodaySnapshot) -> some View {
-        VStack(alignment: .leading, spacing: 10) {
-            AnchorSectionLabel(title: "Now / Next / Later")
-
-            if let current = snapshot.current {
-                timelineBlock(current, stateLabel: "Now", prominence: .now)
-                currentActivityActions(current)
-            } else if let next = snapshot.next {
-                timelineBlock(next, stateLabel: "Next", prominence: .next)
-            } else if !snapshot.hasAnyPlannedItems {
-                VStack(alignment: .leading, spacing: 10) {
-                    Text("No plans yet")
-                        .font(AnchorFont.title)
-                        .foregroundStyle(AnchorColor.textPrimary)
-                    Text("Add a commitment or task to shape your day.")
+    private func header(profile: UserProfile, now: Date) -> some View {
+        VStack(alignment: .leading, spacing: AnchorSpacing.xs) {
+            Text(now.formatted(.dateTime.weekday(.wide).day().month(.wide)))
+                .font(AnchorFont.display)
+                .foregroundStyle(AnchorColor.textPrimary)
+                .minimumScaleFactor(0.7)
+                .lineLimit(2)
+                .accessibilityAddTraits(.isHeader)
+            // Stacks at large text sizes so the mode name never breaks mid-word.
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: AnchorSpacing.xs) {
+                    dayLabelText(profile: profile)
+                    Text("·")
                         .font(AnchorFont.subheadline)
                         .foregroundStyle(AnchorColor.textSecondary)
-                    Button("Add to today") {
-                        capture.showCapture = true
-                    }
-                    .buttonStyle(.bordered)
-                    .frame(minHeight: 44)
-                    .accessibilityIdentifier("today.emptyCapture")
+                        .accessibilityHidden(true)
+                    modeMenu(profile: profile).fixedSize()
                 }
-                .padding(12)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .anchorSurface(.raised)
-            }
-
-            if let next = snapshot.next, snapshot.current != nil {
-                timelineBlock(next, stateLabel: "Next", prominence: .next)
-            }
-
-            if !snapshot.later.isEmpty {
                 VStack(alignment: .leading, spacing: 0) {
-                    AnchorSectionLabel(title: "Later")
-                        .padding(.bottom, 6)
-                    ForEach(Array(snapshot.later.enumerated()), id: \.element.id) { index, item in
-                        timelineBlock(item, stateLabel: nil, prominence: .later)
-                        if index < snapshot.later.count - 1 {
-                            AnchorHairline()
-                                .padding(.leading, 34)
-                        }
-                    }
+                    dayLabelText(profile: profile)
+                    modeMenu(profile: profile)
                 }
-                .padding(12)
-                .anchorSurface(.raised)
+            }
+        }
+        .padding(.top, AnchorSpacing.md)
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private func dayLabelText(profile: UserProfile) -> some View {
+        Text(dayLabel(profile: profile))
+            .font(AnchorFont.subheadline)
+            .foregroundStyle(AnchorColor.textSecondary)
+    }
+
+    private func dayLabel(profile: UserProfile) -> String {
+        if profile.currentMode == .away { return "Away" }
+        return todaySplit == .rest ? "Rest day" : "\(todaySplit.displayName) day"
+    }
+
+    /// Mode stays on Today (PLAN-004 navigation map), as a quiet menu instead of a picker.
+    private func modeMenu(profile: UserProfile) -> some View {
+        Menu {
+            Picker("Mode", selection: Binding(
+                get: { profile.currentMode },
+                set: { newMode in
+                    profile.currentMode = newMode
+                    store.persist(profile)
+                    refreshNotifications()
+                }
+            )) {
+                ForEach(AppMode.allCases) { mode in
+                    Text(mode.displayName).tag(mode)
+                }
+            }
+        } label: {
+            HStack(spacing: 2) {
+                Text(profile.currentMode.displayName)
+                Image(systemName: "chevron.up.chevron.down")
+                    .font(AnchorFont.caption)
+                    .accessibilityHidden(true)
+            }
+            .font(AnchorFont.subheadlineEmphasized)
+            .foregroundStyle(AnchorColor.accentStrong)
+            .frame(minHeight: 44)
+            .contentShape(Rectangle())
+        }
+        .accessibilityLabel("Mode")
+        .accessibilityValue(profile.currentMode.displayName)
+        .accessibilityIdentifier("today.mode")
+    }
+
+    // MARK: - Notice slot
+
+    /// At most one notice shows, most important first: undo, a capture result, a proposed
+    /// change, an experiment, schedule pressure, then reminders being off.
+    @ViewBuilder
+    private func noticeSlot(profile: UserProfile, now: Date) -> some View {
+        let planning = profile.currentMode != .away
+        if let token = undoCoordinator.token {
+            AnchorNotice(systemImage: "arrow.uturn.backward", message: token.message, tone: .accent, actionTitle: "Undo") {
+                undoCoordinator.undo(using: store)
+                refreshProposal()
+                refreshSuggestion()
+            }
+            .accessibilityIdentifier("undo.banner")
+        } else if let captureNotice {
+            AnchorNotice(systemImage: "checkmark", message: captureNotice)
+                .accessibilityIdentifier("today.captureNotice")
+        } else if planning, let activeProposal {
+            AnchorNotice(systemImage: "arrow.triangle.swap", message: activeProposal.reason, tone: .accent, actionTitle: "Review") {
+                previewProposal = activeProposal
+            }
+            .accessibilityIdentifier("proposal.notice")
+        } else if planning, let evidenceSuggestion {
+            AnchorNotice(systemImage: "lightbulb", message: evidenceSuggestion.title, tone: .accent, actionTitle: "Review") {
+                showEvidenceDetail = true
+            }
+            .accessibilityIdentifier("evidence.notice")
+        } else if planning, let summary = pressureSummary(at: now) {
+            AnchorNotice(systemImage: "gauge.with.dots.needle.67percent", message: summary, tone: .attention, actionTitle: "Replan") {
+                refreshProposal()
+                if let activeProposal {
+                    previewProposal = activeProposal
+                } else {
+                    captureNotice = "Nothing needs to move."
+                }
+            }
+            .accessibilityIdentifier("pressure.summary")
+        } else if notificationStatus?.needsAttention == true {
+            RemindersOffBanner()
+        }
+    }
+
+    // MARK: - Now / Next / Later
+
+    @ViewBuilder
+    private func schedule(snapshot: TodaySnapshot, now: Date) -> some View {
+        if let current = snapshot.current {
+            nowItem(current, now: now)
+        } else if !snapshot.hasAnyPlannedItems {
+            AnchorEmptyState(
+                systemImage: "sun.max",
+                title: "Nothing planned right now",
+                message: "Your next block will show here. Add one, or enjoy the gap.",
+                actionTitle: "Add to today"
+            ) {
+                capture.showCapture = true
+            }
+            .accessibilityIdentifier("today.emptyCapture")
+        }
+
+        if let next = snapshot.next {
+            VStack(alignment: .leading, spacing: AnchorSpacing.xs) {
+                AnchorSectionHeader(title: "Next")
+                timelineRow(next, state: .upcoming)
+            }
+        }
+
+        if !snapshot.later.isEmpty {
+            VStack(alignment: .leading, spacing: AnchorSpacing.xs) {
+                AnchorSectionHeader(title: "Later")
+                ForEach(snapshot.later) { item in
+                    timelineRow(item, state: .upcoming)
+                }
             }
         }
     }
 
-    private func timelineBlock(
-        _ item: TodayTimelineItem,
-        stateLabel: String?,
-        prominence: TimelineProminence
-    ) -> some View {
+    private func nowItem(_ item: TodayTimelineItem, now: Date) -> some View {
+        AnchorNowCard(
+            title: item.title,
+            timeRange: [item.detail, remainingCopy(for: item)].compactMap { $0 }.joined(separator: " · "),
+            progress: item.progress(at: now)
+        ) {
+            if item.timeBlockID != nil, item.kind != .buffer {
+                Button("Done") { completeTimelineItem(item) }
+                    .buttonStyle(.anchorPrimary)
+                    .accessibilityIdentifier("today.completeCurrent")
+            }
+            Button("Adjust") { editingItem = item }
+                .buttonStyle(.anchorSecondary)
+                .accessibilityHint("Edit, move or remove")
+            if item.kind != .buffer {
+                Menu {
+                    Button("I'm not doing \(item.plannedTitle ?? item.title)") {
+                        correctCurrent(item, .notThis)
+                    }
+                    Button("I'm cleaning") { correctCurrent(item, .cleaning) }
+                    Button("I'm outside") { correctCurrent(item, .outside) }
+                    Button("I'm doing something else") { correctCurrent(item, .other) }
+                } label: {
+                    Text("Not this")
+                        .font(AnchorFont.subheadlineEmphasized)
+                        .foregroundStyle(AnchorColor.accentStrong)
+                        .padding(.horizontal, AnchorSpacing.xs)
+                        .frame(minHeight: 44)
+                }
+                .accessibilityIdentifier("today.correctCurrent")
+            }
+        }
+        .contextMenu { shiftMenu(item) }
+    }
+
+    private func timelineRow(_ item: TodayTimelineItem, state: AnchorTimeState) -> some View {
         Button {
             editingItem = item
         } label: {
-            HStack(alignment: .top, spacing: 12) {
-                RoundedRectangle(cornerRadius: 2, style: .continuous)
-                    .fill(railColor(for: item.kind, prominence: prominence))
-                    .frame(width: 4, height: prominence == .now ? 48 : 32)
-                    .padding(.top, 4)
-                    .accessibilityHidden(true)
-
-                Image(systemName: icon(for: item.kind))
-                    .font(AnchorFont.subheadlineEmphasized)
-                    .foregroundStyle(prominence == .now ? AnchorColor.accentStrong : AnchorColor.textSecondary)
-                    .frame(width: 22, height: 44)
-                    .accessibilityHidden(true)
-
-                VStack(alignment: .leading, spacing: 4) {
-                    HStack(spacing: 8) {
-                        if let stateLabel {
-                            StatusPill(text: stateLabel, tone: prominence == .now ? .accent : .neutral)
-                        }
-                        Text(item.title)
-                            .font(prominence == .now ? AnchorFont.heading : AnchorFont.bodyEmphasized)
-                            .foregroundStyle(AnchorColor.textPrimary)
-                            .multilineTextAlignment(.leading)
-                            .lineLimit(2)
-                    }
-                    Text(item.detail)
-                        .font(AnchorFont.caption)
-                        .foregroundStyle(AnchorColor.textSecondary)
-                    if prominence == .now, let remaining = remainingCopy(for: item) {
-                        Text(remaining)
-                            .font(AnchorFont.captionEmphasized)
-                            .foregroundStyle(AnchorColor.accentStrong)
-                    }
+            AnchorTimeBlockRow(
+                time: item.startAt?.formatted(date: .omitted, time: .shortened) ?? "Any time",
+                title: item.title,
+                detail: item.detail,
+                state: state
+            ) {
+                if item.kind == .dayException {
+                    StatusPill(text: "Exception", tone: .attention)
                 }
-                Spacer(minLength: 0)
             }
-            .padding(prominence == .later ? 6 : 12)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .anchorSurface(prominence == .now ? .hero : (prominence == .later ? .flush : .raised))
+            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .accessibilityLabel(item.title)
-        .accessibilityValue([stateLabel, item.detail, remainingCopy(for: item)].compactMap { $0 }.joined(separator: ", "))
         .accessibilityHint("Opens edit and remove")
-        .contextMenu {
-            Button("Edit") { editingItem = item }
-            if item.timeBlockID != nil, item.kind != .buffer {
-                Button("Mark done") { completeTimelineItem(item) }
-            }
-            Button("Snooze 30 min") { shift(item, .snooze) }
-            Button("Move to tonight") { shift(item, .tonight) }
-            Button("Move to tomorrow") { shift(item, .tomorrow) }
-            Button("Remove", role: .destructive) {
-                let confirmation = CaptureCoordinator(repository: store, clock: store.clock).remove(item)
-                handleScheduleMutation(confirmation)
-            }
+        .contextMenu { shiftMenu(item) }
+    }
+
+    @ViewBuilder
+    private func shiftMenu(_ item: TodayTimelineItem) -> some View {
+        Button("Edit") { editingItem = item }
+        if item.timeBlockID != nil, item.kind != .buffer {
+            Button("Mark done") { completeTimelineItem(item) }
+        }
+        Button("Snooze 30 min") { shift(item, .snooze) }
+        Button("Move to tonight") { shift(item, .tonight) }
+        Button("Move to tomorrow") { shift(item, .tomorrow) }
+        Button("Remove", role: .destructive) {
+            let confirmation = CaptureCoordinator(repository: store, clock: store.clock).remove(item)
+            handleScheduleMutation(confirmation)
         }
     }
 
@@ -396,55 +404,28 @@ struct TodayView: View {
         return "\(minutes) min left"
     }
 
-    private func railColor(for kind: TodayTimelineItem.Kind, prominence: TimelineProminence) -> Color {
-        if prominence == .now { return AnchorColor.accentStrong }
-        if kind == .dayException { return AnchorColor.attention }
-        return AnchorColor.border
-    }
+    // MARK: - Workout
 
-    @ViewBuilder
-    private func currentActivityActions(_ item: TodayTimelineItem) -> some View {
-        if item.kind != .buffer {
-            HStack(spacing: 12) {
-                Menu {
-                    Button("I'm not doing \(item.plannedTitle ?? item.title)") {
-                        correctCurrent(item, .notThis)
+    /// Today's lifts, logged in place; the full Workout screen is under Plan.
+    private var workoutSection: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            AnchorSectionHeader(title: "Workout")
+            DisclosureGroup(isExpanded: $gymExpanded) {
+                CompactGymLogger(
+                    split: todaySplit,
+                    exercises: exercises,
+                    sessions: sessions,
+                    showsChrome: false,
+                    onEnsureSession: {
+                        store.ensureWorkoutSession(splitDay: todaySplit, notes: nil)
                     }
-                    Button("I'm cleaning") { correctCurrent(item, .cleaning) }
-                    Button("I'm outside") { correctCurrent(item, .outside) }
-                    Button("I'm doing something else") { correctCurrent(item, .other) }
-                } label: {
-                    Text("Not this")
-                        .font(AnchorFont.subheadlineEmphasized)
-                        .frame(minHeight: 44)
-                }
-                .accessibilityIdentifier("today.correctCurrent")
-
-                if item.timeBlockID != nil {
-                    Button("Done") { completeTimelineItem(item) }
-                        .font(AnchorFont.subheadlineEmphasized)
-                        .buttonStyle(.bordered)
-                        .frame(minHeight: 44)
-                        .accessibilityIdentifier("today.completeCurrent")
-                }
-                Spacer()
+                )
+                .padding(.top, AnchorSpacing.sm)
+            } label: {
+                AnchorRow(systemImage: "dumbbell", title: "Log today's lifts", detail: todaySplit.displayName)
             }
-            .padding(.horizontal, 4)
-        }
-    }
-
-    private enum TimelineProminence {
-        case now
-        case next
-        case later
-    }
-
-    private func icon(for kind: TodayTimelineItem.Kind) -> String {
-        switch kind {
-        case .fixedCommitment: return "calendar"
-        case .taskBlock: return "checklist"
-        case .buffer: return "clock"
-        case .dayException: return "calendar.badge.exclamationmark"
+            .tint(AnchorColor.textSecondary)
+            .accessibilityIdentifier("today.logLifts")
         }
     }
 
@@ -633,9 +614,9 @@ struct TodayBottomBar: View {
             } label: {
                 Image(systemName: "plus")
                     .font(.title3.weight(.semibold))
-                    .foregroundStyle(AnchorColor.onAccentStrong)
+                    .foregroundStyle(AnchorColor.onInk)
                     .frame(width: 38, height: 38)
-                    .background(AnchorColor.accentStrong)
+                    .background(AnchorColor.textPrimary)
                     .clipShape(Circle())
             }
             .buttonStyle(.plain)

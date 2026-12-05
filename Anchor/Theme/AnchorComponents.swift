@@ -142,6 +142,8 @@ struct AnchorDisclosure: View {
 struct AnchorCheckRow: View {
     var title: String
     var detail: String?
+    /// Quiet trailing context, such as a streak length.
+    var trailing: String?
     var isDone: Bool
     var toggle: () -> Void
 
@@ -149,6 +151,7 @@ struct AnchorCheckRow: View {
 
     var body: some View {
         Button {
+            Haptics.light()
             withAnimation(AnchorMotion.fade(reduceMotion)) { toggle() }
         } label: {
             HStack(alignment: .center, spacing: AnchorSpacing.md) {
@@ -175,6 +178,11 @@ struct AnchorCheckRow: View {
                     }
                 }
                 Spacer(minLength: 0)
+                if let trailing {
+                    Text(trailing)
+                        .font(AnchorFont.footnote.monospacedDigit())
+                        .foregroundStyle(AnchorColor.textSecondary)
+                }
             }
             .padding(.vertical, AnchorSpacing.sm)
             .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)

@@ -33,3 +33,13 @@ struct TodayTimelineItem: Identifiable, Sendable, Equatable {
         var isCorrected: Bool = false
         var plannedTitle: String? = nil
 }
+
+extension TodayTimelineItem {
+    /// How far through its time range the item is at `now`, from 0 to 1. Nil when the item
+    /// has no range (an unscheduled task) or the range is empty.
+    func progress(at now: Date) -> Double? {
+        guard let startAt, let endAt, endAt > startAt else { return nil }
+        let elapsed = now.timeIntervalSince(startAt) / endAt.timeIntervalSince(startAt)
+        return min(max(elapsed, 0), 1)
+    }
+}

@@ -221,6 +221,30 @@ This phase changes **appearance, layout and navigation only**. Data and behavior
     - Splitting the weight trend from Nutrition into Progress: belongs with the Nutrition restyle in step 6.
   - **Validation:** tests 166, 1 skipped, 2 failures (TD-012 only). Simulator: each tab opens, and Plan → Workout pushes and pops.
   - **Not covered by an automated test:** routing the deep link through the tabs (only the inbox write is unit-tested). Planned for the step 7 UI tests.
+- 2026-12-06, step 5 (Today):
+  - **Header:** the date in display type, then the split and a quiet mode menu (Mode stays on Today). It stacks at large text sizes.
+  - **One notice slot,** in priority order: undo, capture result, proposed change, experiment, schedule pressure, reminders off.
+    - The proposal and experiment cards became notices with "Review".
+    - The experiment opens a detail sheet (`EvidenceSuggestionDetail`, replacing `EvidenceSuggestionCard`).
+    - `SmartSuggestionCard` is removed.
+  - **Now:** `AnchorNowCard` with progress and actions: Done, Adjust (the editor), and Not this (correction menu). The context menu keeps snooze, move and remove.
+  - **Next / Later:** `AnchorTimeBlockRow`.
+  - **Empty state:** the approved "Nothing planned right now" copy.
+  - **Workout:** "Log today's lifts" as a row that expands the inline logger.
+  - **"Also today":** `SmartTodayList` restyled with `AnchorCheckRow`. "Done earlier" and "Later today" fold away; due house tasks sit under "House".
+  - **Add button:** now ink.
+  - **Domain:** new `TodayTimelineItem.progress(at:)`, covered by 3 new unit tests.
+  - **Logic:** none changed. Every handler, coordinator call and sheet is unchanged.
+  - **Validation:** tests 169, 1 skipped, 2 failures (TD-012 only).
+  - **Simulator,** on simulator data only (one commitment was added there through capture):
+    - Completing a checklist item, then Undo: the notice appears, the item is restored, and the reminders notice returns.
+    - Capture created a commitment that showed as Now, with progress and actions.
+    - Done completed the block, with Undo offered.
+    - Dark mode and the largest accessibility text size were checked; the header wrap found there is fixed.
+  - **Noted for step 8:**
+    - The "Running late tonight" tab accessory doesn't grow with Dynamic Type (a system container).
+    - The fold chevrons use ink rather than secondary.
+    - The detail strings from `TodayComposer` (e.g. "Fixed · Locked · 3:30 AM - 5:00 AM") are dense. Simplifying them changes composer output, so they're left for review.
 
 ## Outcome
 

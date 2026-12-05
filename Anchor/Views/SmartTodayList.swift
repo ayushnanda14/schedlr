@@ -1,5 +1,7 @@
 import SwiftUI
 
+/// Today's checklist and due house tasks, under "Also today". The current time-of-day window
+/// is open; earlier completions and later windows fold away.
 struct SmartTodayList: View {
     let profile: UserProfile
     let items: [DailyChecklistItem]
@@ -21,94 +23,68 @@ struct SmartTodayList: View {
         }
     }
 
-    private var primaryItem: DailyChecklistItem? {
-        windowItems.first { !$0.isCompletedToday() }
-    }
-
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
+        VStack(alignment: .leading, spacing: AnchorSpacing.xl) {
             if profile.currentMode == .away {
-                awayList
+                section(title: "Also today", items: items)
             } else {
-                windowSection
+                section(title: "Also today · \(TodayGrouping.inWindow(period).rawValue)", items: windowItems)
                 if !dueTasks.isEmpty {
                     houseSection
                 }
-                earlierSection
-                laterSection
+                folded(title: "Done earlier", items: earlierBuckets)
+                folded(title: "Later today", items: laterBuckets)
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func section(title: String, items: [DailyChecklistItem]) -> some View {
+        if !items.isEmpty {
+            VStack(alignment: .leading, spacing: 0) {
+                AnchorSectionHeader(title: title)
+                rows(items)
+            }
+        }
+    }
+
+    private func rows(_ items: [DailyChecklistItem]) -> some View {
+        ForEach(items, id: \.persistentModelID) { item in
+            AnchorCheckRow(
+                title: item.title,
+                trailing: item.streakCount > 0 ? (item.streakCount == 1 ? "1 day" : "\(item.streakCount) days") : nil,
+                isDone: item.isCompletedToday()
+            ) {
+                onToggleItem(item)
             }
         }
     }
 
     private var houseSection: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            AnchorSectionLabel(title: "Also today")
+        VStack(alignment: .leading, spacing: 0) {
+            AnchorSectionHeader(title: "House")
             ForEach(dueTasks, id: \.persistentModelID) { task in
-                TaskCard(
-                    icon: "house",
-                    title: task.title,
-                    subtitle: taskSubtitle(task),
-                    isComplete: false,
-                    prominence: task.isSeverelyOverdue ? .primary : .standard,
-                    isSevere: task.isSeverelyOverdue
-                ) {
+                AnchorCheckRow(title: task.title, detail: taskSubtitle(task), isDone: false) {
                     onMarkTask(task)
                 }
             }
         }
     }
 
-    private var awayList: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            ForEach(items, id: \.persistentModelID) { item in
-                itemCard(item, prominence: item.isCompletedToday() ? .compact : .standard)
-            }
-        }
-    }
-
-    private var windowSection: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            AnchorSectionLabel(title: TodayGrouping.inWindow(period).rawValue)
-
-            if let primaryItem {
-                itemCard(primaryItem, prominence: .primary)
-            }
-
-            ForEach(windowItems.filter { $0.persistentModelID != primaryItem?.persistentModelID }, id: \.persistentModelID) { item in
-                itemCard(item, prominence: item.isCompletedToday() ? .compact : .standard)
-            }
-        }
-    }
-
     @ViewBuilder
-    private var earlierSection: some View {
-        let earlier = earlierBuckets
-        if !earlier.isEmpty {
-            DisclosureGroup("Done earlier") {
-                VStack(spacing: 6) {
-                    ForEach(earlier, id: \.persistentModelID) { item in
-                        itemCard(item, prominence: .compact)
-                    }
-                }
+    private func folded(title: String, items: [DailyChecklistItem]) -> some View {
+        if !items.isEmpty {
+            DisclosureGroup {
+                rows(items)
+            } label: {
+                Text("\(title) · \(items.count)")
+                    .font(AnchorFont.label)
+                    .tracking(1.2)
+                    .textCase(.uppercase)
+                    .foregroundStyle(AnchorColor.textSecondary)
+                    .frame(minHeight: 44)
             }
-            .font(AnchorFont.section)
-            .foregroundStyle(AnchorColor.textPrimary)
-        }
-    }
-
-    @ViewBuilder
-    private var laterSection: some View {
-        let later = laterBuckets
-        if !later.isEmpty {
-            DisclosureGroup("Later") {
-                VStack(spacing: 6) {
-                    ForEach(later, id: \.persistentModelID) { item in
-                        itemCard(item, prominence: .compact)
-                    }
-                }
-            }
-            .font(AnchorFont.section)
-            .foregroundStyle(AnchorColor.textPrimary)
+            .tint(AnchorColor.textSecondary)
         }
     }
 
@@ -131,18 +107,6 @@ struct SmartTodayList: View {
             return groups.evening + groups.morning.filter { !$0.isCompletedToday() }
         case .evening:
             return (groups.morning + groups.day).filter { !$0.isCompletedToday() }
-        }
-    }
-
-    private func itemCard(_ item: DailyChecklistItem, prominence: TaskCard.Prominence) -> some View {
-        TaskCard(
-            icon: ChecklistIcon.systemName(for: item),
-            title: item.title,
-            trailingText: item.streakCount > 0 ? "\(item.streakCount)" : nil,
-            isComplete: item.isCompletedToday(),
-            prominence: prominence
-        ) {
-            onToggleItem(item)
         }
     }
 
