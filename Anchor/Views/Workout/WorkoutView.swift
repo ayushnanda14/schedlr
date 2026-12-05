@@ -36,35 +36,35 @@ struct WorkoutView: View {
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 12) {
+            VStack(alignment: .leading, spacing: AnchorSpacing.section) {
                 header
-                if profile?.currentMode == .away {
-                    awayNote
-                }
-                if WorkoutProgression.shouldNudgeDeload(sessions: sessions) {
-                    deloadBanner
+                if let notice {
+                    notice
                 }
 
                 if activeSplit == .rest {
                     restState
                 } else {
-                    ForEach(todayExercises, id: \.persistentModelID) { exercise in
-                        ExerciseLogCard(
-                            exercise: exercise,
-                            todaySession: todaySession,
-                            lastSets: WorkoutProgression.lastSets(
-                                for: exercise.name,
-                                in: sessions
-                            ),
-                            onEnsureSession: ensureTodaySession
-                        )
+                    VStack(alignment: .leading, spacing: 0) {
+                        ForEach(todayExercises, id: \.persistentModelID) { exercise in
+                            ExerciseLogCard(
+                                exercise: exercise,
+                                todaySession: todaySession,
+                                lastSets: WorkoutProgression.lastSets(
+                                    for: exercise.name,
+                                    in: sessions
+                                ),
+                                onEnsureSession: ensureTodaySession
+                            )
+                            AnchorHairline()
+                        }
                     }
                     sessionNotes
                 }
             }
-            .padding(.horizontal, 16)
-            .padding(.top, 8)
-            .padding(.bottom, 12)
+            .padding(.horizontal, AnchorSpacing.xl)
+            .padding(.top, AnchorSpacing.sm)
+            .padding(.bottom, AnchorSpacing.xl)
         }
         .scrollDismissesKeyboard(.interactively)
         .background(AnchorScreenBackground())
@@ -78,16 +78,18 @@ struct WorkoutView: View {
         }
         .safeAreaInset(edge: .bottom) {
             if activeSplit != .rest {
-                CompactGymLogger(
-                    split: activeSplit,
-                    exercises: todayExercises,
-                    sessions: sessions,
-                    showsChrome: false,
-                    onEnsureSession: ensureTodaySession
-                )
-                .padding(.horizontal, 16)
-                .padding(.top, 8)
-                .padding(.bottom, 8)
+                VStack(spacing: 0) {
+                    AnchorHairline()
+                    CompactGymLogger(
+                        split: activeSplit,
+                        exercises: todayExercises,
+                        sessions: sessions,
+                        showsChrome: false,
+                        onEnsureSession: ensureTodaySession
+                    )
+                    .padding(.horizontal, AnchorSpacing.xl)
+                    .padding(.vertical, AnchorSpacing.md)
+                }
                 .background(AnchorColor.background)
             }
         }
@@ -98,84 +100,69 @@ struct WorkoutView: View {
     // MARK: - Header
 
     private var header: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(Date().formattedDayName())
-                        .font(AnchorFont.captionEmphasized)
-                        .foregroundStyle(AnchorColor.textSecondary)
-                    if scheduledSplit == .rest {
-                        Text("Rest day")
-                            .font(AnchorFont.heading)
-                            .foregroundStyle(AnchorColor.textPrimary)
-                    } else {
-                        Text(scheduledSplit.displayName)
-                            .font(AnchorFont.heading)
-                            .foregroundStyle(AnchorColor.textPrimary)
-                    }
-                }
-                Spacer()
-            }
-
+        AnchorPageHeader(
+            eyebrow: Date().formattedDayName(),
+            title: scheduledSplit == .rest ? "Rest day" : scheduledSplit.displayName,
+            detail: headerDetail
+        ) {
             if scheduledSplit == .rest {
-                Picker("Log a split", selection: Binding(
-                    get: { activeSplit },
-                    set: { selectedSplit = $0 }
-                )) {
-                    Text("Rest").tag(SplitDay.rest)
-                    ForEach(SplitDay.allCases.filter { $0 != .rest }) { split in
-                        Text(split.displayName).tag(split)
+                Menu {
+                    Picker("Log a split", selection: Binding(
+                        get: { activeSplit },
+                        set: { selectedSplit = $0 }
+                    )) {
+                        Text("Rest").tag(SplitDay.rest)
+                        ForEach(SplitDay.allCases.filter { $0 != .rest }) { split in
+                            Text(split.displayName).tag(split)
+                        }
+                    }
+                } label: {
+                    HStack(spacing: 4) {
+                        Text(activeSplit == .rest ? "Log a makeup session" : "Logging \(activeSplit.displayName)")
+                        Image(systemName: "chevron.up.chevron.down")
+                            .font(AnchorFont.caption)
+                            .accessibilityHidden(true)
                     }
                 }
-                .pickerStyle(.menu)
+                .buttonStyle(.anchorQuiet)
+                .padding(.leading, -AnchorSpacing.xs)
+                .accessibilityLabel("Log a split")
+                .accessibilityValue(activeSplit.displayName)
             }
         }
-        .padding(12)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .anchorSurface(.hero)
     }
 
-    private var awayNote: some View {
-        Text("Gym reminders are paused while you're away. You can still log a session if you train.")
-            .font(AnchorFont.caption)
-            .foregroundStyle(AnchorColor.textSecondary)
-            .padding(12)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .anchorSurface(.inset)
+    private var headerDetail: String? {
+        guard activeSplit != .rest else { return nil }
+        let count = todayExercises.count
+        return count == 1 ? "1 exercise" : "\(count) exercises"
+    }
+
+    /// One notice at a time: the deload nudge (it has an action) before the Away-mode note.
+    private var notice: AnchorNotice? {
+        if WorkoutProgression.shouldNudgeDeload(sessions: sessions) {
+            return AnchorNotice(
+                systemImage: "arrow.down.right",
+                message: "Six weeks since your last deload. A lighter week helps you keep progressing.",
+                tone: .attention,
+                actionTitle: "Logged a deload",
+                action: markDeload
+            )
+        }
+        if profile?.currentMode == .away {
+            return AnchorNotice(
+                systemImage: "airplane",
+                message: "Gym reminders are paused while you're away. You can still log a session."
+            )
+        }
+        return nil
     }
 
     private var restState: some View {
-        ContentUnavailableView(
-            "Rest day",
-            systemImage: "moon.zzz",
-            description: Text("No programmed lifts today. Use the menu above if you want to log a makeup session.")
-        )
-        .frame(maxWidth: .infinity)
-        .padding(.vertical, 24)
-    }
-
-    // MARK: - Deload
-
-    private var deloadBanner: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Text("Consider a deload")
-                .font(AnchorFont.title)
-                .foregroundStyle(AnchorColor.textPrimary)
-            Text("It's been 6+ weeks since your last logged deload. A lighter week can help you keep progressing.")
-                .font(AnchorFont.subheadline)
-                .foregroundStyle(AnchorColor.textSecondary)
-            Button("Logged a deload") {
-                markDeload()
-            }
-            .buttonStyle(.bordered)
-            .controlSize(.small)
-        }
-        .padding(12)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .anchorSurface(.raised)
-        .overlay(
-            RoundedRectangle(cornerRadius: AnchorRadius.surface, style: .continuous)
-                .strokeBorder(AnchorColor.attention.opacity(0.35), lineWidth: 1)
+        AnchorEmptyState(
+            systemImage: "moon",
+            title: "No lifts today",
+            message: "Rest is part of the programme. To log a makeup session, choose a split above."
         )
     }
 

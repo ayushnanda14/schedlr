@@ -38,8 +38,10 @@ struct CompactGymLogger: View {
             VStack(alignment: .leading, spacing: 10) {
                 HStack {
                     VStack(alignment: .leading, spacing: 2) {
-                        Text("Log a set")
-                            .font(AnchorFont.caption)
+                        Text("Next set")
+                            .font(AnchorFont.label)
+                            .tracking(1.2)
+                            .textCase(.uppercase)
                             .foregroundStyle(AnchorColor.textSecondary)
                         Text("\(target.exercise.name)  ·  set \(target.setNumber)")
                             .font(AnchorFont.title)
@@ -47,9 +49,9 @@ struct CompactGymLogger: View {
                     }
                     Spacer()
                     if let last = target.last {
-                        Text(WorkoutProgression.formattedSets([last], isRepBased: target.exercise.isRepBased))
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
+                        Text("last \(WorkoutProgression.formattedSets([last], isRepBased: target.exercise.isRepBased))")
+                            .font(AnchorFont.footnote)
+                            .foregroundStyle(AnchorColor.textSecondary)
                     }
                 }
 
@@ -61,8 +63,8 @@ struct CompactGymLogger: View {
                             .anchorField()
                             .frame(width: 72)
                         Text("kg")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
+                            .font(AnchorFont.caption)
+                            .foregroundStyle(AnchorColor.textSecondary)
                     }
                     TextField(target.exercise.isRepBased ? "reps" : "secs", value: $reps, format: .number)
                         .keyboardType(.numberPad)
@@ -70,8 +72,8 @@ struct CompactGymLogger: View {
                         .anchorField()
                         .frame(width: 64)
                     Text(target.exercise.isRepBased ? "reps" : "s")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
+                        .font(AnchorFont.caption)
+                        .foregroundStyle(AnchorColor.textSecondary)
                     Spacer()
                     AnchorCompactActionButton(title: "Log") {
                         log(target)

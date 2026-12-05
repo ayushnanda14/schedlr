@@ -79,6 +79,8 @@ enum AnchorSpacing {
     static let md: CGFloat = 12
     static let lg: CGFloat = 16
     static let xl: CGFloat = 24
+    /// Between the major sections of a page.
+    static let section: CGFloat = 28
 }
 
 enum AnchorMotion {

@@ -500,6 +500,48 @@ extension View {
     }
 }
 
+// MARK: - Page header
+
+/// The top of a pushed screen: a tracked eyebrow, a heading in Lato Regular and an optional
+/// line of context. The navigation bar keeps the short title; this carries the day's meaning.
+struct AnchorPageHeader<Accessory: View>: View {
+    var eyebrow: String?
+    var title: String
+    var detail: String?
+    @ViewBuilder var accessory: () -> Accessory
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: AnchorSpacing.xs) {
+            if let eyebrow {
+                Text(eyebrow)
+                    .font(AnchorFont.label)
+                    .tracking(1.2)
+                    .textCase(.uppercase)
+                    .foregroundStyle(AnchorColor.textSecondary)
+            }
+            Text(title)
+                .font(AnchorFont.lead)
+                .foregroundStyle(AnchorColor.textPrimary)
+                .accessibilityAddTraits(.isHeader)
+                .fixedSize(horizontal: false, vertical: true)
+            if let detail {
+                Text(detail)
+                    .font(AnchorFont.subheadline)
+                    .foregroundStyle(AnchorColor.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            accessory()
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+extension AnchorPageHeader where Accessory == EmptyView {
+    init(eyebrow: String? = nil, title: String, detail: String? = nil) {
+        self.init(eyebrow: eyebrow, title: title, detail: detail) { EmptyView() }
+    }
+}
+
 // MARK: - Empty state
 
 /// What a screen or section shows when it has nothing yet: a short title, one sentence on

@@ -15,54 +15,40 @@ struct ExerciseLogCard: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        VStack(alignment: .leading, spacing: AnchorSpacing.sm) {
             HStack(alignment: .firstTextBaseline) {
-                VStack(alignment: .leading, spacing: 4) {
+                VStack(alignment: .leading, spacing: 2) {
                     Text(exercise.name)
                         .font(AnchorFont.title)
                         .foregroundStyle(AnchorColor.textPrimary)
-                    Text(exercise.targetLabel)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
+                    Text(lastSets.isEmpty
+                         ? exercise.targetLabel
+                         : "\(exercise.targetLabel) · last \(WorkoutProgression.formattedSets(lastSets, isRepBased: exercise.isRepBased))")
+                        .font(AnchorFont.footnote)
+                        .foregroundStyle(AnchorColor.textSecondary)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
-                Spacer()
+                Spacer(minLength: AnchorSpacing.sm)
                 NavigationLink {
                     ExerciseHistoryView(exercise: exercise)
                 } label: {
                     Text("History")
-                        .font(AnchorFont.captionEmphasized)
-                        .frame(minHeight: 44)
                 }
+                .buttonStyle(.anchorQuiet)
                 .accessibilityLabel("History for \(exercise.name)")
             }
 
-            Text(lastSets.isEmpty
-                 ? "No previous log"
-                 : "Last: \(WorkoutProgression.formattedSets(lastSets, isRepBased: exercise.isRepBased))")
-                .font(.subheadline)
-                .foregroundStyle(.secondary)
-
             if readyToIncrease {
-                Text("Ready to increase weight")
-                    .font(AnchorFont.captionEmphasized)
-                    .padding(.horizontal, 8)
-                    .padding(.vertical, 4)
-                    .background(AnchorColor.accentSoft)
-                    .foregroundStyle(AnchorColor.accentStrong)
-                    .clipShape(Capsule())
+                StatusPill(text: "Ready to increase weight", tone: .accent)
             }
 
-            ForEach($drafts) { $draft in
-                setRow(draft: $draft)
+            VStack(spacing: 0) {
+                ForEach($drafts) { $draft in
+                    setRow(draft: $draft)
+                }
             }
         }
-        .padding(12)
-        .background(AnchorColor.surface)
-        .clipShape(RoundedRectangle(cornerRadius: AnchorRadius.surface, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: AnchorRadius.surface, style: .continuous)
-                .strokeBorder(AnchorColor.border, lineWidth: 1)
-        )
+        .padding(.vertical, AnchorSpacing.lg)
         .onAppear { rebuildDrafts() }
         .onChange(of: loggedSetCount) { _, _ in rebuildDrafts() }
     }
@@ -76,7 +62,8 @@ struct ExerciseLogCard: View {
     private func setRow(draft: Binding<SetDraft>) -> some View {
         HStack(spacing: 8) {
             Text("Set \(draft.wrappedValue.setNumber)")
-                .font(.subheadline)
+                .font(AnchorFont.footnote.monospacedDigit())
+                .foregroundStyle(draft.wrappedValue.isLogged ? AnchorColor.accentStrong : AnchorColor.textSecondary)
                 .frame(width: 48, alignment: .leading)
 
             if exercise.isRepBased {
@@ -86,8 +73,8 @@ struct ExerciseLogCard: View {
                     .anchorField()
                     .frame(width: 72)
                 Text("kg")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .font(AnchorFont.caption)
+                    .foregroundStyle(AnchorColor.textSecondary)
             }
 
             TextField(exercise.isRepBased ? "reps" : "secs", value: draft.reps, format: .number)
@@ -96,8 +83,8 @@ struct ExerciseLogCard: View {
                 .anchorField()
                 .frame(width: 64)
             Text(exercise.isRepBased ? "reps" : "s")
-                .font(.caption)
-                .foregroundStyle(.secondary)
+                .font(AnchorFont.caption)
+                .foregroundStyle(AnchorColor.textSecondary)
 
             Spacer(minLength: 0)
 

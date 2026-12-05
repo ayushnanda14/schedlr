@@ -267,6 +267,23 @@ This phase changes **appearance, layout and navigation only**. Data and behavior
     - The capture notice stays until you act on it; that's existing behaviour.
     - "Morning reading 3:45am 60 min" parsed as the title "Morning reading 60 mi" with a 30 min length. This is likely the known TD-012 interpreter gap.
 
+- 2026-12-06, step 6, area 1 (Workout):
+  - **Kit:**
+    - New `AnchorPageHeader` (eyebrow, heading, detail) and the `AnchorSpacing.section` token.
+    - `AnchorSectionLabel` now renders as the tracked header.
+    - `AnchorCompactActionButton` is now a hairline outline with a 44 pt target.
+    - `anchorField` uses Lato.
+  - **Workout:**
+    - A page header replaces the card, and the rest-day picker is a quiet menu ("Log a makeup session").
+    - One notice at a time: deload (with its action) before the Away note.
+    - Exercises are separated by hairlines. The target and last sets share one line, and "Ready to increase weight" is a status dot.
+    - The next-set bar sits under a hairline.
+    - The rest state is `AnchorEmptyState`.
+  - **Exercise history:** a page header, with rows between hairlines.
+  - **Logic:** none changed.
+  - **Validation:** tests 173, 1 skipped, 2 failures (TD-012 only). Checked in the simulator in light mode only (rest day, Upper A selected). No sets were logged.
+  - **Remaining in step 6:** House tasks (`TasksView`, `PeriodicTaskRow`, `TaskCard`), Skincare, Nutrition (plus the weight-trend split), Progress (History, Insights), Settings and Notifications, onboarding, capture and the schedule editor, suggestion sheets, `StoreUnavailableView`.
+
 ## Outcome
 
 _(filled at Done)_

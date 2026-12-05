@@ -104,18 +104,17 @@ struct StatusPill: View {
     }
 }
 
+/// Legacy name for the tracked section label; renders exactly like `AnchorSectionHeader`.
 struct AnchorSectionLabel: View {
     var title: String
 
     var body: some View {
-        Text(title)
-            .font(AnchorFont.section)
-            .foregroundStyle(AnchorColor.textSecondary)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .accessibilityAddTraits(.isHeader)
+        AnchorSectionHeader(title: title)
     }
 }
 
+/// A small inline action inside a row ("Log", "Update", "Done"). Prominent: ink text with a
+/// hairline outline. Otherwise: secondary text only. Keeps a 44 pt touch target.
 struct AnchorCompactActionButton: View {
     var title: String
     var isProminent: Bool = true
@@ -125,18 +124,19 @@ struct AnchorCompactActionButton: View {
         Button(action: action) {
             Text(title)
                 .font(AnchorFont.captionEmphasized)
-                .foregroundStyle(isProminent ? AnchorColor.accentStrong : AnchorColor.textSecondary)
+                .foregroundStyle(isProminent ? AnchorColor.textPrimary : AnchorColor.textSecondary)
                 .lineLimit(1)
                 .fixedSize(horizontal: true, vertical: false)
-                .padding(.horizontal, 14)
-                .padding(.vertical, 7)
-                .background(isProminent ? AnchorColor.accentSoft : AnchorColor.surfaceMuted)
-                .clipShape(Capsule())
-                .overlay(
-                    Capsule()
-                        .strokeBorder(isProminent ? AnchorColor.accentStrong.opacity(0.35) : AnchorColor.border, lineWidth: 1)
-                )
-                .contentShape(Capsule())
+                .padding(.horizontal, 12)
+                .padding(.vertical, 6)
+                .overlay {
+                    if isProminent {
+                        RoundedRectangle(cornerRadius: AnchorRadius.chip, style: .continuous)
+                            .strokeBorder(AnchorColor.textSecondary.opacity(0.5), lineWidth: 1)
+                    }
+                }
+                .frame(minWidth: 44, minHeight: 44)
+                .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .accessibilityLabel(title)
@@ -154,7 +154,8 @@ extension View {
     }
 
     func anchorField() -> some View {
-        padding(.horizontal, 10)
+        font(AnchorFont.body.monospacedDigit())
+            .padding(.horizontal, 10)
             .padding(.vertical, 8)
             .background(AnchorColor.surfaceMuted)
             .clipShape(RoundedRectangle(cornerRadius: AnchorRadius.chip, style: .continuous))
