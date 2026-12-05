@@ -8,7 +8,8 @@ final class DailyChecklistItem {
     var applicableModesRaw: [String]
     var lastCompletedDate: Date?
     var streakCount: Int
-    /// Set when marking today increments the streak; used to undo correctly.
+    /// Persisted by an earlier streak implementation; no longer read or written. Kept because removing
+    /// it is a schema change (ADR-001). Streaks now come from `StreakMath` over completion events.
     var streakIncrementedOn: Date?
     var id: UUID = UUID()
     var createdAt: Date = Date()
@@ -45,47 +46,6 @@ final class DailyChecklistItem {
     func isCompletedToday(calendar: Calendar = .current) -> Bool {
         guard let lastCompletedDate else { return false }
         return calendar.isDateInToday(lastCompletedDate)
-    }
-
-    func toggleCompletion(calendar: Calendar = .current) {
-        if isCompletedToday(calendar: calendar) {
-            undoTodayCompletion(calendar: calendar)
-        } else {
-            completeToday(calendar: calendar)
-        }
-    }
-
-    private func completeToday(calendar: Calendar) {
-        let now = Date()
-        if let last = lastCompletedDate {
-            if calendar.isDateInToday(last) { return }
-            if calendar.isDateInYesterday(last) {
-                streakCount += 1
-                streakIncrementedOn = now
-            }
-            // Gap: streak unchanged, streakIncrementedOn not set
-        } else {
-            streakCount = max(streakCount, 1)
-            streakIncrementedOn = now
-        }
-        lastCompletedDate = now
-    }
-
-    private func undoTodayCompletion(calendar: Calendar) {
-        guard let last = lastCompletedDate, calendar.isDateInToday(last) else { return }
-
-        if let incrementedOn = streakIncrementedOn, calendar.isDateInToday(incrementedOn) {
-            if streakCount > 0 { streakCount -= 1 }
-            streakIncrementedOn = nil
-            if streakCount > 0,
-               let yesterday = calendar.date(byAdding: .day, value: -1, to: calendar.startOfDay(for: Date())) {
-                lastCompletedDate = yesterday
-            } else {
-                lastCompletedDate = nil
-            }
-        } else {
-            lastCompletedDate = nil
-        }
     }
 }
 

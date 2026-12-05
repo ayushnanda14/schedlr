@@ -80,7 +80,6 @@
 		908C539D36EC161B75A9C35F /* ProposalCoordinatorTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = E2A6C0E125E81AD9A0CB87DB /* ProposalCoordinatorTests.swift */; };
 		9256845803E0B8137CBFE145 /* CompactGymLogger.swift in Sources */ = {isa = PBXBuildFile; fileRef = D555CB185FB9F503C0CF0125 /* CompactGymLogger.swift */; };
 		934CAE16D0237FA74775983F /* OnboardingView.swift in Sources */ = {isa = PBXBuildFile; fileRef = D730327628C9C19893FB949D /* OnboardingView.swift */; };
-		95322D586D02E6AA4E70450B /* PlaceholderTabView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6A60F2064C1A9B7FD7BFBFF7 /* PlaceholderTabView.swift */; };
 		95B4894B9CD3625492255932 /* MigrationFixtureGenerator.swift in Sources */ = {isa = PBXBuildFile; fileRef = C5424EB78B79CDF435A8BB46 /* MigrationFixtureGenerator.swift */; };
 		9843C6CBD47865A55933E762 /* SchemaMigrationTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 86F20F87DB582E9FBA622EBF /* SchemaMigrationTests.swift */; };
 		9A13609C88C87BEE78200567 /* GymScheduleDay.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5FA191E5D98E45EB6F246B02 /* GymScheduleDay.swift */; };
@@ -189,7 +188,6 @@
 		68A7252ED925BF4A524E090E /* NotificationPlanning.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NotificationPlanning.swift; sourceTree = "<group>"; };
 		68D8BD311C130B7F32C04329 /* DailyChecklistItem.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DailyChecklistItem.swift; sourceTree = "<group>"; };
 		692DC0586A80F91C1F6A7CA9 /* WeightEntry.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WeightEntry.swift; sourceTree = "<group>"; };
-		6A60F2064C1A9B7FD7BFBFF7 /* PlaceholderTabView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlaceholderTabView.swift; sourceTree = "<group>"; };
 		6A916BC4EC619CBE34767F27 /* CaptureInterpreterTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CaptureInterpreterTests.swift; sourceTree = "<group>"; };
 		6C71F512B63A687E3EED3DC7 /* SuggestionEditSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SuggestionEditSheet.swift; sourceTree = "<group>"; };
 		6CA43BA30935EAC7ED3D9593 /* Fixtures */ = {isa = PBXFileReference; lastKnownFileType = folder; name = Fixtures; path = AnchorTests/Fixtures; sourceTree = SOURCE_ROOT; };
@@ -495,7 +493,6 @@
 				519DD7ADA8A09E42B1736F70 /* NutritionView.swift */,
 				D730327628C9C19893FB949D /* OnboardingView.swift */,
 				481937AB92148867C9EFA8AB /* PeriodicTaskRow.swift */,
-				6A60F2064C1A9B7FD7BFBFF7 /* PlaceholderTabView.swift */,
 				DE6A33EE57F6D19442D6F9E0 /* RootView.swift */,
 				9EF8968A8EFBE2DABD977C30 /* SettingsView.swift */,
 				D63EA1F3F3F83A3860628F72 /* SkincareView.swift */,
@@ -694,7 +691,6 @@
 				934CAE16D0237FA74775983F /* OnboardingView.swift in Sources */,
 				1613EA9AA636C0CDBADCA7BF /* PeriodicTask.swift in Sources */,
 				D76D6FF6B2E3FE8317AB8735 /* PeriodicTaskRow.swift in Sources */,
-				95322D586D02E6AA4E70450B /* PlaceholderTabView.swift in Sources */,
 				AE9404E95BC9A84B5F37E415 /* PlannerEngine.swift in Sources */,
 				3455C6D0DAC7B2F7B40D7F62 /* Planning.swift in Sources */,
 				6A398DADA1D3FC65A58CB2EF /* PreviewContainer.swift in Sources */,

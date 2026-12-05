@@ -162,6 +162,7 @@ Each step is its own commit and can be reviewed on its own.
     - `PeriodicTaskDueTests` (5): never completed, before due, due day, overdue and severity, late-night boundary.
     - `SeedDataTests` (4): first seed counts, idempotent re-seed, one-time backfill of legacy dates, unique IDs.
   - Full run: 110 tests, 1 skipped, only the 2 known TD-012 failures.
+- **Step 7 (2026-12-06):** removed the unused `DailyChecklistItem.toggleCompletion` / `completeToday` / `undoTodayCompletion`. Kept the persisted `streakIncrementedOn` and documented why. Deleted `PlaceholderTabView.swift`. No model properties changed, and the migration tests pass. Full run: 110 tests, 1 skipped, 2 known TD-012 failures.
 
 ## Outcome
 
