@@ -45,6 +45,32 @@ struct ProposalCoordinator {
         )
     }
 
+    /// Where the rest of a partly done item could go: the first free slot after now, today or
+    /// tomorrow, around everything planned (PLAN-005 step 6).
+    func slotForRemainder(minutes: Int, now: Date, deadline: Date? = nil) -> Date? {
+        let calendar = clock.calendar
+        let start = calendar.startOfDay(for: now)
+        let end = calendar.date(byAdding: .day, value: 1, to: start) ?? now
+        let dayAfter = calendar.date(byAdding: .day, value: 1, to: end) ?? end
+        let today = inputs(in: DateInterval(start: start, end: end))
+        let tomorrow = inputs(in: DateInterval(start: end, end: dayAfter))
+        let busyToday = today.blocks + today.exceptions + today.constraints + today.statuses
+            + calculator.paddedImmovable(today.padded)
+        let busyTomorrow = tomorrow.blocks + tomorrow.exceptions + tomorrow.constraints + tomorrow.statuses
+            + calculator.paddedImmovable(tomorrow.padded)
+        return engine.freeSlot(
+            duration: TimeInterval(minutes * 60),
+            now: now,
+            occupying: busyToday,
+            tomorrow: busyTomorrow,
+            tonightBusyUntil: engine.busyUntil(
+                tonight: now,
+                immovable: today.blocks.filter(\.isImmovable) + today.exceptions + today.constraints + today.statuses
+            ),
+            deadline: deadline
+        )
+    }
+
     /// Reasons `apply` records; a change event with one of them is a move by an accepted proposal.
     static let acceptedReason = "Accepted proposal"
     static let deferredReason = "Deferred by proposal"
@@ -83,6 +109,16 @@ struct ProposalCoordinator {
         )
     }
 
+    /// A block you are in the middle of and chose to extend is taken time: what comes after it
+    /// moves, not it (PLAN-005 step 6, Extend).
+    private func isExtendedInProgress(_ block: TimeBlock, now: Date) -> Bool {
+        guard block.startAt <= now, block.endAt > now else { return false }
+        let dayStart = clock.calendar.startOfDay(for: now)
+        return repository.fetchScheduleChanges(for: block.id).contains {
+            $0.createdAt >= dayStart && $0.reason == NowActions.extendedReason
+        }
+    }
+
     private struct DayInputs {
         var blocks: [PlanningBlock]
         var exceptions: [PlanningBlock]
@@ -102,6 +138,7 @@ struct ProposalCoordinator {
             repository.fetchPlanTasks(includeClosed: false).map { ($0.id, $0) },
             uniquingKeysWith: { first, _ in first }
         )
+        let now = clock.now
         let blocks = repository.fetchTimeBlocks(overlapping: interval).map { block in
             let title: String
             let priority: PlanTaskPriority
@@ -122,7 +159,7 @@ struct ProposalCoordinator {
                 title: title,
                 startAt: block.startAt,
                 endAt: block.endAt,
-                isLocked: block.isLocked || block.kind == .commitment,
+                isLocked: block.isLocked || block.kind == .commitment || isExtendedInProgress(block, now: now),
                 kind: block.kind,
                 priority: priority,
                 changedAt: block.updatedAt,

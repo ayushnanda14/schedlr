@@ -35,6 +35,8 @@ final class UndoCoordinator {
             SuggestionCoordinator(store: store).undoAccept(suggestionID: suggestionID)
         case .status(let change):
             store.undoStatusChange(change)
+        case .nowAction(let change):
+            NowActions(store: store).undo(change)
         }
         self.token = nil
     }

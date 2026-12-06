@@ -103,6 +103,38 @@ struct PlannerEngine {
         )
     }
 
+    /// The first free slot for `duration` from now: later today if it fits before wind-down,
+    /// otherwise tomorrow after wake. Used to schedule the rest of a partly done item
+    /// (PLAN-005 step 6). `occupying` is today's taken time, `tomorrow` tomorrow's.
+    func freeSlot(
+        duration: TimeInterval,
+        now: Date,
+        occupying: [PlanningBlock],
+        tomorrow: [PlanningBlock] = [],
+        tonightBusyUntil: Date? = nil,
+        deadline: Date? = nil
+    ) -> Date? {
+        let lateEnd = tonightBusyUntil ?? busyUntil(tonight: now, immovable: occupying)
+        let today = occupying + sleepBlocks(now: now, lateEnd: lateEnd, changedAt: nil)
+        if let slot = firstFit(
+            duration: duration,
+            occupying: today,
+            window: usableWindow(on: now, lateEnd: lateEnd),
+            notBefore: now,
+            latestEnd: deadline
+        ) {
+            return slot
+        }
+        guard let window = tomorrowWindow(after: now, lateEnd: lateEnd) else { return nil }
+        return firstFit(
+            duration: duration,
+            occupying: tomorrow,
+            window: window,
+            notBefore: window.start,
+            latestEnd: deadline
+        )
+    }
+
     /// The rest of today: from now (or wake time) to tonight's wind-down, later if work runs late.
     func usableWindow(on now: Date, lateEnd: Date? = nil) -> DateInterval {
         let day = policy.sleep.plannableDay(on: now, tonightWorkEndsAt: lateEnd, calendar: calendar)

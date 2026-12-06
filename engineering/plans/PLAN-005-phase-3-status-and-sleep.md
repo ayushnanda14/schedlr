@@ -292,6 +292,18 @@ When the day doesn't go to plan, Anchor should say what to do now, and protect s
   - **Planning:** statuses that occupy time are busy from their start to their end, or to their estimate (at least until now) while open. They get the same 15-min gap as commitments and keep their own title ("This overlaps Working"). They also count for late evenings and for the stability rules: extending a status is a new trigger.
   - **Tests:** `StatusRepositoryTests`, 14.
   - **Validation:** unit tests 233, 1 skipped, 2 failures (TD-012 only).
+- 2026-12-06, step 6 (Now actions in services):
+  - **`Services/NowActions.swift`**, all through the existing repositories, with no model changes (option A):
+    - **Extend:** moves the block's end, recorded as "Extended".
+    - **Pause:** a Break status against the block.
+    - **Resume:** ends the break and returns the paused minutes, for the UI to offer as an extension.
+    - **Done for now:** ends the block now, logs it done for the time actually spent, and returns the minutes left.
+    - **Schedule the rest:** a new block for the same task or activity in the first free slot after now, today or else tomorrow after wake, never past the task's deadline. Your tap is the confirmation.
+    - Each returns a `NowActionChange`, and `UndoToken.Kind.nowAction` reverses it exactly: the block's times, the logged completion, the status, and the created block.
+  - **Planning:** an extended block you are in the middle of is taken time, so the next item is proposed later instead of the extended one being moved. Only an in-progress block extended today counts.
+  - **Engine:** `PlannerEngine.freeSlot` (first free slot today, then tomorrow, with the sleep and deadline rules) and `ProposalCoordinator.slotForRemainder`.
+  - **Tests:** `NowActionsTests`, 9.
+  - **Validation:** unit tests 242, 1 skipped, 2 failures (TD-012 only).
 
 ## Outcome
 
