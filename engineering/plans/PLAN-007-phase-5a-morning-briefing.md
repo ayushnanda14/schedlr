@@ -21,7 +21,7 @@ When you wake up, Anchor tells you in one screen what today holds, from data alr
 - house tasks that are due;
 - whether it's a gym day.
 
-It arrives as a morning notification, and optionally as a real **alarm** through AlarmKit, which you turn on yourself. Nothing leaves the device. No Teams content appears. The screen doesn't mention Teams or show a placeholder for it.
+It arrives as a morning notification and, by default, as a real **alarm** through AlarmKit, once you have allowed it. Nothing leaves the device. No Teams content appears. The screen doesn't mention Teams or show a placeholder for it.
 
 ## Acceptance criteria
 
@@ -36,17 +36,17 @@ It arrives as a morning notification, and optionally as a real **alarm** through
   - Part of the existing reconciliation, so it respects the pending cap, quiet hours and permissions.
   - Its body is a one-line summary computed when it is scheduled. The screen is always computed fresh.
   - Tapping it opens the briefing.
-- [ ] **Optional wake alarm (P5-B).**
-  - It is off by default.
-  - Turning it on asks for AlarmKit permission and explains what an alarm can and can't do.
+- [ ] **Wake alarm, on by default (P5-B).**
+  - The permission is asked through a one-time card in Today, after the update: "Wake with an alarm at 7:00? Allow / Not now". A new install gets the same step at the end of setup. Allow shows the iOS prompt. "Not now" turns the alarm off, and the app never asks again unprompted.
+  - The card explains what an alarm can and can't do.
   - One alarm at briefing time, with "Open briefing" as its second button.
-  - It is rescheduled whenever the plan or sleep schedule changes, and removed when it is turned off or in Away mode.
+  - It is rescheduled whenever the plan or sleep schedule changes, and removed when it is turned off or in Away mode (P5-F).
   - Denied permission is shown in Settings with a way to fix it.
 - [ ] **Settings:**
   - Briefing on or off.
   - The time rule (P5-C).
   - The alarm toggle with its permission state.
-  - "Skip in Away mode."
+  - Away mode keeps the notification and skips the alarm (P5-F); no setting.
 - [ ] **Honest copy (PLAN-001 §6).**
   - The UI says the alarm rings even in silent mode, if that holds on your device (S-3).
   - It says the briefing can't include anything the phone doesn't know.
@@ -54,7 +54,7 @@ It arrives as a morning notification, and optionally as a real **alarm** through
 - [ ] **Persistence per P5-E, with tests.** If the schema changes: V4 under ADR-001, with V3 frozen, a V3 fixture, and migration tests from every fixture.
 - [ ] **Tests:**
   - Unit tests for the composer, the scheduler entries, the alarm planner (pure: which alarm, when, or none) and settings.
-  - UI tests: open the briefing from Today and dismiss it; turn the alarm toggle on and see the permission state (in-memory launch, no real alarm).
+  - UI tests: open the briefing from Today and dismiss it; answer the one-time alarm card with Not now and see the alarm off in Settings (in-memory launch, no real alarm).
 - [ ] **Accessibility QA:** AX5, dark mode, VoiceOver labels on the briefing and Settings.
 - [ ] Unit tests stay green apart from TD-012.
 - [ ] **Device check by you, which is spike S-3:**
@@ -122,17 +122,22 @@ It arrives as a morning notification, and optionally as a real **alarm** through
   - No network, no new background mode, no entitlement, no time-sensitive interruption level (that needs D-03).
   - The notification text contains plan titles on the lock screen, as other reminders already do.
 - **Accessibility/UX:**
-  - First launch: the briefing is on, the alarm is off.
+  - First launch: the briefing is on; the alarm is on but waits for the one-time card (end of setup on a new install, Today after an update).
+  - **Onboarding gains one step** (the alarm card), by your decision.
   - States to handle: empty day, Away mode, permission denied, and an alarm that failed to schedule.
 
 ## Options considered
 
-### Option A — Notification by default, alarm as an opt-in, briefing computed live (recommended)
+### Option A — Notification by default, alarm as an opt-in, briefing computed live (recommended; not chosen)
 - **Benefits:**
   - Calm by default.
   - The alarm is available for mornings you want it, with your explicit permission.
   - One source of truth: the screen recomputes from the plan.
 - **Costs:** two delivery paths to keep in step (notification and alarm), both behind pure planners with tests.
+
+### Chosen — Notification plus alarm on by default, asked once (your decision 2026-12-06)
+- The notification still arrives; the alarm rings once permission is given through the one-time card.
+- Costs: a new onboarding step and a Today card; the alarm can replace your normal alarm clock, so Settings says plainly what it does.
 
 ### Option B — Alarm only, replacing the notification
 - **Benefits:** one path.
@@ -150,13 +155,13 @@ It arrives as a morning notification, and optionally as a real **alarm** through
 
 | Decision | Recommendation | Status |
 |---|---|---|
-| **P5-A Content and size** | At most 6 items, in this order: (1) the night: "You slept from 23:40; wake moved to 7:30 after late work", shown only when something changed; (2) the first fixed commitment and how long until it starts; (3) deadlines today or tomorrow; (4) goal sessions today with kind and topic; (5) due house tasks as one line ("3 house tasks due"); (6) gym day and split. More than 6 gives "+N more in Today". An empty day says "Nothing fixed today. Your goals: …", or just "A clear day." No streaks, no missed counts. | Awaiting you |
-| **P5-B Delivery** | Option A: a morning notification, on by default; an AlarmKit alarm, off by default, enabled in Settings with its permission prompt there. The alarm uses the system's default sound. No "call-like" sound (CallKit misuse; PLAN-001 §3). | Awaiting you |
-| **P5-C Briefing time** | At your planned wake (`SleepSchedule` wake), moved later after late work exactly as the sleep window moves it, never earlier. You can add an offset (0–60 min after wake). The alternative is a fixed clock time you choose. | Awaiting you |
-| **P5-D Where it shows** | A "Morning" section at the top of Today from wake until 12:00, or until you tap Done, plus a full-screen sheet opened from the notification or alarm. No new tab. | Awaiting you |
-| **P5-E Settings storage** | Schema **V4** adds defaulted fields to `NotificationPreferences`: `briefingEnabled` (true), `briefingOffsetMinutes` (0), `briefingAlarmEnabled` (false), `briefingSkipsAway` (true). This is a lightweight migration under ADR-001, consistent with other reminder settings. The alternative is `@AppStorage`, with no migration but settings split across two stores. Leave TD-013 and TD-016 fields alone, to keep V4 purely additive. | Awaiting you |
-| **P5-F Away mode** | No briefing and no alarm while in Away mode (configurable). Your simulator is in Away mode today. | Awaiting you |
-| **AlarmKit usage string** | Add `NSAlarmKitUsageDescription` to `project.yml` ("Anchor can wake you with an alarm for your morning briefing. You choose when; you can turn it off in Settings.") This is a permission prompt, not an entitlement or capability. | Needs your OK (new permission) |
+| **P5-A Content and size** (chosen as recommended) | At most 6 items, in this order: (1) the night: "You slept from 23:40; wake moved to 7:30 after late work", shown only when something changed; (2) the first fixed commitment and how long until it starts; (3) deadlines today or tomorrow; (4) goal sessions today with kind and topic; (5) due house tasks as one line ("3 house tasks due"); (6) gym day and split. More than 6 gives "+N more in Today". An empty day says "Nothing fixed today. Your goals: …", or just "A clear day." No streaks, no missed counts. | Chosen by you 2026-12-06 |
+| **P5-B Delivery** | **Chosen: "Alarm on by default"**, with permission through **a one-time card in Today** (and at the end of setup for new installs); "Not now" turns it off. The morning notification stays as well. The alarm uses the system's default sound. No "call-like" sound (CallKit misuse; PLAN-001 §3). | Chosen by you 2026-12-06 |
+| **P5-C Briefing time** | At your planned wake (`SleepSchedule` wake), moved later after late work exactly as the sleep window moves it, never earlier. You can add an offset (0–60 min after wake). The alternative is a fixed clock time you choose. | Chosen by you 2026-12-06 (recommended) |
+| **P5-D Where it shows** | A "Morning" section at the top of Today from wake until 12:00, or until you tap Done, plus a full-screen sheet opened from the notification or alarm. No new tab. | Chosen by you 2026-12-06 (recommended) |
+| **P5-E Settings storage** | Schema **V4** adds defaulted fields to `NotificationPreferences`: `briefingEnabled` (true), `briefingOffsetMinutes` (0), `briefingAlarmEnabled` (true, per P5-B), `briefingAlarmCardAnswered` (false; set when you answer the one-time card). This is a lightweight migration under ADR-001, consistent with other reminder settings. The alternative is `@AppStorage`, with no migration but settings split across two stores. Leave TD-013 and TD-016 fields alone, to keep V4 purely additive. | Chosen by you 2026-12-06 (recommended) |
+| **P5-F Away mode** | **Chosen: "Briefing yes, alarm no".** In Away mode the morning notification still comes; the alarm doesn't ring. No setting. | Chosen by you 2026-12-06 |
+| **AlarmKit usage string** | Add `NSAlarmKitUsageDescription` to `project.yml` ("Anchor can wake you with an alarm for your morning briefing. You choose when; you can turn it off in Settings.") This is a permission prompt, not an entitlement or capability. | Approved by you 2026-12-06 ("Yes, use that text") |
 
 No new ADR is expected:
 - V4 follows ADR-001.
@@ -179,7 +184,7 @@ Two milestones. **M1** (steps 1–4) adds no visible UI apart from Settings, and
    - The morning notification enters `NotificationPlanner` (horizon, cap and reconciliation tests).
    - `BriefingAlarmScheduler` runs behind a client protocol with a fake for tests: schedule, move, cancel, denied, and maximum limit.
    - Settings rows.
-5. **Briefing UI:** the Morning section in Today and the full sheet. A deep link from the notification and from the alarm's App Intent.
+5. **Briefing UI and the alarm card:** the one-time alarm card in Today and as the last setup step (onboarding change, by your decision); the Morning section in Today and the full sheet. A deep link from the notification and from the alarm's App Intent.
 6. **Copy and states:** permission denied, failed to schedule, empty day, Away mode. Platform limits are stated in Settings.
 7. **QA:** UI tests, AX5, dark mode, VoiceOver labels, gallery, reviewer agent.
 8. **Docs:**
@@ -215,7 +220,15 @@ Two milestones. **M1** (steps 1–4) adds no visible UI apart from Settings, and
 
 ## Progress log
 
-_(Empty until approved.)_
+- 2026-12-06, decisions discussed. You chose:
+  - P5-A six items in a fixed order;
+  - P5-B the alarm on by default, asked through a one-time card in Today (and at the end of setup);
+  - P5-C following wake, shifted later after late work;
+  - P5-D a Today section plus the full sheet;
+  - P5-E schema V4 fields;
+  - P5-F in Away mode, the briefing without the alarm;
+  - the AlarmKit usage text as proposed.
+  The plan still needs your approval before M1 starts.
 
 ## Outcome
 
