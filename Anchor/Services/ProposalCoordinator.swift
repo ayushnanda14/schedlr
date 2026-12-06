@@ -129,13 +129,12 @@ struct ProposalCoordinator {
     }
 
     /// A block you are in the middle of and chose to extend is taken time: what comes after it
-    /// moves, not it (PLAN-005 step 6, Extend).
+    /// moves, not it (PLAN-005 step 6, Extend). Only while its latest change is that extension,
+    /// so undoing it (or moving the block since) makes it movable again.
     private func isExtendedInProgress(_ block: TimeBlock, now: Date) -> Bool {
         guard block.startAt <= now, block.endAt > now else { return false }
-        let dayStart = clock.calendar.startOfDay(for: now)
-        return repository.fetchScheduleChanges(for: block.id).contains {
-            $0.createdAt >= dayStart && $0.reason == NowActions.extendedReason
-        }
+        let latest = repository.fetchScheduleChanges(for: block.id).max { $0.createdAt < $1.createdAt }
+        return latest?.reason == NowActions.extendedReason
     }
 
     private struct DayInputs {

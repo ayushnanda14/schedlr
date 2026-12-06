@@ -32,8 +32,11 @@ The items below were observed during baseline initialization on 2026-12-06, at c
 | TD-011 | AGENTS.md has guidance written for the web | Open | Low |
 | TD-012 | Two CaptureInterpreter tests depend on the real current date | Open | Low |
 | TD-013 | `NotificationPreferences.maxPendingRequests` is stored but unused | Open | Low |
-| TD-014 | Block reminders have no on/off setting of their own | Open | Low |
+| TD-014 | Block reminders have no on/off setting of their own | Resolved | Low |
 | TD-015 | Notification day attribution near midnight; repeat snooze deliveries not recorded | Open | Low |
+| TD-016 | `NotificationPreferences` bedtime fields stored but unused since the sleep schedule | Open | Low |
+| TD-017 | Undo notice and onboarding title squeeze or truncate at the largest text sizes | Open | Low |
+| TD-018 | A forgotten open status keeps pushing tonight's bedtime later | Open | Low |
 
 ### TD-001: Build artifacts and ignored docs tracked in git
 - **Resolution:** PLAN-002 step 2 (`d359caf`). `.derivedData/` untracked; `AGENTS.md` and `docs/` kept tracked.
@@ -112,6 +115,7 @@ The items below were observed during baseline initialization on 2026-12-06, at c
 - **Remediation (P):** remove it in the next schema version (ADR-001: freeze V1, add V2 with a fixture and migration test).
 
 ### TD-014: Block reminders have no on/off setting of their own
+- **Resolution:** schema V2 (PLAN-005 step 1) added `NotificationPreferences.blockRemindersEnabled` (default true). Notification settings has a "Planned blocks" toggle, and `NotificationPlanner` honors it.
 - **Evidence:** PLAN-003 step 4 added block-start reminders, which are on whenever any reminder type is on and also fire in Away mode. Adding a toggle needs a new stored preference, which needs a schema version (PLAN-003 has no schema change).
 - **Impact:** a user who wants gym and task reminders but no block reminders can't turn block reminders off on their own.
 - **Remediation (P):** add `blockRemindersEnabled` with the next schema version, or decide that Phase 2's settings work covers it. Review after the device check.
@@ -123,3 +127,23 @@ The items below were observed during baseline initialization on 2026-12-06, at c
 - **Impact:** rare wrong-day suppression, and slightly undercounted delivery history (which matters for Phase 6 learning).
 - **Remediation (P):** carry the training day in `NotificationPayload` and use it for suppression. Include the fire minute in the delivery de-duplication key for snoozes.
 
+### TD-016: `NotificationPreferences` bedtime fields stored but unused since the sleep schedule
+- **Observed:** PLAN-005 step 8, 2026-12-06.
+- **Evidence:** `NotificationPreferences.bedtimeHour/bedtimeMinute` are read only once, by `SeedData.ensureSleepSchedule`, to seed `SleepSchedule`. `NotificationScheduler` overwrites the planner snapshot's bedtime with the sleep window's wind-down start, and `NotificationSettingsView` links to Sleep instead of offering its own picker.
+- **Impact:** none at runtime. Two dead fields in the schema, like TD-013; a future reader could mistake them for the source of truth.
+- **Remediation (P):** remove them, together with TD-013's field, in the next schema version (ADR-001). Keep the seed's fallback to the `SleepSchedule` defaults.
+
+### TD-017: Undo notice and onboarding title squeeze or truncate at the largest text sizes
+- **Observed:** PLAN-005 accessibility pass, 2026-12-06, at AX5 on iPhone 17.
+- **Evidence:**
+  - `AnchorNotice` (undo and capture notices) keeps its action ("Undo") beside the message, so at AX5 "Paused Focus block" wraps a word per line.
+  - Onboarding's title and intro truncate to "Welcome to…" and "A calm daily sy…".
+  - Both predate Phase 3. The Phase 3 controls (status line, chips, Now actions, wind-down row) were fixed or checked in the same pass.
+- **Impact:** readable but cramped notices; the onboarding text is cut off for users at the largest sizes.
+- **Remediation (P):** stack the notice's action under the message at accessibility sizes (the `StatusLine` pattern), and let onboarding's title and intro wrap.
+
+### TD-018: A forgotten open status keeps pushing tonight's bedtime later
+- **Observed:** PLAN-005 review, 2026-12-06.
+- **Evidence:** `StatusEvent.busyInterval(now:)` keeps an open occupying status busy until now once its estimate has passed. `PlannerEngine.busyUntil` then counts it as late work, so the sleep window and the wind-down row move later as the clock runs. The "Still going?" check-in on Today is the only safeguard.
+- **Impact:** a status left open into the evening (forgot to end "Working") makes tonight's protected sleep start later than it should, until you answer the check-in.
+- **Remediation (P):** stop counting an open status past its estimate as late work after a grace period (e.g. 30 min), or end it automatically at wind-down with an undoable notice. Product decision.

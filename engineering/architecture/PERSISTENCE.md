@@ -1,11 +1,12 @@
 # Persistence and SwiftData
 
-**Status:** Verified baseline. Last verified 2026-12-06 at commit `8da4ee3`. Updated by PLAN-002 (Phase 0) on branch `phase-0-safety-net`.
+**Status:** Verified baseline. Last verified 2026-12-06 at commit `8da4ee3`. Updated by PLAN-002 (Phase 0) on branch `phase-0-safety-net`, and for schema V2 by PLAN-005 (Phase 3) on `phase-3-status-sleep`.
 Labels: V = Verified · D = Documented · P = Proposed · U = Unknown.
 
 ## Container (V)
 
-- **Created in** `Anchor/AnchorApp.swift`, as `ModelContainer(for: AnchorSchema.make(), migrationPlan: AnchorMigrationPlan.self, configurations: [ModelConfiguration(schema:, isStoredInMemoryOnly: false)])`. Changed by PLAN-002.
+- **Created in** `Anchor/AnchorApp.swift` through `AnchorStoreOpener.open` (`Models/AnchorSchema.swift`, PLAN-005). It opens `ModelContainer(for: AnchorSchema.make(), migrationPlan: AnchorMigrationPlan.self, ...)`.
+  - If that fails, it opens the store once through `AnchorV1BridgePlan` (V1 only, no stages), exactly as Phase 0–2 builds did, then retries the full plan. This is for pre-versioning stores whose shape matches no version (the first build had 20 models). If both fail, it throws the original error. It never deletes or resets anything.
   - It sets no URL, `cloudKitDatabase` or `groupContainer`, so the store goes in the default SwiftData location.
 - **If container creation fails,** the app logs the error (`AnchorLog`) and shows `StoreUnavailableView`, which says nothing was deleted and shows the error domain and code. It never deletes or resets the store (ADR-001). Before PLAN-002 this was a `fatalError`.
 - **Injected with** `.modelContainer(...)`. `mainContext` is also given to `NotificationCenterBridge`.
@@ -15,14 +16,20 @@ Labels: V = Verified · D = Documented · P = Proposed · U = Unknown.
 ## Schema and migration (V)
 
 - **Schema (ADR-001, Accepted):** `Models/AnchorSchema.swift`.
-  - `AnchorSchema.make()` returns `Schema(versionedSchema: AnchorSchema.Current.self)`, and `Current = AnchorSchemaV1`.
-  - `AnchorSchemaV1` is version 1.0.0. It lists the 27 live top-level model types.
-  - `AnchorMigrationPlan` has `schemas: [AnchorSchemaV1]` and `stages: []`.
-- **Before V2 is added:** freeze V1 by copying its model definitions into the `AnchorSchemaV1` namespace. Every schema change also needs a fixture from the previous version and a migration test (see ADR-001).
-- **Fixtures:** `AnchorTests/Fixtures/AnchorStore-v0.store` is a synthetic store written by the pre-versioning schema at `8da4ee3`. `SchemaMigrationTests` proves that it opens as V1 with its records, the `WorkoutSession`/`SetLog` relationship and the UUID links intact.
-- **Older stores and rollback:**
-  - A store from the first build (`92a465f`) also opens as V1 (`AnchorStore-v0-init.store`).
-  - A store opened as V1 still opens with the pre-versioning container, so reinstalling an older build is safe.
+  - `AnchorSchema.make()` returns `Schema(versionedSchema: AnchorSchema.Current.self)`, and `Current = AnchorSchemaV2` (PLAN-005).
+  - `AnchorSchemaV1` (1.0.0) is **frozen**: its 27 models are nested copies in `Models/AnchorSchemaV1.swift`, taken at `9ef35f3`. Don't edit them.
+  - `AnchorSchemaV2` (2.0.0) lists the 29 live top-level types. It adds `StatusEvent` and `SleepSchedule`, plus `NotificationPreferences.blockRemindersEnabled` (default `true`).
+  - `AnchorMigrationPlan` has `schemas: [V1, V2]` and one stage, `v1ToV2 = .lightweight`.
+- **Every schema change** needs a new version, a fixture from the previous version and a migration test (ADR-001).
+- **Fixtures** in `AnchorTests/Fixtures/`:
+  - `AnchorStore-v0.store`: written by the pre-versioning schema at `8da4ee3`.
+  - `AnchorStore-v0-init.store`: from the first build (`92a465f`, 20 models).
+  - `AnchorStore-v1.store`: written by V1 before any model changed for V2.
+- **`SchemaMigrationTests`** (7) prove:
+  - v0 and V1 stores open as V2 with their records, the `WorkoutSession`/`SetLog` relationship and the UUID links intact.
+  - The init-commit store opens through the bridge.
+  - A migrated store reopens and accepts writes.
+- **Rollback:** a Phase 0–2 build (V1-only plan) still opens a store that V2 has opened, and keeps every V1 record. Records only V2 knows about (statuses, the sleep schedule) don't survive that round trip (`testRollbackToV1BuildKeepsV1RecordsAndDropsV2OnlyRecords`).
 - **Entity names:** the bare class names, for example `UserProfile` and `WorkoutSession`, as seen in the fixture's `Z_PRIMARYKEY` table.
 - **Sign of an earlier migration:** the comment in `SeedData.swift:35` says SwiftData "applies one default UUID to every migrated row".
   - `uniquifyAllRecordIDs` (`SeedData.swift:36-58`) repairs that on every launch for 21 model types.
@@ -64,6 +71,8 @@ All of these live in `Anchor/Models/`. In the table, "events" are records that o
 | Activity history | `ActivityCompletionEvent` (ActivityEvents.swift) | Planned vs actual activity, corrections |
 | Notifications | `NotificationPreferences`, `NotificationEvent`, `ActionEvent` (NotificationOutcomes.swift) | One preferences row is ensured at launch. Outcomes go into the two event models. |
 | Suggestions | `RoutineSuggestionRecord`, `SuggestionResponseEvent`, `LearnedPreference`, `SuggestionPreferences` (SuggestionModels.swift) | `rollbackJSON` stored for reversibility |
+| Status (V2) | `StatusEvent` (StatusEvent.swift) | Kind, custom title, `startedAt`, optional `expectedEndAt` and `endedAt`, optional `timeBlockID`. Open when `endedAt == nil`; at most one is open. |
+| Sleep (V2) | `SleepSchedule` (SleepSchedule.swift) | One live row: bedtime, wake, minimum sleep, wind-down, max late shift. `plan` gives the pure `SleepPlan`. |
 
 The full list of fields with their types and defaults is in the source. This table is kept short on purpose so it does not drift out of date.
 
@@ -76,6 +85,9 @@ The full list of fields with their types and defaults is in the source. This tab
 | `RoutineRepository` ext. | RoutineStep, RoutineCompletionEvent |
 | `ActivityEventRepository` ext. | ActivityCompletionEvent, ScheduleChangeEvent |
 | `SuggestionCoordinator` | SuggestionPreferences, RoutineSuggestionRecord, LearnedPreference, SuggestionResponseEvent |
+| `StatusRepository` ext. (PLAN-005) | StatusEvent; ActivityCompletionEvent when Exercising is set against an exercise block |
+| `NowActions` (PLAN-005) | TimeBlock (extend, done for now, a new block for the rest), ActivityCompletionEvent, StatusEvent (pause/resume), ScheduleChangeEvent (via `updateTimeBlock`) |
+| `SleepSettingsView` | SleepSchedule (through `store.persist`) |
 | `NotificationScheduler` | NotificationPreferences (ensures the row exists, backfills `reminderKey`) |
 | `SeedData` | Exercise, GymScheduleDay, PeriodicTask, DailyChecklistItem, preference rows, backfilled events |
 | Views (direct) | `RootView.createProfile` (UserProfile insert); `TodayView`/`TodayBottomBar` (late-night flag, then `modelContext.save()`) |
@@ -94,6 +106,7 @@ The full list of fields with their types and defaults is in the source. This tab
   - runs `backfillPhase5`, which makes record IDs unique and creates completion events from legacy `lastCompletedDate` values
   - runs `ensureRoutineCatalog`
   - runs `backfillRoutineCompletions`
+  - runs `ensureSleepSchedule` (PLAN-005): creates the one `SleepSchedule` if none exists, taking bedtime from `NotificationPreferences.bedtimeHour/Minute`. After that, the preference's bedtime fields are no longer read (TD-016).
 - The onboarding gate is separate. It checks whether a non-deleted `UserProfile` exists, and seeding never creates a profile.
 
 ## Non-SwiftData state (V)

@@ -117,13 +117,16 @@ struct PlannerEngine {
     ) -> Date? {
         let lateEnd = tonightBusyUntil ?? busyUntil(tonight: now, immovable: occupying)
         let today = occupying + sleepBlocks(now: now, lateEnd: lateEnd, changedAt: nil)
+        let earliest = max(now, notBefore ?? now)
+        // firstFit falls back to a slot before `notBefore`; for new time that is never wanted,
+        // so tomorrow is tried instead.
         if let slot = firstFit(
             duration: duration,
             occupying: today,
             window: usableWindow(on: now, lateEnd: lateEnd),
-            notBefore: max(now, notBefore ?? now),
+            notBefore: earliest,
             latestEnd: deadline
-        ) {
+        ), slot >= earliest {
             return slot
         }
         guard let window = tomorrowWindow(after: now, lateEnd: lateEnd) else { return nil }

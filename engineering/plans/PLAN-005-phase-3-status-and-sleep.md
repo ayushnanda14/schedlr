@@ -1,6 +1,6 @@
 # PLAN-005: Phase 3 — Status, interruptions and sleep-protected replanning
 
-- **Status:** In progress
+- **Status:** Done (device check pending: you)
 - **Created:** 2026-12-06
 - **Approved:** 2026-12-06, by you: "Approve as recommended" (P3-A…P3-G as recommended, including P3-F). Branch `phase-3-status-sleep` from local `main`.
 - **Related:**
@@ -32,16 +32,17 @@ When the day doesn't go to plan, Anchor should say what to do now, and protect s
   - Defaults come from today's bedtime reminder setting on first launch after the update.
   - The bedtime reminder follows it, with one source of truth.
 - [x] **The planner uses the sleep window** (step 3) instead of the fixed 6:00–23:00 day, and never proposes anything inside it.
-- [ ] **Now has a status control.** One tap opens it, a second sets the status. Occupying statuses ask "until about?" with chips (30 min, 1 h, 2 h, Not sure).
-- [ ] **Now has Extend (+15, +30), Pause / Resume and Done for now.** Each is undoable and recorded with actual times.
-- [ ] **Each of these can produce a proposal:** setting an occupying status, extending, resuming after a long pause, or a partial completion with time left.
+- [x] **Now has a status control.** One tap opens it, a second sets the status. Occupying statuses ask "until about?" with chips (30 min, 1 h, 2 h, Not sure).
+- [x] **Now has Extend (+15, +30), Pause / Resume and Done for now.** Each is undoable and recorded with actual times.
+- [x] **Each of these can produce a proposal:** setting an occupying status, extending, resuming after a long pause, or a partial completion with time left.
   - The proposal lists moves and anything that doesn't fit.
   - Deferred items go to a free slot tomorrow after wake time, not to the same clock time.
 - [x] **Stability** (step 4): no proposal for shifts under 15 minutes, and items already moved today aren't moved again without a new trigger.
 - [x] **Brief scenarios 1–6 and 14 pass as deterministic engine tests** (step 4; overrun and "still working" use exception occupancy until M2's status and Extend produce it) with a fixed clock: early finish, overrun, meeting extends, still working, competing activities, deadline at risk, sleep schedule changed.
-- [ ] **UI tests:** set a status, then undo it; extend Now.
-- [ ] **Accessibility QA** of the new controls at AX5, in dark mode and with VoiceOver labels.
-- [ ] Unit tests stay green apart from TD-012. **Device check by you.**
+- [x] **UI tests:** set a status, then undo it; extend Now.
+- [x] **Accessibility QA** of the new controls at AX5, in dark mode and with VoiceOver labels (labels checked in code; a VoiceOver run is part of the device check).
+- [x] Unit tests stay green apart from TD-012.
+- [ ] **Device check by you.**
 
 ## Current state (evidence, verified 2026-12-06 at `9ef35f3`)
 
@@ -337,7 +338,30 @@ When the day doesn't go to plan, Anchor should say what to do now, and protect s
     - `testExtendNowThenUndo` (Add 15 min confirms with Undo).
   - **Screenshots:** gallery 04–08 (Now with the wind-down row, the Adjust menu, paused, the Done for now offer, the rest planned). In-memory launch, dark, standard size.
   - **Validation:** 250 tests (243 unit + 7 UI), 247 passed, 1 skipped, 2 failed (TD-012 `CaptureInterpreterTests` only).
+- 2026-12-06, step 8 (QA and close):
+  - **Accessibility pass** (AX5, light and dark, labels from code). Results and screenshots 09–13 are in `docs/accessibility-qa.md`.
+    - **Fixed:** at accessibility sizes the status line stacks "Change" under its text, and the estimate chips become a 2×2 grid, so the selected "Not sure" stays visible.
+    - **Fixed:** Adjust's hint now matches its menu.
+    - **Logged:** TD-017 (undo notice, onboarding title).
+  - **Reviewer agent** on the M2 diff. Fixed, each with a test where it is logic:
+    - **High:** Undo left the Now offer on screen, and tapping it could double-book the rest. Undo now clears the offer, and so does a status change (an ignored offer used to hide proposals).
+    - Resume offered the paused time to whatever was current, not to the paused item. `resume()` now returns the paused block, and the offer appears only if that item is still in Now (`testResumeReportsWhichItemWasPaused`).
+    - Done for now while paused left the break open. It now ends it, and Undo reopens it (`testDoneForNowWhilePausedEndsTheBreakAndUndoReopensIt`).
+    - Undoing Extend left the block locked as taken time. It now counts as extended only while its latest change is the extension (`testUndoingExtendMakesTheItemMovableAgain`). This also removes the midnight cut-off.
+    - Plan it could still book the rest at the minute you stopped late in the evening (the planner's fallback slot). `freeSlot` now refuses a slot before `notBefore` and tries tomorrow (`testTheRestGoesToTomorrowWhenTooLittleIsLeftToday`).
+    - `NowActionError` has readable messages, and a failed undo restore is logged instead of ignored.
+  - **Not fixed, for you to decide (finding 5):** a status set while an item is in Now is recorded against that item, but the planner still treats the item as movable, so "Working" during "Focus block" can propose moving Focus block. It's only a proposal (P3-B holds), and moving is right when the status replaces the item ("In a meeting" during Focus block). Options: leave it, never move the item a status names, or move it only for statuses other than Working, Studying and Exercising.
+  - **Other review notes logged:** TD-018 (a forgotten open status pushes bedtime). `testExtendNowThenUndo` checks the notice, not the restored end; the unit test covers that.
+  - **Validation:** 254 tests (247 unit + 7 UI), 251 passed, 1 skipped, 2 failed (TD-012 only).
+  - **Docs:** PERSISTENCE (V2, bridge, fixtures, rollback, writers), MODULES, DATA_FLOWS (§7 updated, §11 status, §12 Now actions), QUALITY (test inventory), ADR-001 amendment, `docs/accessibility-qa.md`, debt register, change record, CHANGELOG, plans index.
 
 ## Outcome
 
-_(Filled at Done.)_
+- **Delivered:** schema V2 with frozen V1 and a V1 bridge, the sleep schedule and protected window, a planner that works inside it and stays stable, the status control, Now actions with offers, and the wind-down row. Change record: `engineering/changes/2026-12-06-phase-3-status-and-sleep.md`.
+- **Differs from the plan:**
+  - Done for now logs a completion for the time spent; it doesn't create a status.
+  - The rest of a partly done item starts at least 30 minutes after you stop.
+  - The undo notice and onboarding at AX5 were left as TD-017 (they predate Phase 3).
+- **Open question for you:** setting a status while an item is in Now can propose moving that item (review finding 5). See the progress log.
+- **Debt:** TD-014 resolved; TD-016, TD-017, TD-018 added.
+- **Pending:** your device check (a normal day with the status control, one late-work evening, a VoiceOver pass in Now). Back up the device first: the first launch migrates to V2.

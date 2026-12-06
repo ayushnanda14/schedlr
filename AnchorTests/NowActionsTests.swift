@@ -45,6 +45,19 @@ final class NowActionsTests: XCTestCase {
         XCTAssertEqual(now.timeBlock(id: deepWork.id)?.endAt, at(11, 0))
     }
 
+    func testUndoingExtendMakesTheItemMovableAgain() throws {
+        let setup = store(at: 9, 0)
+        let deepWork = try task("Deep work", 10, 0, minutes: 60, in: setup)
+        let actions = NowActions(store: store(at: 10, 30))
+        let change = try actions.extend(item(deepWork, "Deep work"), byMinutes: 15)
+        let later = store(at: 10, 31)
+        NowActions(store: later).undo(change)
+        try commitment("Call", 10, 45, minutes: 45, in: setup)
+
+        let proposal = try XCTUnwrap(ProposalCoordinator(repository: later, clock: later.clock).makeProposal(now: at(10, 31)))
+        XCTAssertTrue(proposal.changes.map(\.id).contains(deepWork.id), "After Undo the item is no longer taken time")
+    }
+
     func testExtendingAnItemNotYetStartedDoesNotLockIt() throws {
         let setup = store(at: 9, 0)
         let later = try task("Later", 14, 0, minutes: 60, in: setup)
@@ -74,6 +87,29 @@ final class NowActionsTests: XCTestCase {
         XCTAssertNotNil(actions.openBreak, "Undoing Resume reopens the break")
         actions.undo(paused)
         XCTAssertNil(actions.openBreak, "Undoing Pause removes it")
+    }
+
+    func testResumeReportsWhichItemWasPaused() throws {
+        let setup = store(at: 9, 0)
+        let focus = try task("Focus", 10, 30, minutes: 30, in: setup)
+        _ = NowActions(store: store(at: 10, 50)).pause(item(focus, "Focus"))
+
+        let resumed = try XCTUnwrap(NowActions(store: store(at: 11, 20)).resume())
+
+        XCTAssertEqual(resumed.pausedBlockID, focus.id, "The offer goes to Focus, not to what is current at 11:20")
+    }
+
+    func testDoneForNowWhilePausedEndsTheBreakAndUndoReopensIt() throws {
+        let setup = store(at: 8, 0)
+        let prep = try task("Interview prep", 9, 0, minutes: 120, in: setup)
+        _ = NowActions(store: store(at: 9, 30)).pause(item(prep, "Interview prep"))
+        let actions = NowActions(store: store(at: 9, 45))
+
+        let result = try actions.doneForNow(item(prep, "Interview prep"))
+
+        XCTAssertNil(actions.openBreak)
+        actions.undo(result.change)
+        XCTAssertEqual(actions.openBreak?.timeBlockID, prep.id)
     }
 
     func testResumeWithoutABreakDoesNothing() {
@@ -135,6 +171,18 @@ final class NowActionsTests: XCTestCase {
         let rest = try XCTUnwrap(try actions.scheduleRest(of: item(prep, "Interview prep"), minutes: done.remainingMinutes))
 
         XCTAssertEqual(rest.startAt, at(15, 0), "A free afternoon still leaves the remainder gap")
+    }
+
+    func testTheRestGoesToTomorrowWhenTooLittleIsLeftToday() throws {
+        let setup = store(at: 8, 0)
+        let prep = try task("Interview prep", 20, 30, minutes: 60, in: setup)
+        let now = store(at: 21, 0)
+        let actions = NowActions(store: now)
+        let done = try actions.doneForNow(item(prep, "Interview prep"))
+
+        let rest = try XCTUnwrap(try actions.scheduleRest(of: item(prep, "Interview prep"), minutes: done.remainingMinutes))
+
+        XCTAssertEqual(rest.startAt, at(7, 0, day: 11), "Wind-down at 21:45 leaves no room after the gap; never back at 21:00")
     }
 
     func testTheRestGoesToTomorrowWhenTodayIsFull() throws {

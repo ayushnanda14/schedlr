@@ -22,6 +22,23 @@ Seen, but left as is:
 - At AX5 the tracked section labels ("ALSO TODAY · DAY") are large and wrap. They are still readable, so they are not capped.
 - Settings, Notifications and Insights rows use the system font inside `Form`, while custom screens use Lato. The rows stay legible; aligning them is optional polish.
 
+## Phase 3 pass (PLAN-005), 2026-12-06
+
+In-memory `-ui-testing` launch on iPhone 17 (iOS 26.5). The simulator's settings were put back afterwards (Large text, dark). Screenshots: `engineering/plans/PLAN-005-gallery/09`–`13`.
+
+- **AX5:**
+  - Now's actions stack (Done, Adjust, Not this) and the Adjust menu scrolls. The wind-down row wraps.
+  - **Fixed:** the status line squeezed its text into a narrow column beside "Change". At accessibility sizes it now stacks "Change" underneath, and Resume and the check-in buttons move to the leading edge.
+  - **Fixed:** the "Until about?" chips scrolled sideways, which hid the selected "Not sure". At accessibility sizes they are a 2×2 grid.
+  - **Open (TD-017):** the undo notice and onboarding title, both from before Phase 3.
+- **Dark and light:** checked Now, the paused status line, the Adjust menu, the status sheet and the offers in both. The selected chip has an `accentStrong` outline, so it reads in dark mode.
+- **VoiceOver labels (from code; VoiceOver itself wasn't run in the simulator):**
+  - Status line: "Status: Working" or "Status not set", the time detail as its value, hint "Opens the status list".
+  - Chips: "Until about 1 h", value Selected or Not selected, and the selected trait.
+  - Adjust's hint matches its menu ("Add time, pause, stop for now, or edit", or "Edit or move" for items without a block).
+  - Offers and the wind-down row are combined elements from the shared kit.
+- **Still to check on a device:** VoiceOver order and announcements in Now while a status is set.
+
 ## Checklist for future passes
 
 ### Dynamic Type
@@ -62,9 +79,10 @@ Not seen in this pass: the weight chart with two or more weigh-ins, and House ta
   - `plan.workout`, `nutrition.save`
   - `history.root`, `history.range`, `history.heatmap`, `history.summaries`, `history.cadence`, `history.workout`, `history.schedule`, `history.reflections`, `history.empty`, `history.filter.*`
 - Set inline:
+  - Status and Now actions (PLAN-005): `today.status`, `today.status.stillGoing`, `today.status.end`, `today.status.resume`, `status.estimate.30/60/120/notSure`, `status.kind.<raw>`, `status.customTitle`, `status.customSet`, `status.end`, `today.adjustCurrent`, `today.nowOffer`, `today.windDown`
   - Today: `today.glance`, `today.mode`, `today.remindersOff`, `today.completeCurrent`, `today.correctCurrent`, `today.lateNight`, `today.logLifts`, `today.captureNotice`, `today.emptyCapture`
   - Progress: `progress.glance`, `progress.insights`
   - Capture: `capture.text`, `capture.save`, `capture.saveCommitment`, `capture.saveTask`, `capture.editDetails`, `capture.cancel`
   - Other: `undo.banner`, `onboarding.continue`
 
-UI tests run with `-ui-testing` (in-memory store, no reminder scheduling). See `AnchorUITests/AnchorUITests.swift`.
+UI tests run with `-ui-testing` (in-memory store, no reminder scheduling). Add `-ui-testing-current-block` for a task in progress in Now. See `AnchorUITests/AnchorUITests.swift`.

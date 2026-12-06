@@ -349,6 +349,8 @@ struct TodayView: View {
         if let token = undoCoordinator.token {
             AnchorNotice(systemImage: "arrow.uturn.backward", message: token.message, tone: .accent, actionTitle: "Undo") {
                 undoCoordinator.undo(using: store)
+                // An offer follows the action just undone; acting on it now would double-book.
+                nowOffer = nil
                 refreshProposal()
                 refreshSuggestion()
             }
@@ -463,7 +465,9 @@ struct TodayView: View {
                 Text("Adjust")
             }
             .buttonStyle(.anchorSecondary)
-            .accessibilityHint("Add time, pause, stop for now, or edit")
+            .accessibilityHint(item.timeBlockID != nil && item.kind != .buffer
+                ? "Add time, pause, stop for now, or edit"
+                : "Edit or move")
             .accessibilityIdentifier("today.adjustCurrent")
             if item.kind != .buffer {
                 Menu {
@@ -713,7 +717,8 @@ struct TodayView: View {
             ? "Resumed"
             : "Resumed after \(TodayFormat.duration(minutes: result.pausedMinutes))"
         registerNowUndo(result.change, message: message)
-        if let item, result.pausedMinutes >= 5 {
+        // Offer the paused time only to the item that was paused, if it is still the one in Now.
+        if let item, let paused = result.pausedBlockID, item.timeBlockID == paused, result.pausedMinutes >= 5 {
             nowOffer = .extend(item: item, minutes: result.pausedMinutes)
         }
     }
@@ -771,6 +776,7 @@ struct TodayView: View {
     private func registerStatusUndo(_ change: StatusChange, message: String) {
         guard !change.isEmpty else { return }
         undoCoordinator.register(UndoToken(message: message, kind: .status(change)))
+        nowOffer = nil
         captureNotice = nil
         refreshProposal()
         Haptics.light()

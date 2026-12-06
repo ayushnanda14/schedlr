@@ -15,9 +15,10 @@ Labels: V = Verified · D = Documented · P = Proposed · U = Unknown. Paths are
 
 | Component | Source | Responsibility | Tests | Label |
 |---|---|---|---|---|
+| `SleepPlan` / `SleepWindow` | `Domain/SleepWindow.swift` | Tonight's protected sleep (wind-down, bedtime, wake) from the schedule and when work ends; late work moves bedtime, then wake. Also the plannable day. PLAN-005. | SleepWindowTests | V |
 | `AnchorClock` | `Domain/AnchorClock.swift` | Injectable clock and calendar. `SystemAnchorClock` for the app, `FixedAnchorClock` for tests. | used by most coordinator tests | V |
 | `AvailabilityCalculator` | `Domain/AvailabilityCalculator.swift` | Day window, occupied blocks, padding around fixed items, schedule pressure, protected buffers. | AvailabilityCalculatorTests | V |
-| `PlannerEngine` (+ `Planning.swift`) | `Domain/PlannerEngine.swift` | Rule-based replan → `PlanProposal?` | PlannerEngineTests | V |
+| `PlannerEngine` (+ `Planning.swift`) | `Domain/PlannerEngine.swift` | Rule-based replan → `PlanProposal?` (moves plus `unfit`). Works inside the sleep window; defers to tomorrow after wake; 15-min threshold and one move per trigger (`PlanningHistory`). `freeSlot` finds a slot for a remainder. | PlannerEngineTests, ReplanningScenarioTests | V |
 | `CaptureInterpreter` (+ `CaptureDraft.swift`) | `Domain/CaptureInterpreter.swift` | Local regex parsing of free text into a draft. Keeps edits the user already made. No NLP, LLM or network. | CaptureInterpreterTests | V |
 | `ObservationEngine` | `Domain/ObservationEngine.swift` | Turns facts into `[RoutineObservation]`. | ObservationEngineTests | V |
 | `SuggestionEngine` (+ `SuggestionDomain.swift`) | `Domain/SuggestionEngine.swift` | Turns observations into `RoutineSuggestion?`, with evidence and confidence bands. | indirectly via SuggestionCoordinatorTests | V |
@@ -35,14 +36,16 @@ Labels: V = Verified · D = Documented · P = Proposed · U = Unknown. Paths are
 | `ScheduleRepository` | `Services/ScheduleRepository.swift` | Protocol plus extension on the store: Activity, PlanTask, TimeBlock, ScheduleConstraint, DayException, ScheduleChangeEvent. | V |
 | `RoutineRepository` | `Services/RoutineRepository.swift` | Extension: RoutineStep catalog, routine completions, legacy UserDefaults backfill. | V |
 | `ActivityEventRepository` | `Services/ActivityEventRepository.swift` | Extension: ActivityCompletionEvent, current-activity corrections. | V |
-| `SeedData` | `Services/SeedData.swift` | Seeds on first launch and runs idempotent backfills on every launch. | V |
+| `SeedData` | `Services/SeedData.swift` | Seeds on first launch and runs idempotent backfills on every launch (including `ensureSleepSchedule`). | V |
+| `StatusRepository` | `Services/StatusRepository.swift` | Extension: current status, start (ends the previous one), end, "still going", undo. `StatusChange` describes one action for undo. PLAN-005. | V (StatusRepositoryTests) |
 
 ## Coordinators and composers
 
 | Component | Source | Kind | Responsibility | Label |
 |---|---|---|---|---|
 | `CaptureCoordinator` | `Services/CaptureCoordinator.swift` | struct, created per call | Confirms, updates, removes and shifts timeline items. | V |
-| `ProposalCoordinator` | `Services/ProposalCoordinator.swift` | struct | Makes, applies and undoes plan proposals. Reports current pressure. | V |
+| `ProposalCoordinator` | `Services/ProposalCoordinator.swift` | struct | Makes, applies and undoes plan proposals. Reports current pressure. Since PLAN-005: open statuses and an extended in-progress block count as taken time, `tonight(now:)` gives the sleep window, `slotForRemainder` plans the rest of a partly done item. | V (ProposalCoordinatorTests, ReplanningScenarioTests) |
+| `NowActions` | `Services/NowActions.swift` | `@MainActor` struct over the store | Extend, pause/resume, done for now, schedule the rest, undo (`NowActionChange`). `NowOffer` is the follow-up Today offers. PLAN-005. | V (NowActionsTests) |
 | `SuggestionCoordinator` | `Services/SuggestionCoordinator.swift` | struct over the store | Evaluates, accepts, dismisses and undoes suggestions. Learned preferences. | V |
 | `UndoCoordinator` | `Services/UndoCoordinator.swift` | `@Observable` class, owned by RootView | Holds one `UndoToken` and undoes through the coordinators. | V |
 | `TodayComposer` | `Services/TodayComposer.swift` | enum/static | Builds `TodaySnapshot` from schedule models. | V |
@@ -69,7 +72,8 @@ Labels: V = Verified · D = Documented · P = Proposed · U = Unknown. Paths are
 | Today | `TodayView.swift` (+ `TodayBottomBar`), `SmartTodayList.swift`, `Components/*`, `Capture/*`; snapshot logic in `Domain/TodaySnapshot.swift` (`TodayGlance`, `TodayFormat`) | `@Query`, store, UndoCoordinator, capture presentation. Also calls `modelContext.save()` directly for late-night mode. | V |
 | Plan | `Plan/PlanHomeView.swift` → Workout (`Workout/WorkoutView.swift`, `ExerciseLogCard.swift`, `ExerciseHistoryView.swift`, `Components/CompactGymLogger.swift`), `NutritionView.swift`, `SkincareView.swift`, House tasks (`TasksView.swift`, `PeriodicTaskRow.swift`) | `@Query` plus store | V |
 | Progress | `Progress/ProgressHomeView.swift` → `HistoryView.swift` (glance, weight detail sheet with a Chart, heatmap, history) → `InsightsView.swift`; weight math in `Domain/WeightTrend.swift` | store; `@Query` for weigh-ins in History and for Insights | V |
-| Settings | `SettingsView.swift`, `NotificationSettingsView.swift` | `@Query`, modelContext, store | V |
+| Status (PLAN-005) | `StatusSheet.swift` (`StatusLine`, `StatusSheet`) | values and callbacks from `TodayView` | V |
+| Settings | `SettingsView.swift`, `NotificationSettingsView.swift`, `SleepSettingsView.swift` | `@Query`, modelContext, store | V |
 | Onboarding | `OnboardingView.swift` | none; sends results back through a callback | V |
 | Debug only | `Debug/ComponentGallery.swift` (Settings → Design gallery, or `-anchor-gallery <page>`) | none | V |
 
@@ -83,7 +87,8 @@ Labels: V = Verified · D = Documented · P = Proposed · U = Unknown. Paths are
 | `AnchorFont` | `Theme/AnchorFont.swift` | Lato that scales with Dynamic Type (`relativeTo:`). Falls back to the system font. | V |
 | `AnchorChrome` / `AnchorTheme` | `Theme/AnchorChrome.swift` | Hairlines, fields, compact actions, view modifiers (`anchorTabRoot`, `anchorSegmentedPicker`), UIKit appearance. | V |
 | `AnchorComponents` | `Theme/AnchorComponents.swift` | The editorial kit: buttons, section headers, rows, time blocks, Now, notices, metrics, detail sheet, empty state, page header, forms. See `docs/design-system.md`. | V |
-| `LaunchMode` | `Utilities/LaunchMode.swift` | `isUITesting`: true only in DEBUG builds launched with `-ui-testing`. | V |
+| `LaunchMode` | `Utilities/LaunchMode.swift` | `isUITesting`: true only in DEBUG builds launched with `-ui-testing`. `seedsCurrentBlock`: also needs `-ui-testing-current-block`. | V |
+| `UITestFixtures` | `Utilities/UITestFixtures.swift` | DEBUG only. Adds a "Focus block" in progress to the in-memory UI-test store (precondition: `isUITesting`). | V |
 | `Calendar+Day`, `GymDay`, `TodayGrouping`/`DayPeriod` | `Utilities/` | Day helpers, weekday → split, grouping by morning, day and evening. | V |
 | `DayScopedFlag` | `Utilities/DayScopedFlag.swift` | Legacy day-scoped UserDefaults flags. Only read by the backfill now. | V |
 | `PreviewContainer`, `Haptics` | `Utilities/` | In-memory preview data and haptic feedback. | V |

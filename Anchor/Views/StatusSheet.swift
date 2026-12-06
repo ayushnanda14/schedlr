@@ -11,6 +11,8 @@ struct StatusLine: View {
     var onEnd: () -> Void
     var onResume: () -> Void = {}
 
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+
     private var needsCheckIn: Bool {
         guard let status, status.kind.occupiesTime, let end = status.expectedEndAt else { return false }
         return end <= now
@@ -19,7 +21,12 @@ struct StatusLine: View {
     var body: some View {
         VStack(alignment: .leading, spacing: AnchorSpacing.xs) {
             Button(action: onOpen) {
-                HStack(spacing: AnchorSpacing.sm) {
+                // At accessibility sizes "Change" beside the text squeezes it into a narrow
+                // column, so it goes underneath instead.
+                let layout = dynamicTypeSize.isAccessibilitySize
+                    ? AnyLayout(VStackLayout(alignment: .leading, spacing: AnchorSpacing.xs))
+                    : AnyLayout(HStackLayout(spacing: AnchorSpacing.sm))
+                layout {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(status?.title ?? "What are you doing?")
                             .font(status == nil ? AnchorFont.subheadline : AnchorFont.subheadlineEmphasized)
@@ -30,12 +37,14 @@ struct StatusLine: View {
                                 .foregroundStyle(AnchorColor.textSecondary)
                         }
                     }
-                    Spacer(minLength: AnchorSpacing.sm)
+                    if !dynamicTypeSize.isAccessibilitySize {
+                        Spacer(minLength: AnchorSpacing.sm)
+                    }
                     Text(status == nil ? "Set" : "Change")
                         .font(AnchorFont.subheadlineEmphasized)
                         .foregroundStyle(AnchorColor.accentStrong)
                 }
-                .frame(minHeight: 44)
+                .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
@@ -48,22 +57,34 @@ struct StatusLine: View {
 
             if status?.kind == .onBreak {
                 HStack {
-                    Spacer(minLength: 0)
+                    if !dynamicTypeSize.isAccessibilitySize { Spacer(minLength: 0) }
                     AnchorCompactActionButton(title: "Resume", action: onResume)
                         .accessibilityIdentifier("today.status.resume")
+                    if dynamicTypeSize.isAccessibilitySize { Spacer(minLength: 0) }
                 }
             }
 
             if needsCheckIn, let status {
-                HStack(spacing: AnchorSpacing.xs) {
-                    Text("Still \(status.kind == .runningLate ? "on the way" : "going")?")
-                        .font(AnchorFont.footnote)
-                        .foregroundStyle(AnchorColor.attention)
-                    Spacer(minLength: 0)
+                let question = Text("Still \(status.kind == .runningLate ? "on the way" : "going")?")
+                    .font(AnchorFont.footnote)
+                    .foregroundStyle(AnchorColor.attention)
+                let buttons = Group {
                     AnchorCompactActionButton(title: "+30 min") { onStillGoing(30) }
                         .accessibilityIdentifier("today.status.stillGoing")
                     AnchorCompactActionButton(title: "Done", isProminent: false, action: onEnd)
                         .accessibilityIdentifier("today.status.end")
+                }
+                if dynamicTypeSize.isAccessibilitySize {
+                    VStack(alignment: .leading, spacing: AnchorSpacing.xs) {
+                        question
+                        HStack(spacing: AnchorSpacing.xs) { buttons }
+                    }
+                } else {
+                    HStack(spacing: AnchorSpacing.xs) {
+                        question
+                        Spacer(minLength: 0)
+                        buttons
+                    }
                 }
             }
         }
@@ -88,6 +109,7 @@ struct StatusSheet: View {
     var onEnd: () -> Void
 
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @State private var minutes: Int?
     @State private var customTitle = ""
     @State private var enteringCustom = false
@@ -152,28 +174,39 @@ struct StatusSheet: View {
         .presentationDetents([.large])
     }
 
+    /// One scrolling row; at accessibility sizes a 2×2 grid, so the selected chip (Not sure,
+    /// last) is never scrolled out of sight.
+    @ViewBuilder
     private var estimateChips: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: AnchorSpacing.xs) {
-                ForEach(Self.estimates, id: \.label) { estimate in
-                    let selected = minutes == estimate.minutes
-                    Button {
-                        minutes = estimate.minutes
-                    } label: {
-                        Text(estimate.label)
-                            .font(AnchorFont.captionEmphasized)
-                            .padding(.horizontal, 12)
-                            .frame(minHeight: 44)
-                            .anchorChoiceChip(selected: selected)
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel("Until about \(estimate.label)")
-                    .accessibilityValue(selected ? "Selected" : "Not selected")
-                    .accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)
-                    .accessibilityIdentifier("status.estimate.\(estimate.minutes.map(String.init) ?? "notSure")")
+        if dynamicTypeSize.isAccessibilitySize {
+            LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: AnchorSpacing.xs) {
+                ForEach(Self.estimates, id: \.label) { estimateChip($0, fillsWidth: true) }
+            }
+        } else {
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: AnchorSpacing.xs) {
+                    ForEach(Self.estimates, id: \.label) { estimateChip($0, fillsWidth: false) }
                 }
             }
         }
+    }
+
+    private func estimateChip(_ estimate: (label: String, minutes: Int?), fillsWidth: Bool) -> some View {
+        let selected = minutes == estimate.minutes
+        return Button {
+            minutes = estimate.minutes
+        } label: {
+            Text(estimate.label)
+                .font(AnchorFont.captionEmphasized)
+                .padding(.horizontal, 12)
+                .frame(maxWidth: fillsWidth ? .infinity : nil, minHeight: 44)
+                .anchorChoiceChip(selected: selected)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Until about \(estimate.label)")
+        .accessibilityValue(selected ? "Selected" : "Not selected")
+        .accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)
+        .accessibilityIdentifier("status.estimate.\(estimate.minutes.map(String.init) ?? "notSure")")
     }
 
     private func statusRow(_ kind: StatusKind) -> some View {

@@ -77,10 +77,12 @@ Each flow below lists the trigger, who owns the state, the operation, what is re
 ## 7. Schedule pressure → replan proposal → apply/undo (V)
 
 1. **Proposal.** `TodayView` asks `ProposalCoordinator` for pressure (`AvailabilityCalculator`) and for a proposal (`PlannerEngine.propose`).
+   - **Since PLAN-005:** the day runs from wake to wind-down (`SleepWindow`), not 6:00–23:00. Open statuses and an extended in-progress block are taken time. Deferred items go to the first free slot tomorrow after wake. Items with no slot are listed as `unfit` ("doesn't fit").
+   - **Stability:** no proposal for shifts under 15 minutes, and an item moved by an accepted proposal isn't moved again until a newer trigger (a status, an extension, a sleep-schedule change).
 2. **Review.** `ScheduleChangePreview` shows the proposal. The user explicitly applies or dismisses it.
 3. **Apply.** Applying writes the TimeBlock changes and `ScheduleChangeEvent`s, and returns an `UndoToken`. Undo reverses it through the coordinator.
 - **Auto-apply.** None was found on this path. Other paths: U, see SYSTEM.md.
-- **Tests:** `PlannerEngineTests`, `AvailabilityCalculatorTests`, `ProposalCoordinatorTests` (1 test).
+- **Tests:** `PlannerEngineTests`, `AvailabilityCalculatorTests`, `ProposalCoordinatorTests`, `ReplanningScenarioTests` (brief scenarios 1–6 and 14), `SleepWindowTests`.
 
 ## 8. Evidence-based suggestions (V)
 
@@ -143,6 +145,26 @@ Each flow below lists the trigger, who owns the state, the operation, what is re
 - **Source.** `HistoryView` calls `store.historySnapshot` and `heatmapCounts`. These use `HistoryInsightQuery`, which works on Sendable value inputs built from the completion and activity events.
 - **Filtering.** `HistoryComposer` filters the entries.
 - **Tests:** `HistoryInsightQueryTests`, `RoutineHistoryTests`.
+
+## 11. Status → occupancy → proposal (V, PLAN-005)
+
+1. **Set.** Today's `StatusLine` opens `StatusSheet`. One tap on a status calls `startStatus` (`StatusRepository`), which ends any open status and inserts a `StatusEvent`. Occupying statuses get `expectedEndAt` from the chip; "Not sure" is 60 minutes.
+2. **Occupancy.** `ProposalCoordinator` reads statuses overlapping the day. Each open occupying status is busy from its start to its estimate (at least until now). Breaks are not busy time; running late is.
+3. **Proposal.** Today refreshes the proposal. Anything that collides is proposed later, or listed as not fitting. Nothing moves until you Accept (P3-B).
+4. **Check-in.** Once the estimate passes, the line asks "Still going?" (+30 min / Done).
+5. **Undo.** Every action registers `UndoToken.Kind.status(StatusChange)`, which restores exactly: the started status is soft-deleted, an ended one reopens, an estimate goes back.
+- Exercising set against an exercise block logs that block done (undone with it).
+- **Tests:** `StatusRepositoryTests` (14), UI test `testSetAStatusThenUndo`.
+
+## 12. Now actions (V, PLAN-005)
+
+From Now's Adjust menu (`TodayView` → `NowActions`):
+- **Extend** (+15/+30) moves the block's end (`ScheduleChangeEvent` reason "Extended"). While you're in it, the block is immovable, so what comes next is proposed later.
+- **Pause** starts a Break status against the item. **Resume** ends it; after 5 min or more, Today offers to add the paused time (`NowOffer.extend`).
+- **Done for now** ends the block now and logs it done for the time spent. With 5 min or more left, Today offers "Plan it" (`NowOffer.scheduleRest`), which creates a block for the rest in the first free slot at least 30 min later (`slotForRemainder`), today or tomorrow after wake, never past the task's deadline.
+- Each action registers `UndoToken.Kind.nowAction(NowActionChange)`: block times, completion, status and created block are all reversed.
+- **Wind-down row:** Later shows tonight's wind-down, bedtime and wake from `ProposalCoordinator.tonight(now:)`.
+- **Tests:** `NowActionsTests` (14), UI test `testExtendNowThenUndo`.
 
 ## Not traced (U)
 

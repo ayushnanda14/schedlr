@@ -52,11 +52,14 @@ struct NowActions {
         return status
     }
 
-    /// Ends the break. Returns the paused minutes, which the UI offers to add with `extend`.
-    func resume() -> (change: NowActionChange, pausedMinutes: Int)? {
+    /// Ends the break. Returns the paused minutes, which the UI offers to add with `extend`, and
+    /// the block that was paused (nil for a break set without one), so the offer goes to that
+    /// item and not to whatever is current now.
+    func resume() -> (change: NowActionChange, pausedMinutes: Int, pausedBlockID: UUID?)? {
         guard let pause = openBreak else { return nil }
         let paused = max(Int(store.clock.now.timeIntervalSince(pause.startedAt) / 60), 0)
-        return (NowActionChange(status: store.endCurrentStatus()), paused)
+        let blockID = pause.timeBlockID
+        return (NowActionChange(status: store.endCurrentStatus()), paused, blockID)
     }
 
     /// Stops the item now and logs it done for the time spent. Returns the minutes that were
@@ -72,6 +75,10 @@ struct NowActions {
         var done = item
         done.endAt = now
         var change = NowActionChange(blockID: block.id, beforeStartAt: before.0, beforeEndAt: before.1)
+        // Stopping a paused item ends its break too, so Now doesn't keep offering Resume.
+        if let pause = openBreak, pause.timeBlockID == block.id {
+            change.status = store.endCurrentStatus()
+        }
         if case .completed = store.logActivityCompletion(item: done) {
             change.completionEventID = store.latestActivityEvent(kind: .completed, matching: done)?.id
         }
@@ -110,7 +117,11 @@ struct NowActions {
            let block = store.timeBlock(id: id),
            let start = change.beforeStartAt,
            let end = change.beforeEndAt {
-            try? store.updateTimeBlock(block, startAt: start, endAt: end, reason: Self.undoReason, provenance: nil)
+            do {
+                try store.updateTimeBlock(block, startAt: start, endAt: end, reason: Self.undoReason, provenance: nil)
+            } catch {
+                AnchorLog.persistenceFailure("undo Now action: restore block times", error)
+            }
         }
         if let status = change.status {
             store.undoStatusChange(status)
@@ -123,9 +134,16 @@ struct NowActions {
     }
 }
 
-enum NowActionError: Error, Equatable {
+enum NowActionError: LocalizedError, Equatable {
     case notExtendable
     case notInProgress
+
+    var errorDescription: String? {
+        switch self {
+        case .notExtendable: return "This item can't be extended."
+        case .notInProgress: return "That works only while an item is in progress."
+        }
+    }
 }
 
 /// A follow-up Today offers after a Now action. Nothing happens unless you tap it (P3-B).
