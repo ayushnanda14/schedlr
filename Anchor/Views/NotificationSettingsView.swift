@@ -9,7 +9,15 @@ struct NotificationSettingsView: View {
     @State private var status: NotificationStatus?
     @Query(filter: #Predicate<NotificationPreferences> { $0.isDeleted == false }) private var preferences: [NotificationPreferences]
 
+    @Query(filter: #Predicate<SleepSchedule> { $0.isDeleted == false }, sort: \SleepSchedule.createdAt)
+    private var sleepSchedules: [SleepSchedule]
+
     private var prefs: NotificationPreferences? { preferences.first }
+
+    private var windDownTime: String {
+        let start = (sleepSchedules.first?.plan ?? SleepPlan.default).windDownStart
+        return String(format: "%02d:%02d", start.hour, start.minute)
+    }
 
     var body: some View {
         AnchorForm {
@@ -147,14 +155,12 @@ struct NotificationSettingsView: View {
 
             Toggle("Bedtime wind-down", isOn: boolBinding(\.bedtimeEnabled, on: prefs))
             if prefs.bedtimeEnabled {
-                DatePicker(
-                    "Bedtime",
-                    selection: timeBinding(
-                        hour: intBinding(\.bedtimeHour, on: prefs),
-                        minute: intBinding(\.bedtimeMinute, on: prefs)
-                    ),
-                    displayedComponents: .hourAndMinute
-                )
+                // One source of bedtime (PLAN-005): the reminder follows the sleep schedule.
+                NavigationLink {
+                    SleepSettingsView()
+                } label: {
+                    LabeledContent("Fires at wind-down", value: windDownTime)
+                }
             }
 
             Toggle("Periodic tasks", isOn: boolBinding(\.periodicTasksEnabled, on: prefs))

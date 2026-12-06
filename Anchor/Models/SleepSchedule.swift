@@ -40,3 +40,17 @@ final class SleepSchedule {
 }
 
 extension SleepSchedule: SyncableRecord {}
+
+extension SleepSchedule {
+    var plan: SleepPlan {
+        SleepPlan(
+            bedtimeHour: bedtimeHour,
+            bedtimeMinute: bedtimeMinute,
+            wakeHour: wakeHour,
+            wakeMinute: wakeMinute,
+            minimumSleepMinutes: max(240, minimumSleepMinutes),
+            windDownMinutes: max(0, windDownMinutes),
+            maxLateShiftMinutes: max(0, maxLateShiftMinutes)
+        )
+    }
+}

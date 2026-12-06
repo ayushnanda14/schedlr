@@ -105,6 +105,7 @@ enum NotificationScheduler {
 
         let profile = fetchFirst(UserProfile.self, context: context)
         let preferences = fetchFirst(NotificationPreferences.self, context: context)
+        let sleep = ((try? context.fetch(FetchDescriptor<SleepSchedule>())) ?? []).first { !$0.isDeleted }?.plan
         let schedule = ((try? context.fetch(FetchDescriptor<GymScheduleDay>())) ?? []).filter { !$0.isDeleted }
         let tasks = ((try? context.fetch(FetchDescriptor<PeriodicTask>())) ?? []).filter { !$0.isDeleted }
 
@@ -117,6 +118,7 @@ enum NotificationScheduler {
         await refresh(
             profile: profile,
             preferences: preferences,
+            sleep: sleep,
             schedule: schedule,
             tasks: tasks,
             blocks: timelineBlocks(in: horizon, context: context, skipEvents: events),
@@ -131,6 +133,7 @@ enum NotificationScheduler {
     static func refresh(
         profile: UserProfile?,
         preferences: NotificationPreferences?,
+        sleep: SleepPlan? = nil,
         schedule: [GymScheduleDay],
         tasks: [PeriodicTask],
         blocks: [TimelineBlockReminder] = [],
@@ -144,7 +147,13 @@ enum NotificationScheduler {
         guard !LaunchMode.isUITesting else { return }
         let planner = NotificationPlanner(calendar: calendar)
         let taskReminders = tasks.map { taskReminder($0, now: now, calendar: calendar) }
-        let snapshot = preferences?.snapshot ?? .default
+        var snapshot = preferences?.snapshot ?? .default
+        // The sleep schedule is the one source of bedtime (PLAN-005): the wind-down reminder fires
+        // at bedtime minus the wind-down.
+        if let sleep {
+            snapshot.bedtimeHour = sleep.windDownStart.hour
+            snapshot.bedtimeMinute = sleep.windDownStart.minute
+        }
         let planned: [PlannedNotification]
         if let profile, let preferences, preferences.anyEnabled {
             planned = planner.plan(

@@ -28,6 +28,35 @@ final class SeedDataTests: XCTestCase {
         XCTAssertEqual(try count(UserProfile.self), 0, "Seeding must not create a profile; onboarding does")
     }
 
+    func testSleepScheduleTakesBedtimeFromTheExistingReminder() throws {
+        let prefs = NotificationPreferences()
+        prefs.bedtimeHour = 23
+        prefs.bedtimeMinute = 15
+        context.insert(prefs)
+        try context.save()
+
+        try SeedData.seedIfNeeded(context: context)
+        try SeedData.seedIfNeeded(context: context)
+
+        let schedules = try context.fetch(FetchDescriptor<SleepSchedule>())
+        XCTAssertEqual(schedules.count, 1, "Backfill runs once")
+        XCTAssertEqual(schedules.first?.bedtimeHour, 23)
+        XCTAssertEqual(schedules.first?.bedtimeMinute, 15)
+        XCTAssertEqual(schedules.first?.wakeHour, 7)
+        XCTAssertEqual(schedules.first?.minimumSleepMinutes, 420)
+    }
+
+    func testSleepScheduleClampsStoredValues() throws {
+        let schedule = SeedData.ensureSleepSchedule(in: context)
+        schedule.minimumSleepMinutes = 30
+        schedule.windDownMinutes = -10
+        schedule.maxLateShiftMinutes = -5
+        let plan = schedule.plan
+        XCTAssertEqual(plan.minimumSleepMinutes, 240)
+        XCTAssertEqual(plan.windDownMinutes, 0)
+        XCTAssertEqual(plan.maxLateShiftMinutes, 0)
+    }
+
     func testSeedingAgainAddsNothing() throws {
         try SeedData.seedIfNeeded(context: context)
         let before = try snapshot()

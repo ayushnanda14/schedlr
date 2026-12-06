@@ -6,6 +6,8 @@ struct SettingsView: View {
     @Environment(LocalSwiftDataStore.self) private var store
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Query(filter: #Predicate<UserProfile> { $0.isDeleted == false }) private var profiles: [UserProfile]
+    @Query(filter: #Predicate<SleepSchedule> { $0.isDeleted == false }, sort: \SleepSchedule.createdAt)
+    private var sleepSchedules: [SleepSchedule]
     @Query(filter: #Predicate<NotificationPreferences> { $0.isDeleted == false }) private var preferences: [NotificationPreferences]
     @Query(
         filter: #Predicate<GymScheduleDay> { $0.isDeleted == false },
@@ -28,6 +30,7 @@ struct SettingsView: View {
                     modeSection(profile)
                 }
 
+                sleepSection
                 gymScheduleSection
                 cadenceSection
                 notificationsSection
@@ -99,6 +102,29 @@ struct SettingsView: View {
             }
             .anchorSegmentedPicker()
         }
+    }
+
+    private var sleepSection: some View {
+        AnchorFormSection("Sleep") {
+            NavigationLink {
+                SleepSettingsView()
+            } label: {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("Sleep schedule")
+                    if let sleep = sleepSchedules.first {
+                        Text(sleepSummary(sleep))
+                            .font(AnchorFont.footnote)
+                            .foregroundStyle(AnchorColor.textSecondary)
+                    }
+                }
+            }
+        }
+    }
+
+    private func sleepSummary(_ sleep: SleepSchedule) -> String {
+        let bed = String(format: "%02d:%02d", sleep.bedtimeHour, sleep.bedtimeMinute)
+        let wake = String(format: "%02d:%02d", sleep.wakeHour, sleep.wakeMinute)
+        return "\(bed)–\(wake) · at least \(TodayFormat.duration(minutes: sleep.minimumSleepMinutes))"
     }
 
     private var gymScheduleSection: some View {

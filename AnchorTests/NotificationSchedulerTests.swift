@@ -396,6 +396,29 @@ final class NotificationSchedulerTests: XCTestCase {
         XCTAssertEqual(block.fireAt, Self.date(year: 2026, month: 9, day: 10, hour: 10, minute: 50))
     }
 
+    /// PLAN-005 P3-D: the bedtime reminder fires at the start of wind-down (bedtime − wind-down).
+    func testBedtimeReminderFiresAtSleepWindDown() async throws {
+        context.insert(UserProfile(currentMode: .normal))
+        let preferences = NotificationPreferences()
+        preferences.gymEnabled = false
+        preferences.movementEnabled = false
+        preferences.periodicTasksEnabled = false
+        preferences.blockRemindersEnabled = false
+        preferences.bedtimeEnabled = true
+        context.insert(preferences)
+        let sleep = SleepSchedule()
+        sleep.bedtimeHour = 23
+        sleep.bedtimeMinute = 0
+        sleep.windDownMinutes = 60
+        context.insert(sleep)
+        try context.save()
+
+        await NotificationScheduler.refresh(context: context, center: center, now: now, calendar: Self.calendar)
+
+        let bedtime = try XCTUnwrap(center.pending.filter { $0.payload.kind == .bedtime }.min { ($0.fireAt ?? now) < ($1.fireAt ?? now) })
+        XCTAssertEqual(bedtime.fireAt, Self.date(year: 2026, month: 9, day: 10, hour: 22, minute: 0))
+    }
+
     // MARK: - Actions with effects (D1, scenario 10)
 
     func testCategoriesOfferThePlannedActions() {

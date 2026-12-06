@@ -19,11 +19,31 @@ enum SeedData {
             context.insert(SuggestionPreferences())
         }
 
+        ensureSleepSchedule(in: context)
+
         backfillPhase5(context: context)
         let store = LocalSwiftDataStore(context: context)
         store.ensureRoutineCatalog()
         store.backfillRoutineCompletions()
         try context.save()
+    }
+
+    /// The single live sleep schedule (PLAN-005). The first time, its bedtime comes from the existing
+    /// bedtime reminder setting, so the user's choice carries over; everything else uses the defaults.
+    @discardableResult
+    static func ensureSleepSchedule(in context: ModelContext) -> SleepSchedule {
+        let existing = ((try? context.fetch(FetchDescriptor<SleepSchedule>())) ?? []).filter { !$0.isDeleted }
+        if let first = existing.min(by: { $0.createdAt < $1.createdAt }) {
+            return first
+        }
+        let schedule = SleepSchedule()
+        let prefs = ((try? context.fetch(FetchDescriptor<NotificationPreferences>())) ?? []).first { !$0.isDeleted }
+        if let prefs {
+            schedule.bedtimeHour = prefs.bedtimeHour
+            schedule.bedtimeMinute = prefs.bedtimeMinute
+        }
+        context.insert(schedule)
+        return schedule
     }
 
     static func backfillPhase5(context: ModelContext) {

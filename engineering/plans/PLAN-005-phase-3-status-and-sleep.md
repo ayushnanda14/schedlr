@@ -240,6 +240,16 @@ When the day doesn't go to plan, Anchor should say what to do now, and protect s
     - The profile, the 3 activities (Deep work ×2, Reading), the timeline blocks and the 25 exercises are intact.
     - A copy is in the session scratchpad.
   - **Validation:** unit tests 180, 1 skipped, 2 failures (TD-012 only). Migration tests 7 of 7 pass.
+- 2026-12-06, step 2 (sleep schedule):
+  - **Pure model:** `Domain/SleepWindow.swift`.
+    - `SleepPlan` gives one night's protected window (`night(of:workEndsAt:)`) and the plannable part of a day (`plannableDay`, from wake to wind-down).
+    - Late work moves bedtime by up to the cap. Past the cap the wind-down is shortened instead, and bedtime never comes before work ends. The wake time moves only to keep the minimum sleep.
+    - Durations are real time, so DST nights come out right. A bedtime before noon counts as the early hours after the evening.
+  - **Storage:** `SeedData.ensureSleepSchedule` creates the single schedule once. Its bedtime is copied from the existing bedtime reminder setting, so your choice carries over. `SleepSchedule.plan` clamps stored values (minimum sleep at least 4 h).
+  - **One source of bedtime:** the bedtime reminder now fires at wind-down start (bedtime − wind-down): **21:45 instead of 22:30 with the defaults** (P3-D). `NotificationSettingsView` no longer has its own bedtime picker; it shows the wind-down time and links to Sleep. The old `NotificationPreferences` bedtime fields stay in the schema, unused (debt, like TD-013).
+  - **UI:** Settings → Sleep (`SleepSettingsView`): bedtime, wake time, minimum sleep, wind-down, late-work shift, and the wind-down time. Checked in the simulator at the standard size: it showed the backfilled 22:30–07:00, 7 h, 45 min, and 21:45.
+  - **Tests:** 14 new. `SleepWindowTests` (11: normal night, late work within and past the cap, wake moving for minimum sleep, work past the cap, early work end, bedtime after midnight, wind-down wrap, Europe/London spring-forward night, plannable day, late start after late work), plus 2 seed tests (backfill once from the reminder, clamping) and 1 scheduler test (reminder fires at wind-down).
+  - **Validation:** unit tests 194, 1 skipped, 2 failures (TD-012 `CaptureInterpreterTests` only).
 
 ## Outcome
 
