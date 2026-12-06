@@ -1,0 +1,221 @@
+# PLAN-005: Phase 3 — Status, interruptions and sleep-protected replanning
+
+- **Status:** Draft
+- **Created:** 2026-12-06
+- **Approved:** _(date and your words; empty until you approve)_
+- **Related:**
+  - PLAN-001 Phase 3 (amendment 1: old Phase 2 plus the Now status control and quick actions) and D-04.
+  - Brief §3B, §3C and §5, and test scenarios 1–6 and 14 in `design_conversation.txt`.
+  - ADR-001: this plan introduces schema V2.
+  - PLAN-004: the Today Now / Next / Later layout and kit.
+  - TD-005 (clock), TD-012, TD-014.
+
+## Goal
+
+When the day doesn't go to plan, Anchor should say what to do now, and protect sleep instead of the original timetable:
+- **Status in one or two taps** from Now: working, meeting, studying, exercising, break, travelling, running late, unavailable, or custom. It is recorded with when it started and ended.
+- **Quick actions on Now:** extend, pause and resume, and "done for now" (partial completion, e.g. 45 of 120 min).
+- **Sleep is a hard constraint:**
+  - target bedtime, wake time, minimum sleep, and a wind-down buffer
+  - after late work, sleep moves later and tomorrow morning adjusts, instead of a forced early wake-up
+- **Replanning reacts** to a status, an extension or a partial completion. It reports **what doesn't fit** and proposes moving it to a real free slot, today or tomorrow. It ignores trivial changes, so the day stays stable.
+- **Changes are still proposals.** Nothing moves without your Review, Accept or Undo (D-04: confirmation only, level 2).
+
+## Acceptance criteria
+
+- [ ] **Schema V2**, as ADR-001 requires:
+  - V1 frozen first.
+  - Lightweight changes only.
+  - A migration test from the V1 fixture and the older fixtures.
+  - Existing data opens unchanged.
+- [ ] **Sleep schedule in Settings** (bedtime, wake time, minimum sleep, wind-down):
+  - Defaults come from today's bedtime reminder setting on first launch after the update.
+  - The bedtime reminder follows it, with one source of truth.
+- [ ] **The planner uses the sleep window** instead of the fixed 6:00–23:00 day, and never proposes anything inside it.
+- [ ] **Now has a status control.** One tap opens it, a second sets the status. Occupying statuses ask "until about?" with chips (30 min, 1 h, 2 h, Not sure).
+- [ ] **Now has Extend (+15, +30), Pause / Resume and Done for now.** Each is undoable and recorded with actual times.
+- [ ] **Each of these can produce a proposal:** setting an occupying status, extending, resuming after a long pause, or a partial completion with time left.
+  - The proposal lists moves and anything that doesn't fit.
+  - Deferred items go to a free slot tomorrow after wake time, not to the same clock time.
+- [ ] **Stability:** no proposal for shifts under 15 minutes, and items already moved today aren't moved again without a new trigger.
+- [ ] **Brief scenarios 1–6 and 14 pass as deterministic engine tests** with a fixed clock: early finish, overrun, meeting extends, still working, competing activities, deadline at risk, sleep schedule changed.
+- [ ] **UI tests:** set a status, then undo it; extend Now.
+- [ ] **Accessibility QA** of the new controls at AX5, in dark mode and with VoiceOver labels.
+- [ ] Unit tests stay green apart from TD-012. **Device check by you.**
+
+## Current state (evidence, verified 2026-12-06 at `9ef35f3`)
+
+- **Planner** (`Domain/PlannerEngine.swift`):
+  - It acts only when a movable block overlaps an immovable one.
+  - Its window is `PlanningPolicy.dayStartHour` 6 to `dayEndHour` 23 (`Planning.swift:22-25`). `AvailabilityCalculator` reserves `sleepBufferMinutes` 45 before 23:00.
+  - `deferredSlot` puts deferred items at **the same clock time tomorrow**, without checking tomorrow's blocks (`PlannerEngine.swift:140-148`).
+  - There is no stability rule. V
+- **Bedtime** exists only as `NotificationPreferences.bedtimeHour/Minute` (22:30), used for the wind-down reminder (`NotificationPlanner.swift:232`). The planner doesn't read it. There is no wake time and no minimum sleep. V
+- **Reporting what's happening:**
+  - Today's "Not this" menu records an `ActivityCompletionEvent` of kind `.corrected` with `CurrentActivityKind` values: not this, cleaning, outside, something else (`ActivityEventRepository.swift`, `RoutineDomain.swift:8`).
+  - It has no duration, has no effect on planning, and lists no statuses from the brief. V
+- **Interruptions:**
+  - `DayException` (with a "Work ran late" preset, 90 min) and hard `ScheduleConstraint`s are immovable occupancy for `ProposalCoordinator.makeProposal`, created through Quick capture. V
+  - `TimeBlock` has no actual or paused times. Completion is an event. V
+- **Undo** for schedule shifts and proposals exists (`UndoCoordinator`: `.scheduleShift`, `.proposal`). V
+- **Schema:** `AnchorSchemaV1` lists the 27 live models, with no stages yet (`Models/AnchorSchema.swift`). ADR-001 requires freezing V1 before V2. V
+- **Tests:** `PlannerEngineTests` (6), `ProposalCoordinatorTests`, `AvailabilityCalculatorTests` and `SchemaMigrationTests` with fixtures. V
+
+## Impact
+
+- **Direct:**
+  - `Domain/`: `PlannerEngine`, `Planning`, `AvailabilityCalculator`, and new `SleepWindow` and status types.
+  - `Models/`: a new `StatusEvent` and a new `SleepSchedule`.
+  - `AnchorSchema` (V1 frozen, V2 added).
+  - `Services/`: `ProposalCoordinator`, a new `StatusRepository`, `SeedData` (backfill), `NotificationPlanner` (bedtime from the sleep schedule).
+  - `Views/`: `TodayView` Now area, a new `SleepSettingsView` under Settings.
+  - Kit additions if needed: a status sheet and duration chips.
+- **Indirect:**
+  - The pressure summary on Today.
+  - Notification refresh after status and extend actions; block reminders follow moved blocks, as they already do.
+  - History: status events appear as entries.
+  - Insights (observations may count statuses later; not in this phase).
+- **Persistence:**
+  - Two **new** models only. Existing models are untouched: the bedtime fields stay, now read through the sleep schedule. That is lightweight under ADR-001.
+  - The existing on-device store migrates V1 → V2 with no data rewritten.
+  - First-launch backfill creates `SleepSchedule` from the current bedtime setting.
+  - Rollback: an older build can't open a V2 store. This is the known ADR-001 trade-off; the Phase 0 rollback test covers the pre-versioning case only.
+- **Dates and time:**
+  - Sleep crosses midnight: the window runs from tonight's bedtime to tomorrow's wake time.
+  - The day boundary for "today's" statuses stays local midnight.
+  - Every new path uses the injected `AnchorClock` (TD-005).
+  - DST nights are tested.
+- **Notifications, permissions, privacy:** no new permissions, still local-only. The bedtime reminder time is derived as bedtime − wind-down; it is still offered as a reminder you can turn off.
+- **Accessibility and UX states:**
+  - The status control and chips meet 44 pt and the accessibility-size layout rules (`docs/ui-patterns.md` §18).
+  - Status is spoken in the Now element.
+  - Empty state: when there's no current block, the status control still shows ("What are you doing?").
+  - First launch: sleep defaults are editable in Settings only, not in onboarding, to keep onboarding short. Proposed.
+
+## Options considered
+
+### Status storage
+
+- **A — New `StatusEvent` model in V2 (recommended).**
+  - Fields: kind, custom title, start, expected end (optional), end (optional), linked time block (optional), and the usual id and sync fields.
+  - Status gets clean start and end semantics for replanning and history.
+  - It is lightweight (a new entity). The cost is the V2 ceremony.
+- **B — Reuse `ActivityCompletionEvent`** with new `kind` and `actualKind` raw values. No schema change.
+  - It has only `occurredAt`, with no end or expected end, so durations would be inferred from the next event.
+  - An older build reads unknown kinds as `.completed` (`ActivityCompletionEvent.kind` falls back to `.completed`), which would count statuses as completions.
+  - Rejected.
+
+### Sleep settings storage
+
+- **A — New `SleepSchedule` model (recommended).**
+  - Fields: bedtime, wake time, minimum sleep minutes, wind-down minutes.
+  - Backfilled from `NotificationPreferences.bedtimeHour/Minute`.
+  - The bedtime reminder then reads the sleep schedule, so there is one source of truth. The old fields stay in the store unused and are logged as debt, like TD-013.
+- **B — Add fields to `NotificationPreferences`.** Also lightweight, but sleep is a planning input, not a notification preference. Mixing them was what kept the planner blind to bedtime.
+
+### Partial completion, extend and pause
+
+- **A — Edit the `TimeBlock` times and record events (recommended).**
+  - Extend moves `endAt` (undo through the existing `.scheduleShift`).
+  - Done for now sets `endAt` to now, records a completion with actual minutes on the status, and offers to schedule the rest.
+  - Pause and Resume record a Break status; Resume offers to extend by the paused time.
+  - No new `TimeBlock` fields are needed.
+- **B — Add `actualStart` and `actualEnd` to `TimeBlock`.** More precise, but it changes a core model that the planner, capture and notifications all read. Not needed yet.
+
+### Replanning trigger
+
+- **A — Reuse `ProposalCoordinator` (recommended).**
+  - Status and extension become occupancy blocks, the same way exceptions do now.
+  - The engine gains a sleep window, stability rules and a "doesn't fit" result.
+  - Proposals still show in Today's planning notice and the existing preview.
+- **B — A new re-planner.** Duplicates the existing engine and its undo path.
+
+## Decisions required
+
+| ID | Decision | Recommendation | Blocks |
+|---|---|---|---|
+| P3-A | **Schema V2** with two new models, `StatusEvent` and `SleepSchedule` (status Option A, sleep Option A). V1 is frozen first and old bedtime fields are kept unused. | Approve | Step 1 |
+| P3-B | **D-04, automation level:** every change stays a proposal you confirm. No auto-apply in this phase. | Approve (level 2). Opt-in auto rules can come later. | Steps 4–6 |
+| P3-C | **Status list and which statuses occupy time.** Working, meeting, studying, travelling and unavailable occupy time until their "until about?" estimate. Exercising occupies time and completes a matching gym block. Break pauses the current block. Running late shifts the next item. Custom asks for a title and occupies time. "Not sure" means one hour, re-asked when it runs out. | Approve, or edit the list | Step 5 |
+| P3-D | **Sleep defaults:**<br>- Bedtime: your current bedtime reminder (22:30), and the reminder fires at bedtime − wind-down.<br>- Wake time: 07:00.<br>- Minimum sleep: 7 h.<br>- Wind-down: 45 min, the current planner buffer.<br>- After late work, sleep shifts later by up to 90 min, and wake time moves only if the minimum sleep is otherwise lost. | Approve, or give your values | Step 2 |
+| P3-E | **Stability threshold:** 15 min, and one move per item per trigger | Approve | Step 4 |
+| P3-F | **Also in V2: TD-014**, a separate on/off for block reminders (one boolean on `NotificationPreferences`, lightweight) | Optional, recommended since V2 happens anyway | Step 1 |
+| P3-G | **Two milestones**, committed separately:<br>- **M1** (steps 1–4): engine plus sleep, mostly invisible except Settings.<br>- **M2** (steps 5–8): status and Now actions.<br>A screenshot gate on the status control before M2's UI is built. | Approve | — |
+
+## Implementation steps
+
+**M1: sleep-protected engine**
+
+1. **Schema V2:**
+   - Freeze V1 by copying the 27 definitions into `AnchorSchemaV1`.
+   - Add `AnchorSchemaV2` with the V1 models plus `StatusEvent` and `SleepSchedule` (plus P3-F if approved), and a lightweight stage V1→V2.
+   - Generate a V1 fixture and add migration tests from v0, init and V1.
+   - Verify: tests, and a launch on the simulator with existing data.
+2. **Sleep schedule:**
+   - Pure `SleepWindow`, computed from the schedule plus "work ended at" (it crosses midnight; covers late-work shift and minimum sleep).
+   - Backfill from the bedtime reminder in `SeedData`.
+   - `NotificationPlanner` reads bedtime from it.
+   - `SleepSettingsView` under Settings.
+   - Verify: unit tests for the window (DST and midnight included), plus the notification planner tests.
+3. **Engine:**
+   - The usable window becomes wake time to bedtime − wind-down, from `SleepWindow`.
+   - `deferredSlot` uses the first fit in tomorrow's free time after wake.
+   - The proposal gains `unfit: [PlanChange]` ("doesn't fit") and wording.
+   - Verify: engine tests.
+4. **Stability and scenario tests:** add the threshold and the once-per-trigger rule, and write brief scenarios 1–6 and 14 as deterministic `PlannerEngine` and `ProposalCoordinator` tests. **M1 commit.**
+
+**M2: status and Now actions**
+
+5. **Status model in services:**
+   - `StatusRepository`: start, end, current, undo.
+   - Statuses become occupancy in `ProposalCoordinator`.
+   - "Not sure" re-asks.
+   - Notification refresh after changes.
+   - Verify: repository and coordinator tests.
+6. **Now actions in services:**
+   - Extend (+15/+30), Pause/Resume and Done for now, each with undo tokens.
+   - The remainder offer for a partial completion.
+   - Verify: tests.
+7. **UI:**
+   - A status control in Now (one tap opens a sheet, a second picks the status). Chips appear for statuses that occupy time.
+   - Extend, Pause and Done for now in Now's actions.
+   - "Doesn't fit" shown in the proposal preview.
+   - The sleep window shown in Later ("Wind-down 23:15").
+   - **Screenshot gate with you before finishing.**
+8. **QA and close:**
+   - UI tests (status and undo, extend), the AX5 / dark / VoiceOver pass, and the reviewer agent.
+   - Docs: PERSISTENCE (V2), DATA_FLOWS (status, replanning), MODULES, QUALITY, and ADR-001 notes.
+   - Change record and CHANGELOG. **M2 commit.**
+
+## Validation
+
+- `xcodebuild test -project Anchor.xcodeproj -scheme Anchor -destination 'platform=iOS Simulator,name=iPhone 17,OS=26.5' -derivedDataPath <outside repo>`. Unit-only runs use `-only-testing:AnchorTests`.
+- **New tests:**
+  - `SleepWindowTests`
+  - Scenario tests: brief 1–6 and 14
+  - `StatusRepositoryTests`
+  - Now-action tests
+  - V2 migration tests
+  - Two UI tests
+- **Simulator:**
+  - Existing data still opens after the V2 migration (your real simulator store, read-only check).
+  - Status, extend and pause flows.
+  - AX5 and dark mode.
+- **Device (you):** a normal day using the status control, plus one late-work evening to see the sleep-protected proposal.
+- **Can't be tested automatically:** how proposals feel over a real irregular day. That is the device check.
+
+## Risks and rollback
+
+- **The V2 migration fails on a real store.** Mitigations:
+  - Lightweight changes only.
+  - Fixture tests from every known store shape.
+  - `StoreUnavailableView` never deletes data.
+  - Rollback: revert the commits before the device opens V2. After that, an older build can't open the store (ADR-001 trade-off). Back up the device first: the app has no export yet, so use an iOS backup.
+- **Proposal churn.** Mitigated by the stability rules, confirmation-only (P3-B), and scenario tests.
+- **Status fatigue: too many taps.** One-tap open, defaults on the chips, and "Not sure".
+- **Sleep math across midnight and DST.** Pure `SleepWindow` with an injected clock and explicit DST tests.
+- **Scope.** This is the largest phase so far, so the milestones are committed and checked separately (P3-G).
+
+## Outcome
+
+_(Filled at Done.)_
