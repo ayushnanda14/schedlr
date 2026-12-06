@@ -38,7 +38,7 @@ When the day doesn't go to plan, Anchor should say what to do now and protect sl
   - Offers you can tap: add the paused time, or plan the rest at least 30 minutes later.
   - Every action can be undone.
 - **Today:** a wind-down row in Later. Status and Now actions refresh the proposal.
-- **Tests:** unit tests went from 178 to 247 and UI tests from 5 to 7. A Debug-only `-ui-testing-current-block` launch adds a task in progress for UI tests.
+- **Tests:** unit tests went from 178 to 249 and UI tests from 5 to 7. A Debug-only `-ui-testing-current-block` launch adds a task in progress for UI tests.
 
 ## Data, privacy and platform
 
@@ -50,8 +50,8 @@ When the day doesn't go to plan, Anchor should say what to do now and protect sl
 
 ## Validation
 
-- `xcodebuild test`, scheme `Anchor`, iPhone 17 / iOS 26.5: 254 tests (247 unit, 7 UI). 251 passed, 1 skipped (fixture generator), 2 failed (TD-012 `CaptureInterpreterTests`, known).
-- Reviewer agent on the M2 diff: one high and four medium findings fixed with tests; one product question left open (PLAN-005 progress log, step 8).
+- `xcodebuild test`, scheme `Anchor`, iPhone 17 / iOS 26.5: 256 tests (249 unit, 7 UI). 253 passed, 1 skipped (fixture generator), 2 failed (TD-012 `CaptureInterpreterTests`, known).
+- Reviewer agent on the M2 diff: one high and four medium findings fixed with tests; finding 5 settled by your decision: a status that continues the item in Now (Working, Studying, Exercising) keeps it in place.
 - Simulator, in-memory launch: the status flow, Now actions and offers, the wind-down row, AX5, and light and dark modes (gallery 01–13).
 - **Not verified:**
   - A real store opening V2 on your device.

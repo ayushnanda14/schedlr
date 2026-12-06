@@ -131,6 +131,35 @@ final class StatusRepositoryTests: XCTestCase {
         XCTAssertEqual(proposal.triggerTitle, "Working")
     }
 
+    func testWorkingOnTheItemInNowKeepsItAndMovesWhatComesNext() throws {
+        let setup = store(at: 9, 0)
+        let focus = try task("Focus block", 10, 0, minutes: 90, in: setup)
+        let read = try task("Read", 11, 30, minutes: 30, in: setup)
+        let now = store(at: 10, 30)
+        now.startStatus(.working, expectedMinutes: 60, item: current(focus, "Focus block"))
+
+        let proposal = try XCTUnwrap(ProposalCoordinator(repository: now, clock: now.clock).makeProposal(now: at(10, 30)))
+        XCTAssertFalse(proposal.changes.map(\.id).contains(focus.id), "Working on Focus block doesn't move it")
+        XCTAssertEqual(proposal.changes.first?.id, read.id)
+    }
+
+    func testAMeetingDuringTheItemInNowCanMoveIt() throws {
+        let setup = store(at: 9, 0)
+        let focus = try task("Focus block", 10, 0, minutes: 90, in: setup)
+        let now = store(at: 10, 30)
+        now.startStatus(.meeting, expectedMinutes: 60, item: current(focus, "Focus block"))
+
+        let proposal = try XCTUnwrap(ProposalCoordinator(repository: now, clock: now.clock).makeProposal(now: at(10, 30)))
+        XCTAssertTrue(proposal.changes.map(\.id).contains(focus.id), "A meeting replaces Focus block, so it may move")
+    }
+
+    private func current(_ block: TimeBlock, _ title: String) -> TodayTimelineItem {
+        TodayTimelineItem(
+            id: block.id, title: title, detail: "", startAt: block.startAt, endAt: block.endAt,
+            kind: .taskBlock, isLocked: false, timeBlockID: block.id, planTaskID: block.planTaskID
+        )
+    }
+
     func testRunningLateMovesTheNextFlexibleItem() throws {
         let store = store(at: 10, 0)
         let call = try task("Call mum", 10, 0, minutes: 30, in: store)

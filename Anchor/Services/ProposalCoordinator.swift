@@ -157,6 +157,12 @@ struct ProposalCoordinator {
             uniquingKeysWith: { first, _ in first }
         )
         let now = clock.now
+        let statusEvents = repository.fetchStatuses(overlapping: interval)
+        // A block you are doing, per an open status that continues it, isn't proposed to move.
+        let continuedBlockIDs = Set(statusEvents.compactMap { status -> UUID? in
+            guard status.endedAt == nil, status.kind.continuesCurrentItem else { return nil }
+            return status.timeBlockID
+        })
         let blocks = repository.fetchTimeBlocks(overlapping: interval).map { block in
             let title: String
             let priority: PlanTaskPriority
@@ -177,7 +183,8 @@ struct ProposalCoordinator {
                 title: title,
                 startAt: block.startAt,
                 endAt: block.endAt,
-                isLocked: block.isLocked || block.kind == .commitment || isExtendedInProgress(block, now: now),
+                isLocked: block.isLocked || block.kind == .commitment || continuedBlockIDs.contains(block.id)
+                    || isExtendedInProgress(block, now: now),
                 kind: block.kind,
                 priority: priority,
                 changedAt: block.updatedAt,
@@ -192,7 +199,7 @@ struct ProposalCoordinator {
         }
         // A status that occupies time is busy until it ends, or until its estimate while open,
         // like a day exception (PLAN-005 step 5).
-        let statuses = repository.fetchStatuses(overlapping: interval).compactMap { status -> PlanningBlock? in
+        let statuses = statusEvents.compactMap { status -> PlanningBlock? in
             guard let busy = status.busyInterval(now: clock.now) else { return nil }
             return PlanningBlock(
                 id: status.id,

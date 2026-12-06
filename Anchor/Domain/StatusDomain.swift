@@ -38,4 +38,14 @@ enum StatusKind: String, Codable, CaseIterable, Identifiable, Equatable, Sendabl
         case .onBreak: return false
         }
     }
+
+    /// Statuses that describe doing the item in Now rather than replacing it. Set against that
+    /// item, it stays where it is; statuses that replace it (a meeting, travelling, running late,
+    /// something else) may still propose moving it. Decided by you on 2026-12-06 (PLAN-005).
+    var continuesCurrentItem: Bool {
+        switch self {
+        case .working, .studying, .exercising: return true
+        case .meeting, .onBreak, .travelling, .runningLate, .unavailable, .custom: return false
+        }
+    }
 }

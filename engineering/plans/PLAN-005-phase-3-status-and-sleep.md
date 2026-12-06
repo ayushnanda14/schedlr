@@ -355,6 +355,11 @@ When the day doesn't go to plan, Anchor should say what to do now, and protect s
   - **Validation:** 254 tests (247 unit + 7 UI), 251 passed, 1 skipped, 2 failed (TD-012 only).
   - **Docs:** PERSISTENCE (V2, bridge, fixtures, rollback, writers), MODULES, DATA_FLOWS (§7 updated, §11 status, §12 Now actions), QUALITY (test inventory), ADR-001 amendment, `docs/accessibility-qa.md`, debt register, change record, CHANGELOG, plans index.
 
+- 2026-12-06, **decision on review finding 5.** Asked "When you set a status while an item is in Now, should Anchor propose moving that item?", you answered "Only if it replaces it".
+  - `StatusKind.continuesCurrentItem` is true for Working, Studying and Exercising. While such a status is open against a block, that block is fixed for planning, and what comes after it moves instead.
+  - Meeting, Travelling, Running late, Unavailable and Something else may still propose moving the item (always as a proposal, P3-B).
+  - Tests: `testWorkingOnTheItemInNowKeepsItAndMovesWhatComesNext`, `testAMeetingDuringTheItemInNowCanMoveIt`. Full suite: 256 tests (249 unit + 7 UI), 253 passed, 1 skipped, 2 failed (TD-012 only).
+
 ## Outcome
 
 - **Delivered:** schema V2 with frozen V1 and a V1 bridge, the sleep schedule and protected window, a planner that works inside it and stays stable, the status control, Now actions with offers, and the wind-down row. Change record: `engineering/changes/2026-12-06-phase-3-status-and-sleep.md`.
@@ -362,6 +367,6 @@ When the day doesn't go to plan, Anchor should say what to do now, and protect s
   - Done for now logs a completion for the time spent; it doesn't create a status.
   - The rest of a partly done item starts at least 30 minutes after you stop.
   - The undo notice and onboarding at AX5 were left as TD-017 (they predate Phase 3).
-- **Open question for you:** setting a status while an item is in Now can propose moving that item (review finding 5). See the progress log.
+- **Decided after review (finding 5):** a status that continues the item in Now (Working, Studying, Exercising) keeps that item in place; one that replaces it can still propose moving it.
 - **Debt:** TD-014 resolved; TD-016, TD-017, TD-018 added.
 - **Pending:** your device check (a normal day with the status control, one late-work evening, a VoiceOver pass in Now). Back up the device first: the first launch migrates to V2.

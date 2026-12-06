@@ -154,7 +154,8 @@ Each flow below lists the trigger, who owns the state, the operation, what is re
 4. **Check-in.** Once the estimate passes, the line asks "Still going?" (+30 min / Done).
 5. **Undo.** Every action registers `UndoToken.Kind.status(StatusChange)`, which restores exactly: the started status is soft-deleted, an ended one reopens, an estimate goes back.
 - Exercising set against an exercise block logs that block done (undone with it).
-- **Tests:** `StatusRepositoryTests` (14), UI test `testSetAStatusThenUndo`.
+- **The item in Now:** a status set against it that continues it (Working, Studying, Exercising) keeps it fixed for planning; one that replaces it (meeting, travelling, running late, unavailable, something else) may propose moving it. Your decision, 2026-12-06.
+- **Tests:** `StatusRepositoryTests` (16), UI test `testSetAStatusThenUndo`.
 
 ## 12. Now actions (V, PLAN-005)
 
