@@ -11,7 +11,7 @@ extension LocalSwiftDataStore {
         let start = calendar.date(byAdding: .day, value: -(days - 1), to: startOfToday) ?? startOfToday
         let interval = DateInterval(start: start, end: max(start, now))
 
-        let goals = fetchGoals().filter { !$0.isDeleted }
+        let goals = fetchGoals().filter { !$0.isSoftDeleted }
         let goalsByID = Dictionary(goals.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         let activities = Dictionary(fetchActivities().map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         let blocks = fetchTimeBlocks(overlapping: interval)
@@ -30,7 +30,7 @@ extension LocalSwiftDataStore {
         let changes = (try? context.fetch(FetchDescriptor<ScheduleChangeEvent>(
             predicate: #Predicate { $0.createdAt >= start && $0.reason == extendedReason }
         ))) ?? []
-        for change in changes where !change.isDeleted && blockIDs.contains(change.timeBlockID) {
+        for change in changes where !change.isSoftDeleted && blockIDs.contains(change.timeBlockID) {
             guard let before = change.beforeEndAt, let after = change.afterEndAt, after > before else { continue }
             extended[change.timeBlockID, default: 0] += Int(after.timeIntervalSince(before) / 60)
         }
@@ -38,13 +38,13 @@ extension LocalSwiftDataStore {
         let workoutDays = Set(((try? context.fetch(FetchDescriptor<WorkoutSession>(
             predicate: #Predicate { $0.date >= start }
         ))) ?? [])
-            .filter { !$0.isDeleted && $0.splitDay != .rest }
+            .filter { !$0.isSoftDeleted && $0.splitDay != .rest }
             .map { calendar.startOfDay(for: $0.date) })
 
         var sessions: [GoalSessionFact] = []
         var workouts: [EveningWorkoutFact] = []
         let lateWork = lateWorkIntervals(since: start, now: now)
-        for block in blocks where !block.isDeleted {
+        for block in blocks where !block.isSoftDeleted {
             let owner = block.activityID.flatMap { activities[$0] }
             let goal = block.goalID.flatMap { goalsByID[$0] }
             if let goal, block.planTaskID == nil {
@@ -90,7 +90,7 @@ extension LocalSwiftDataStore {
         let from = calendar.date(byAdding: .day, value: -1, to: start) ?? start
         let statuses = (try? context.fetch(FetchDescriptor<StatusEvent>(predicate: #Predicate { $0.startedAt >= from }))) ?? []
         var intervals = statuses
-            .filter { !$0.isDeleted && busy.contains($0.kind) }
+            .filter { !$0.isSoftDeleted && busy.contains($0.kind) }
             .compactMap { status -> DateInterval? in
                 let dayEnd = calendar.date(byAdding: .day, value: 1, to: calendar.startOfDay(for: status.startedAt)) ?? status.startedAt
                 let end = status.endedAt ?? status.expectedEndAt ?? min(dayEnd, now)
@@ -98,7 +98,7 @@ extension LocalSwiftDataStore {
             }
         let exceptions = (try? context.fetch(FetchDescriptor<DayException>(predicate: #Predicate { $0.endAt >= from }))) ?? []
         intervals += exceptions
-            .filter { !$0.isDeleted && $0.kind == .workRanLate && $0.endAt > $0.startAt }
+            .filter { !$0.isSoftDeleted && $0.kind == .workRanLate && $0.endAt > $0.startAt }
             .map { DateInterval(start: $0.startAt, end: $0.endAt) }
         return intervals
     }
@@ -118,7 +118,7 @@ extension LocalSwiftDataStore {
         let window = TimeInterval(SuggestionPolicy.reminderResponseMinutes * 60)
         let events = ((try? context.fetch(FetchDescriptor<NotificationEvent>(
             predicate: #Predicate { $0.createdAt >= start }
-        ))) ?? []).filter { !$0.isDeleted }
+        ))) ?? []).filter { !$0.isSoftDeleted }
         let snoozePrefix = NotificationPlanner.snoozePrefix
         let original = { (identifier: String) in
             identifier.hasPrefix(snoozePrefix) ? String(identifier.dropFirst(snoozePrefix.count)) : identifier
@@ -133,7 +133,7 @@ extension LocalSwiftDataStore {
         let taskEvents = (try? context.fetch(FetchDescriptor<PeriodicTaskCompletionEvent>(
             predicate: #Predicate { $0.completedAt >= start }
         ))) ?? []
-        let taskDone = Dictionary(grouping: taskEvents.filter { !$0.isDeleted }, by: \.periodicTaskID).mapValues { $0.map(\.completedAt) }
+        let taskDone = Dictionary(grouping: taskEvents.filter { !$0.isSoftDeleted }, by: \.periodicTaskID).mapValues { $0.map(\.completedAt) }
         // The briefing is answered by a tap or by opening the Morning sheet any time that day.
         let briefingOpenedDays = Set(events
             .filter { $0.kind == .morningBriefing && $0.outcome == .opened }
@@ -189,7 +189,7 @@ extension LocalSwiftDataStore {
                 $0.createdAt >= from && ($0.outcomeRaw == scheduledRaw || $0.outcomeRaw == withdrawnRaw)
             }
         ))) ?? [])
-            .filter { !$0.isDeleted }
+            .filter { !$0.isSoftDeleted }
             .map { NotificationLedger.Entry(identifier: $0.requestIdentifier, kind: $0.kind, outcome: $0.outcome,
                                             fireAt: $0.plannedFireAt, createdAt: $0.createdAt,
                                             relatedRecordID: $0.relatedRecordID) }
@@ -199,7 +199,7 @@ extension LocalSwiftDataStore {
     /// Reminder types that are on now. Bedtime is never offered off (sleep protection). The
     /// briefing is, but only while its wake alarm is off: the alarm rings only with the briefing on.
     private func remindersOn() -> Set<NotificationKind> {
-        guard let prefs = fetch(NotificationPreferences.self).first(where: { !$0.isDeleted }) else { return [] }
+        guard let prefs = fetch(NotificationPreferences.self).first(where: { !$0.isSoftDeleted }) else { return [] }
         var kinds: Set<NotificationKind> = []
         if prefs.gymEnabled { kinds.insert(.gym) }
         if prefs.movementEnabled { kinds.insert(.movement) }

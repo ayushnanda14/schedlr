@@ -28,6 +28,18 @@ final class SeedDataTests: XCTestCase {
         XCTAssertEqual(try count(UserProfile.self), 0, "Seeding must not create a profile; onboarding does")
     }
 
+    /// TD-019: a soft-deleted sleep schedule is not reused; seeding makes a live one.
+    func testSoftDeletedSleepScheduleIsNotReused() throws {
+        let old = SleepSchedule()
+        old.markDeleted()
+        context.insert(old)
+        try context.save()
+
+        let schedule = SeedData.ensureSleepSchedule(in: context)
+        XCTAssertNotEqual(schedule.id, old.id)
+        XCTAssertNotEqual(schedule.syncStatus, .pendingDelete)
+    }
+
     func testSleepScheduleTakesBedtimeFromTheExistingReminder() throws {
         let prefs = NotificationPreferences()
         prefs.bedtimeHour = 23

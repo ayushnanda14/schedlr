@@ -112,8 +112,13 @@ extension LocalSwiftDataStore: RoutineRepository {
         if inserted { save() }
     }
 
+    /// Set once the legacy day-flag scan has run, so later launches skip it (TD-008).
+    /// The legacy keys themselves are left in place.
+    static let routineBackfillDoneKey = "anchor.routineBackfill.v1.done"
+
     func backfillRoutineCompletions(defaults: UserDefaults = .standard) {
         ensureRoutineCatalog()
+        guard !defaults.bool(forKey: Self.routineBackfillDoneKey) else { return }
         let steps = Dictionary(
             fetchRoutineSteps(category: nil).map { ($0.key, $0) },
             uniquingKeysWith: { first, _ in first }
@@ -144,8 +149,10 @@ extension LocalSwiftDataStore: RoutineRepository {
             for step in steps.values {
                 recomputeRoutineStep(step)
             }
-            save()
+            // A failed save leaves the marker unset, so the next launch scans again.
+            guard context.saveLogged("backfillRoutineCompletions") else { return }
         }
+        defaults.set(true, forKey: Self.routineBackfillDoneKey)
     }
 
     func routineStep(id: UUID) -> RoutineStep? {

@@ -21,6 +21,12 @@ extension SyncableRecord {
         }
     }
 
+    /// Whether this record was soft-deleted. Read this, not `isDeleted`: once a model is in a
+    /// context, reading `isDeleted` in Swift gives SwiftData's own `PersistentModel.isDeleted`,
+    /// which stays false for a soft delete. `#Predicate` / `@Query` filters on `isDeleted` read the
+    /// stored flag and are fine (TD-019).
+    var isSoftDeleted: Bool { syncStatus == .pendingDelete }
+
     func markDeleted(at date: Date = Date()) {
         isDeleted = true
         syncStatus = .pendingDelete

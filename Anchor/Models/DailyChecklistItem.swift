@@ -43,9 +43,9 @@ final class DailyChecklistItem {
         self.streakIncrementedOn = streakIncrementedOn
     }
 
-    func isCompletedToday(calendar: Calendar = .current) -> Bool {
+    func isCompletedToday(now: Date = Date(), calendar: Calendar = .current) -> Bool {
         guard let lastCompletedDate else { return false }
-        return calendar.isDateInToday(lastCompletedDate)
+        return calendar.isDate(lastCompletedDate, inSameDayAs: now)
     }
 }
 

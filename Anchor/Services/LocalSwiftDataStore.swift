@@ -157,14 +157,14 @@ final class LocalSwiftDataStore: DataStore {
 
     func saveWeight(kg: Double, on date: Date, profile: UserProfile) {
         let entries = ((try? context.fetch(FetchDescriptor<WeightEntry>())) ?? []).filter { !$0.isDeleted }
-        if let today = entries.first(where: { Calendar.current.isDate($0.date, inSameDayAs: date) }) {
+        if let today = entries.first(where: { clock.calendar.isDate($0.date, inSameDayAs: date) }) {
             today.weightKg = kg
-            today.markDirty()
+            today.markDirty(at: clock.now)
         } else {
             context.insert(WeightEntry(date: date, weightKg: kg))
         }
         profile.weightKg = kg
-        profile.markDirty()
+        profile.markDirty(at: clock.now)
         save()
     }
 
@@ -172,10 +172,10 @@ final class LocalSwiftDataStore: DataStore {
     func upsertSkincareNightLog(_ mutate: (SkincareNightLog) -> Void) -> SkincareNightLog {
         let logs = ((try? context.fetch(FetchDescriptor<SkincareNightLog>())) ?? []).filter { !$0.isDeleted }
         let log: SkincareNightLog
-        if let existing = logs.first(where: { Calendar.current.isDateInToday($0.date) }) {
+        if let existing = logs.first(where: { clock.calendar.isDate($0.date, inSameDayAs: clock.now) }) {
             log = existing
         } else {
-            log = SkincareNightLog(date: Date())
+            log = SkincareNightLog(date: clock.now)
             context.insert(log)
         }
         mutate(log)
@@ -186,10 +186,12 @@ final class LocalSwiftDataStore: DataStore {
 
     func ensureWorkoutSession(splitDay: SplitDay, notes: String?) -> WorkoutSession {
         let sessions = ((try? context.fetch(FetchDescriptor<WorkoutSession>())) ?? []).filter { !$0.isDeleted }
-        if let existing = WorkoutProgression.todaySession(splitDay: splitDay, sessions: sessions) {
+        if let existing = WorkoutProgression.todaySession(
+            splitDay: splitDay, sessions: sessions, now: clock.now, calendar: clock.calendar
+        ) {
             return existing
         }
-        let session = WorkoutSession(date: Date(), splitDay: splitDay, notes: notes)
+        let session = WorkoutSession(date: clock.now, splitDay: splitDay, notes: notes)
         context.insert(session)
         save()
         return session

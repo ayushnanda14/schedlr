@@ -62,6 +62,22 @@ final class RoutineHistoryTests: XCTestCase {
         XCTAssertTrue(store.isRoutineStepCompleteToday(stepID: step.id))
     }
 
+    /// TD-008: after the first scan, later launches don't scan again, and the legacy keys stay.
+    func testUserDefaultsBackfillRunsOnceAndKeepsLegacyKeys() throws {
+        let step = try XCTUnwrap(store.routineStep(key: "skincare.pm.cleanser"))
+        store.backfillRoutineCompletions(defaults: defaults)
+        XCTAssertTrue(defaults.bool(forKey: LocalSwiftDataStore.routineBackfillDoneKey))
+
+        DayScopedFlag.set(step.key, true, on: clock.now, calendar: calendar, defaults: defaults)
+        let keysBefore = Set(defaults.dictionaryRepresentation().keys)
+        store.backfillRoutineCompletions(defaults: defaults)
+
+        let events = try container.mainContext.fetch(FetchDescriptor<RoutineCompletionEvent>())
+            .filter { $0.routineStepID == step.id && $0.syncStatus != .pendingDelete }
+        XCTAssertTrue(events.isEmpty)
+        XCTAssertEqual(Set(defaults.dictionaryRepresentation().keys), keysBefore)
+    }
+
     func testActivityCompletionHidesCurrentBlockAndIsIdempotent() throws {
         let item = try insertGymBlock()
         XCTAssertEqual(store.logActivityCompletion(item: item), .completed)

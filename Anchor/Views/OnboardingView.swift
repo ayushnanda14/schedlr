@@ -33,15 +33,29 @@ struct OnboardingView: View {
         .tint(AnchorColor.accentStrong)
     }
 
+    /// As laid out when it fits; scrolls at the largest text sizes, so Continue stays reachable (TD-017).
     private var aboutYou: some View {
+        ViewThatFits(in: .vertical) {
+            aboutYouContent
+            ScrollView {
+                aboutYouContent
+            }
+            .scrollIndicators(.hidden)
+        }
+    }
+
+    private var aboutYouContent: some View {
             VStack(alignment: .leading, spacing: AnchorSpacing.section) {
                 VStack(alignment: .leading, spacing: 10) {
+                    // Wrap at the largest text sizes instead of truncating (TD-017).
                     Text("Welcome to Anchor")
                         .font(AnchorFont.display)
                         .foregroundStyle(AnchorColor.textPrimary)
+                        .fixedSize(horizontal: false, vertical: true)
                     Text("A calm daily system for gym, tasks, nutrition, and the day as it actually unfolds. Everything stays on this device.")
                         .font(AnchorFont.body)
                         .foregroundStyle(AnchorColor.textSecondary)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
 
                 VStack(alignment: .leading, spacing: AnchorSpacing.md) {

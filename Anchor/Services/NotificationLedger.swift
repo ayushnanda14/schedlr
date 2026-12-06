@@ -43,7 +43,7 @@ enum NotificationLedger {
             predicate: #Predicate {
                 $0.createdAt >= cutoff && ($0.outcomeRaw == scheduledRaw || $0.outcomeRaw == withdrawnRaw)
             }
-        ))) ?? []).filter { !$0.isDeleted }
+        ))) ?? []).filter { !$0.isSoftDeleted }
         var latest: [String: NotificationEvent] = [:]
         for event in existing where (latest[event.requestIdentifier]?.createdAt ?? .distantPast) <= event.createdAt {
             latest[event.requestIdentifier] = event

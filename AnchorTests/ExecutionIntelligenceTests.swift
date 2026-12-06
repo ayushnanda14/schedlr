@@ -552,6 +552,30 @@ final class ExecutionIntelligenceTests: XCTestCase {
         XCTAssertEqual(workouts.first?.lateWork, true, "An open status still covers the evening")
     }
 
+    /// TD-019: an undone status or late-work exception doesn't count as late work. Each is saved
+    /// first and then soft-deleted, as undo does.
+    func testUndoneLateWorkDoesntCoverAnEveningWorkout() throws {
+        let (store, context) = try makeStore()
+        let fitness = Goal(title: "Fitness", kind: .fitness, weeklySessions: 3, sessionMinutes: 60, preferredTime: .evening)
+        context.insert(fitness)
+        context.insert(TimeBlock(startAt: date(14, 19, 0), endAt: date(14, 20, 0), kind: .task, goalID: fitness.id))
+        let status = StatusEvent(kind: .working, startedAt: date(14, 9, 0))
+        status.endedAt = date(14, 20, 30)
+        context.insert(status)
+        context.insert(TimeBlock(startAt: date(15, 19, 0), endAt: date(15, 20, 0), kind: .task, goalID: fitness.id))
+        let exception = DayException(title: "Work ran late", kind: .workRanLate, startAt: date(15, 17, 0), endAt: date(15, 21, 0))
+        context.insert(exception)
+        try context.save()
+        XCTAssertEqual(store.executionFacts(now: now).eveningWorkouts.filter(\.lateWork).count, 2)
+
+        status.markDeleted(at: now)
+        exception.markDeleted(at: now)
+        try context.save()
+        let workouts = store.executionFacts(now: now).eveningWorkouts
+        XCTAssertEqual(workouts.count, 2)
+        XCTAssertTrue(workouts.allSatisfy { !$0.lateWork })
+    }
+
     // MARK: - Helpers
 
     @discardableResult

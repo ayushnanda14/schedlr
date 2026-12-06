@@ -396,9 +396,9 @@ struct AnchorNotice: View {
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     var body: some View {
-        // Two actions beside the message leave it one word per line at accessibility sizes,
-        // so there they go on their own row (PLAN-006 review).
-        let stacksActions = secondaryActionTitle != nil && dynamicTypeSize.isAccessibilitySize
+        // Any action beside the message leaves it a word per line at accessibility sizes, so
+        // there the actions go on their own row (PLAN-006 review; TD-017 for a single action).
+        let stacksActions = (actionTitle != nil || secondaryActionTitle != nil) && dynamicTypeSize.isAccessibilitySize
         VStack(spacing: 0) {
             AnchorHairline()
             HStack(alignment: .center, spacing: AnchorSpacing.md) {

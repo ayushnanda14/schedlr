@@ -37,12 +37,12 @@ enum SeedData {
     /// bedtime reminder setting, so the user's choice carries over; everything else uses the defaults.
     @discardableResult
     static func ensureSleepSchedule(in context: ModelContext) -> SleepSchedule {
-        let existing = ((try? context.fetch(FetchDescriptor<SleepSchedule>())) ?? []).filter { !$0.isDeleted }
+        let existing = ((try? context.fetch(FetchDescriptor<SleepSchedule>())) ?? []).filter { !$0.isSoftDeleted }
         if let first = existing.min(by: { $0.createdAt < $1.createdAt }) {
             return first
         }
         let schedule = SleepSchedule()
-        let prefs = ((try? context.fetch(FetchDescriptor<NotificationPreferences>())) ?? []).first { !$0.isDeleted }
+        let prefs = ((try? context.fetch(FetchDescriptor<NotificationPreferences>())) ?? []).first { !$0.isSoftDeleted }
         if let prefs {
             schedule.bedtimeHour = prefs.bedtimeHour
             schedule.bedtimeMinute = prefs.bedtimeMinute
@@ -96,9 +96,9 @@ enum SeedData {
     private static func backfillChecklistEvents(context: ModelContext) {
         let items = (try? context.fetch(FetchDescriptor<DailyChecklistItem>())) ?? []
         let events = (try? context.fetch(FetchDescriptor<ChecklistCompletionEvent>())) ?? []
-        for item in items where !item.isDeleted {
+        for item in items where !item.isSoftDeleted {
             guard let last = item.lastCompletedDate else { continue }
-            let hasEvent = events.contains { !$0.isDeleted && $0.checklistItemID == item.id }
+            let hasEvent = events.contains { !$0.isSoftDeleted && $0.checklistItemID == item.id }
             guard !hasEvent else { continue }
             context.insert(ChecklistCompletionEvent(
                 checklistItemID: item.id,
@@ -111,9 +111,9 @@ enum SeedData {
     private static func backfillPeriodicTaskEvents(context: ModelContext) {
         let tasks = (try? context.fetch(FetchDescriptor<PeriodicTask>())) ?? []
         let events = (try? context.fetch(FetchDescriptor<PeriodicTaskCompletionEvent>())) ?? []
-        for task in tasks where !task.isDeleted {
+        for task in tasks where !task.isSoftDeleted {
             guard let last = task.lastCompletedDate else { continue }
-            let hasEvent = events.contains { !$0.isDeleted && $0.periodicTaskID == task.id }
+            let hasEvent = events.contains { !$0.isSoftDeleted && $0.periodicTaskID == task.id }
             guard !hasEvent else { continue }
             context.insert(PeriodicTaskCompletionEvent(
                 periodicTaskID: task.id,

@@ -44,17 +44,17 @@ extension LocalSwiftDataStore: ScheduleRepository {
 
     private func liveSleepSchedule() -> SleepSchedule? {
         fetch(SleepSchedule.self)
-            .filter { !isSoftDeleted($0) }
+            .filter { !$0.isSoftDeleted }
             .min { $0.createdAt < $1.createdAt }
     }
 
     func fetchActivities() -> [Activity] {
-        fetch(Activity.self).filter { !isSoftDeleted($0) }.sorted { $0.createdAt < $1.createdAt }
+        fetch(Activity.self).filter { !$0.isSoftDeleted }.sorted { $0.createdAt < $1.createdAt }
     }
 
     func fetchPlanTasks(includeClosed: Bool = false) -> [PlanTask] {
         fetch(PlanTask.self)
-            .filter { !isSoftDeleted($0) && (includeClosed || $0.status == .open) }
+            .filter { !$0.isSoftDeleted && (includeClosed || $0.status == .open) }
             .sorted { lhs, rhs in
                 if lhs.priority != rhs.priority { return lhs.priority > rhs.priority }
                 return (lhs.deadline ?? .distantFuture) < (rhs.deadline ?? .distantFuture)
@@ -63,19 +63,19 @@ extension LocalSwiftDataStore: ScheduleRepository {
 
     func fetchTimeBlocks(overlapping interval: DateInterval) -> [TimeBlock] {
         fetch(TimeBlock.self)
-            .filter { !isSoftDeleted($0) && $0.startAt < interval.end && $0.endAt > interval.start }
+            .filter { !$0.isSoftDeleted && $0.startAt < interval.end && $0.endAt > interval.start }
             .sorted { $0.startAt < $1.startAt }
     }
 
     func fetchConstraints(overlapping interval: DateInterval) -> [ScheduleConstraint] {
         fetch(ScheduleConstraint.self)
-            .filter { !isSoftDeleted($0) && $0.startAt < interval.end && $0.endAt > interval.start }
+            .filter { !$0.isSoftDeleted && $0.startAt < interval.end && $0.endAt > interval.start }
             .sorted { $0.startAt < $1.startAt }
     }
 
     func fetchScheduleChanges(for timeBlockID: UUID) -> [ScheduleChangeEvent] {
         fetch(ScheduleChangeEvent.self)
-            .filter { !isSoftDeleted($0) && $0.timeBlockID == timeBlockID }
+            .filter { !$0.isSoftDeleted && $0.timeBlockID == timeBlockID }
             .sorted { $0.createdAt > $1.createdAt }
     }
 
@@ -88,17 +88,17 @@ extension LocalSwiftDataStore: ScheduleRepository {
     }
 
     func timeBlock(id: UUID) -> TimeBlock? {
-        fetch(TimeBlock.self).first { $0.id == id && !isSoftDeleted($0) }
+        fetch(TimeBlock.self).first { $0.id == id && !$0.isSoftDeleted }
     }
 
     func fetchExceptions(overlapping interval: DateInterval) -> [DayException] {
         fetch(DayException.self)
-            .filter { !isSoftDeleted($0) && $0.startAt < interval.end && $0.endAt > interval.start }
+            .filter { !$0.isSoftDeleted && $0.startAt < interval.end && $0.endAt > interval.start }
             .sorted { $0.startAt < $1.startAt }
     }
 
     func exception(id: UUID) -> DayException? {
-        fetch(DayException.self).first { $0.id == id && !isSoftDeleted($0) }
+        fetch(DayException.self).first { $0.id == id && !$0.isSoftDeleted }
     }
 
     @discardableResult
@@ -313,7 +313,7 @@ extension LocalSwiftDataStore: ScheduleRepository {
             ))
             markDeleted(block)
             let remaining = fetch(TimeBlock.self).filter {
-                !isSoftDeleted($0) && $0.id != block.id && (
+                !$0.isSoftDeleted && $0.id != block.id && (
                     ($0.activityID != nil && $0.activityID == block.activityID) ||
                     ($0.planTaskID != nil && $0.planTaskID == block.planTaskID)
                 )
@@ -406,10 +406,6 @@ extension LocalSwiftDataStore: ScheduleRepository {
     /// A goal's activity owns all its sessions and outlives any one of them (PLAN-006).
     private func isGoalActivity(_ activityID: UUID) -> Bool {
         fetch(Goal.self).contains { $0.activityID == activityID && $0.syncStatus != .pendingDelete }
-    }
-
-    private func isSoftDeleted(_ record: any SyncableRecord) -> Bool {
-        record.syncStatus == .pendingDelete
     }
 
     func fetch<T: PersistentModel>(_ type: T.Type) -> [T] {

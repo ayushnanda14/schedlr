@@ -47,23 +47,23 @@ final class UserProfile {
         self.lateNightActivatedOn = lateNightActivatedOn
     }
 
-    func resetLateNightIfNeeded(calendar: Calendar = .current) {
+    func resetLateNightIfNeeded(now: Date = Date(), calendar: Calendar = .current) {
         guard lateNightModeActiveToday else { return }
         guard let activatedOn = lateNightActivatedOn else {
             lateNightModeActiveToday = false
             return
         }
-        if !calendar.isDateInToday(activatedOn) {
+        if !calendar.isDate(activatedOn, inSameDayAs: now) {
             lateNightModeActiveToday = false
             lateNightActivatedOn = nil
-            markDirty()
+            markDirty(at: now)
         }
     }
 
-    func activateLateNightMode() {
+    func activateLateNightMode(at now: Date = Date()) {
         lateNightModeActiveToday = true
-        lateNightActivatedOn = Date()
-        markDirty()
+        lateNightActivatedOn = now
+        markDirty(at: now)
     }
 }
 

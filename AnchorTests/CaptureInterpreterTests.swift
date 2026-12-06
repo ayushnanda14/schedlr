@@ -21,7 +21,8 @@ final class CaptureInterpreterTests: XCTestCase {
         XCTAssertEqual(draft.startHour, 15)
         XCTAssertEqual(draft.startMinute, 0)
         XCTAssertEqual(draft.durationMinutes, 45)
-        XCTAssertTrue(calendar.isDateInTomorrow(draft.day))
+        // Relative to the test's fixed now, not the real date (TD-012).
+        XCTAssertEqual(draft.day, calendar.date(byAdding: .day, value: 1, to: calendar.startOfDay(for: now)))
         XCTAssertTrue(draft.inferred.contains(.startTime))
         XCTAssertTrue(draft.inferred.contains(.duration))
     }
@@ -60,7 +61,7 @@ final class CaptureInterpreterTests: XCTestCase {
         XCTAssertEqual(draft.intent, .flexibleTask)
         XCTAssertNil(draft.startHour)
         XCTAssertEqual(draft.durationMinutes, 20)
-        XCTAssertTrue(calendar.isDateInToday(draft.day))
+        XCTAssertEqual(draft.day, calendar.startOfDay(for: now))
     }
 
     func testAmbiguousTimedItemWithoutKeywords() {

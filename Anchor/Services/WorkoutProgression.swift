@@ -7,12 +7,13 @@ enum WorkoutProgression {
         for exerciseName: String,
         in sessions: [WorkoutSession],
         excludingToday: Bool = true,
+        now: Date = Date(),
         calendar: Calendar = .current
     ) -> [SetLog] {
         let matching = sessions
             .filter { session in
                 if session.isDeleted { return false }
-                if excludingToday, calendar.isDateInToday(session.date) { return false }
+                if excludingToday, calendar.isDate(session.date, inSameDayAs: now) { return false }
                 return session.setLogs.contains { !$0.isDeleted && $0.exerciseName == exerciseName }
             }
             .sorted { $0.date > $1.date }
@@ -63,20 +64,21 @@ enum WorkoutProgression {
             .max()
     }
 
-    static func shouldNudgeDeload(sessions: [WorkoutSession], calendar: Calendar = .current) -> Bool {
+    static func shouldNudgeDeload(sessions: [WorkoutSession], now: Date = Date()) -> Bool {
         let sixWeeks: TimeInterval = 42 * 24 * 60 * 60
         if let lastDeload = lastDeloadDate(in: sessions) {
-            return Date().timeIntervalSince(lastDeload) >= sixWeeks
+            return now.timeIntervalSince(lastDeload) >= sixWeeks
         }
         guard let oldest = sessions.map(\.date).min() else { return false }
-        return Date().timeIntervalSince(oldest) >= sixWeeks
+        return now.timeIntervalSince(oldest) >= sixWeeks
     }
 
     static func todaySession(
         splitDay: SplitDay,
         sessions: [WorkoutSession],
+        now: Date = Date(),
         calendar: Calendar = .current
     ) -> WorkoutSession? {
-        sessions.first { !$0.isDeleted && calendar.isDateInToday($0.date) && $0.splitDay == splitDay }
+        sessions.first { !$0.isDeleted && calendar.isDate($0.date, inSameDayAs: now) && $0.splitDay == splitDay }
     }
 }

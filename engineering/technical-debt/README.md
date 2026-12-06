@@ -20,24 +20,24 @@ The items below were observed during baseline initialization on 2026-12-06, at c
 | ID | Title | Status | Severity |
 |---|---|---|---|
 | TD-001 | Build artifacts and ignored docs tracked in git | Resolved | Medium |
-| TD-002 | README describes Phase 1; code is past Phase 2.2 | Open | Low |
+| TD-002 | README describes Phase 1; code is past Phase 2.2 | Resolved | Low |
 | TD-003 | No SwiftData migration plan; container failure is `fatalError` | Resolved | High |
 | TD-004 | Save errors swallowed (`try? context.save()`) | Partially resolved | Medium |
-| TD-005 | Date logic bypasses the injectable `AnchorClock` | Open (partial) | Medium |
+| TD-005 | Date logic bypasses the injectable `AnchorClock` | Resolved (entry points keep defaults) | Medium |
 | TD-006 | Dead legacy streak logic in `DailyChecklistItem` | Resolved | Low |
-| TD-007 | Test gaps in date- and streak-sensitive code | Open (partial) | Medium |
-| TD-008 | Legacy `DayScopedFlag` UserDefaults keys never cleaned up | Open | Low |
+| TD-007 | Test gaps in date- and streak-sensitive code | Resolved | Medium |
+| TD-008 | Legacy `DayScopedFlag` UserDefaults keys never cleaned up | Resolved (scan runs once; keys kept) | Low |
 | TD-009 | Unused `PlaceholderTabView` | Resolved | Low |
 | TD-010 | `uniquifyAllRecordIDs` skips the 6 schedule models | Open | Low (U) |
 | TD-011 | AGENTS.md has guidance written for the web | Open | Low |
-| TD-012 | Two CaptureInterpreter tests depend on the real current date | Open | Low |
+| TD-012 | Two CaptureInterpreter tests depend on the real current date | Resolved | Low |
 | TD-013 | `NotificationPreferences.maxPendingRequests` is stored but unused | Open | Low |
 | TD-014 | Block reminders have no on/off setting of their own | Resolved | Low |
 | TD-015 | Notification day attribution near midnight; repeat snooze deliveries not recorded | Open | Low |
 | TD-016 | `NotificationPreferences` bedtime fields stored but unused since the sleep schedule | Open | Low |
-| TD-017 | Undo notice and onboarding title squeeze or truncate at the largest text sizes | Open | Low |
+| TD-017 | Undo notice and onboarding title squeeze or truncate at the largest text sizes | Resolved | Low |
 | TD-018 | A forgotten open status keeps pushing tonight's bedtime later | Open | Low |
-| TD-019 | Reading a model's `isDeleted` in Swift code doesn't reflect the stored soft-delete flag | Open | Low |
+| TD-019 | Reading a model's `isDeleted` in Swift code doesn't reflect the stored soft-delete flag | Resolved for soft-deleted types | Medium |
 | TD-020 | The notification ledger is never pruned | Open | Low |
 
 ### TD-001: Build artifacts and ignored docs tracked in git
@@ -47,6 +47,7 @@ The items below were observed during baseline initialization on 2026-12-06, at c
 - **Remediation (P):** run `git rm -r --cached .derivedData`. Decide separately whether `AGENTS.md` and `docs/` should stay tracked (which means taking them out of `.gitignore`) or be untracked.
 
 ### TD-002: README describes Phase 1; code is past Phase 2.2
+- **Resolution:** PLAN-009 M1. README rewritten to the current app (tabs, build, tests, data safety, layout) and pointing at `engineering/`.
 - **Evidence:** `README.md` says "Phase 1 (current)", lists placeholder tabs, and describes an old folder layout. `ContentView.swift` shows five real tabs, and folders such as `Domain/` and `Theme/` exist.
 - **Remediation (P):** update the README. Point to `engineering/architecture/SYSTEM.md` for structure.
 
@@ -63,6 +64,7 @@ The items below were observed during baseline initialization on 2026-12-06, at c
 - **Remediation (P):** at minimum, log failures with `os.Logger` (this stays on the device). Decide where to show errors to the user.
 
 ### TD-005: Date logic bypasses the injectable `AnchorClock`
+- **Resolution:** PLAN-009 M2. `GymDay.split`, `DailyChecklistItem.isCompletedToday`, `UserProfile` late-night reset and activation, and `WorkoutProgression` (`lastSets`, `todaySession`, `shouldNudgeDeload`) take `now`/`calendar` with defaults; `LocalSwiftDataStore` weight, skincare and workout writes use the store's clock. Remaining `Date()` / `.current` defaults are at entry points (views, `NotificationScheduler.refreshSoon`, the notification bridge), where the real clock is intended. `PeriodicTask`'s convenience properties stay for views; the injectable forms exist.
 - **Progress:** PLAN-002 step 6 added clock-injectable forms for `PeriodicTask`. PLAN-003 step 1 made `NotificationScheduler.refresh` pass `now:`/`calendar:` all the way through (task due state included). The other sites listed below remain.
 - **Evidence:** these call `Date()` or `Calendar.current` directly:
   - `PeriodicTask.nextDueDate`, `isOverdue`, `isDueTodayOrOverdue`, `daysOverdue`
@@ -83,11 +85,13 @@ The items below were observed during baseline initialization on 2026-12-06, at c
 - **Remediation (P):** remove the methods. Keep the property until a planned migration.
 
 ### TD-007: Test gaps in date- and streak-sensitive code
+- **Resolution:** PLAN-009 M2. `DayLogicTests` covers `GymDay`, the checklist's today, the late-night reset, `WorkoutProgression`, the store's day-boundary writes, `NutritionMath` and `SkincareRotation`, in a non-UTC time zone. `TodayComposer` is already exercised by `RoutineHistoryTests` and `GoalRepositoryTests`; a UI test target exists since PLAN-004.
 - **Progress:** PLAN-002 step 6 added tests for `StreakMath`, `PeriodicTask` and `SeedData`. Still missing: `TodayComposer`, `WorkoutProgression`, `NutritionMath`, `SkincareRotation`, `GymDay`, the late-night reset, and UI tests.
 - **Evidence:** there are no tests for `StreakMath`, `TodayComposer`, `WorkoutProgression`, `NutritionMath`, `SkincareRotation`, `SeedData` backfills, `PeriodicTask` due logic, `GymDay`, or the late-night reset. There is no UI test target.
 - **Remediation (P):** start with `StreakMath` and `PeriodicTask`. Both are pure, so they're cheap to test.
 
 ### TD-008: Legacy `DayScopedFlag` UserDefaults keys never cleaned up
+- **Resolution:** PLAN-009 M1. After the first scan, `anchor.routineBackfill.v1.done` is set and later launches skip the scan. The legacy keys are left in place (removing them deletes stored data; not needed). Test: `testUserDefaultsBackfillRunsOnceAndKeepsLegacyKeys`.
 - **Evidence:** `Utilities/DayScopedFlag.swift`. The only reader is `RoutineRepository.backfillRoutineCompletions`, and nothing removes the keys.
 - **Impact:** small. Keys keep accumulating, and the backfill runs on every launch.
 - **Remediation (P):** after the backfill has run, remove the keys or mark the migration as complete.
@@ -107,6 +111,7 @@ The items below were observed during baseline initialization on 2026-12-06, at c
 - **Remediation (P):** align it with `CLAUDE.md`, or retire it in favor of `CLAUDE.md`.
 
 ### TD-012: Two CaptureInterpreter tests depend on the real current date
+- **Resolution:** PLAN-009 M1. Both compare against days derived from the test's fixed `now`.
 - **Evidence:** `AnchorTests/CaptureInterpreterTests.swift:24` and `:63` use `calendar.isDateInTomorrow` / `isDateInToday`. Those compare against the real current date, not the fixed test `now`. Both have been failing since the fixed date passed; this was found in the PLAN-002 baseline on 2026-12-06.
 - **Impact:** a permanently red suite hides real regressions.
 - **Remediation (P):** compare `draft.day` against `now`-relative dates. This is a test-only change.
@@ -136,6 +141,7 @@ The items below were observed during baseline initialization on 2026-12-06, at c
 - **Remediation (P):** remove them, together with TD-013's field, in the next schema version (ADR-001). Keep the seed's fallback to the `SleepSchedule` defaults.
 
 ### TD-017: Undo notice and onboarding title squeeze or truncate at the largest text sizes
+- **Resolution:** PLAN-009 M1. `AnchorNotice` stacks its actions under the message at accessibility sizes; onboarding's title and intro wrap, and its first page scrolls when it doesn't fit (checked at AX5 on iPhone 17, dark: title wraps, Continue reachable by scrolling).
 - **Observed:** PLAN-005 accessibility pass, 2026-12-06, at AX5 on iPhone 17.
 - **Evidence:**
   - `AnchorNotice` (undo and capture notices) keeps its action ("Undo") beside the message, so at AX5 "Paused Focus block" wraps a word per line.
@@ -151,6 +157,9 @@ The items below were observed during baseline initialization on 2026-12-06, at c
 - **Remediation (P):** stop counting an open status past its estimate as late work after a grace period (e.g. 30 min), or end it automatically at wind-down with an undoable notice. Product decision.
 
 ### TD-019: Reading a model's `isDeleted` in Swift code doesn't reflect the stored soft-delete flag
+- **Confirmed:** PLAN-009 M2, by a probe test. After `markDeleted()` on a model already in a context, reading `isDeleted` in Swift gives `false` (concrete type and `any SyncableRecord` alike) while `syncStatus` is `pendingDelete`. `#Predicate { $0.isDeleted }` does see the stored flag, so `@Query`/predicate filters are fine.
+- **Wider than first noted:** `ExecutionFactsRepository` (Phase 6) read `isDeleted` on records that undo soft-deletes: status events, day exceptions, "add time" changes and house-task completions. Undone actions still fed the suggestion patterns.
+- **Resolution:** PLAN-009 M2. `SyncableRecord.isSoftDeleted` (reads the sync status) replaces those reads in `ExecutionFactsRepository`, `SeedData`, `NotificationLedger`, and `ScheduleRepository`'s private helper. Tests: `testSoftDeletedSleepScheduleIsNotReused`, `testUndoneLateWorkDoesntCoverAnEveningWorkout`. Other Swift-side `isDeleted` reads (about 50) are on types that are never soft-deleted today (settings, profile, workouts, weights, skincare logs, routine steps, ledger/notification events); they're harmless now and should move to `isSoftDeleted` if those types ever get a delete.
 - **Observed:** PLAN-006 step 4, 2026-12-06.
 - **Evidence:** goal tests that set `isDeleted = true` and then filtered with `!$0.isDeleted` still found the record; filtering on `syncStatus != .pendingDelete` worked (`GoalRepositoryTests`). The likely cause (U) is that the read resolves to SwiftData's `PersistentModel.isDeleted`, which is only true after `context.delete`. The schedule repository already reads the sync status (`isSoftDeleted`). `SeedData` still reads `isDeleted` for `SleepSchedule`, `NotificationPreferences`, checklist items and events.
 - **Impact:** none today, because those records are never soft-deleted. Any future soft delete of them would be ignored by those reads.
