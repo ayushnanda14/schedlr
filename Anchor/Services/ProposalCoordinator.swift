@@ -45,8 +45,26 @@ struct ProposalCoordinator {
         )
     }
 
+    /// Tonight's protected sleep, moved later if commitments or statuses run late (shown in
+    /// Today's Later list).
+    func tonight(now: Date) -> SleepWindow {
+        let calendar = clock.calendar
+        let start = calendar.startOfDay(for: now)
+        let end = calendar.date(byAdding: .day, value: 1, to: start) ?? now
+        let today = inputs(in: DateInterval(start: start, end: end))
+        let lateEnd = engine.busyUntil(
+            tonight: now,
+            immovable: today.blocks.filter(\.isImmovable) + today.exceptions + today.constraints + today.statuses
+        )
+        return engine.policy.sleep.night(of: now, workEndsAt: lateEnd, calendar: calendar)
+    }
+
     /// Where the rest of a partly done item could go: the first free slot after now, today or
     /// tomorrow, around everything planned (PLAN-005 step 6).
+    /// The rest of a partly done item starts at least this long after you stop: "for later",
+    /// not straight back into it.
+    static let remainderGapMinutes = 30
+
     func slotForRemainder(minutes: Int, now: Date, deadline: Date? = nil) -> Date? {
         let calendar = clock.calendar
         let start = calendar.startOfDay(for: now)
@@ -67,7 +85,8 @@ struct ProposalCoordinator {
                 tonight: now,
                 immovable: today.blocks.filter(\.isImmovable) + today.exceptions + today.constraints + today.statuses
             ),
-            deadline: deadline
+            deadline: deadline,
+            notBefore: now.addingTimeInterval(TimeInterval(Self.remainderGapMinutes * 60))
         )
     }
 

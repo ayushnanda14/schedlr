@@ -47,6 +47,8 @@ struct TodayView: View {
     @State private var showGlanceDetail = false
     @State private var showStatusSheet = false
     @State private var statusItem: TodayTimelineItem?
+    /// A follow-up offer after a Now action: add the paused time, or plan what's left.
+    @State private var nowOffer: NowOffer?
     private let todayComposer = TodayComposer()
 
     private var profile: UserProfile? { profiles.first }
@@ -359,7 +361,12 @@ struct TodayView: View {
 
     @ViewBuilder
     private func planningNotice(now: Date) -> some View {
-        if let activeProposal {
+        if let nowOffer {
+            AnchorNotice(systemImage: "clock.arrow.circlepath", message: nowOffer.message, tone: .accent, actionTitle: nowOffer.actionTitle) {
+                accept(nowOffer)
+            }
+            .accessibilityIdentifier("today.nowOffer")
+        } else if let activeProposal {
             AnchorNotice(systemImage: "arrow.triangle.swap", message: activeProposal.reason, tone: .accent, actionTitle: "Review") {
                 previewProposal = activeProposal
             }
@@ -394,7 +401,8 @@ struct TodayView: View {
                 showStatusSheet = true
             },
             onStillGoing: stillGoing,
-            onEnd: endStatus
+            onEnd: endStatus,
+            onResume: { resume(item: snapshot.current) }
         )
         if let current = snapshot.current {
             nowItem(current, now: now)
@@ -417,11 +425,15 @@ struct TodayView: View {
             }
         }
 
-        if !snapshot.later.isEmpty {
+        let night = ProposalCoordinator(repository: store, clock: store.clock).tonight(now: now)
+        if !snapshot.later.isEmpty || night.windDownStart > now {
             VStack(alignment: .leading, spacing: AnchorSpacing.xs) {
                 AnchorSectionHeader(title: "Later")
                 ForEach(snapshot.later) { item in
                     timelineRow(item, state: .upcoming)
+                }
+                if night.windDownStart > now {
+                    windDownRow(night)
                 }
             }
         }
@@ -438,9 +450,21 @@ struct TodayView: View {
                     .buttonStyle(.anchorPrimary)
                     .accessibilityIdentifier("today.completeCurrent")
             }
-            Button("Adjust") { editingItem = item }
-                .buttonStyle(.anchorSecondary)
-                .accessibilityHint("Edit, move or remove")
+            Menu {
+                if item.timeBlockID != nil, item.kind != .buffer {
+                    Button("Add 15 min") { extend(item, by: 15) }
+                    Button("Add 30 min") { extend(item, by: 30) }
+                    Button("Pause") { pause(item) }
+                    Button("Done for now") { doneForNow(item) }
+                    Divider()
+                }
+                Button("Edit or move…") { editingItem = item }
+            } label: {
+                Text("Adjust")
+            }
+            .buttonStyle(.anchorSecondary)
+            .accessibilityHint("Add time, pause, stop for now, or edit")
+            .accessibilityIdentifier("today.adjustCurrent")
             if item.kind != .buffer {
                 Menu {
                     Button("I'm not doing \(item.plannedTitle ?? item.title)") {
@@ -460,6 +484,16 @@ struct TodayView: View {
             }
         }
         .contextMenu { shiftMenu(item) }
+    }
+
+    /// Tonight's protected sleep, so the end of the plannable day is visible (PLAN-005).
+    private func windDownRow(_ night: SleepWindow) -> some View {
+        let time = { (date: Date) in date.formatted(date: .omitted, time: .shortened) }
+        let detail = night.bedtimeMoved
+            ? "Bed \(time(night.bedtime)), later after a late finish"
+            : "Bed \(time(night.bedtime)) · up \(time(night.wake))"
+        return AnchorTimeBlockRow(time: time(night.windDownStart), title: "Wind-down", detail: detail, state: .upcoming)
+            .accessibilityIdentifier("today.windDown")
     }
 
     private func timelineRow(_ item: TodayTimelineItem, state: AnchorTimeState) -> some View {
@@ -659,6 +693,79 @@ struct TodayView: View {
 
     private func stillGoing(_ minutes: Int) {
         registerStatusUndo(store.extendCurrentStatus(byMinutes: minutes), message: "Added \(minutes) min")
+    }
+
+    // MARK: - Now actions (PLAN-005)
+
+    private func extend(_ item: TodayTimelineItem, by minutes: Int) {
+        runNowAction("Added \(minutes) min to \(item.title)") {
+            try NowActions(store: store).extend(item, byMinutes: minutes)
+        }
+    }
+
+    private func pause(_ item: TodayTimelineItem) {
+        runNowAction("Paused \(item.title)") { NowActions(store: store).pause(item) }
+    }
+
+    private func resume(item: TodayTimelineItem?) {
+        guard let result = NowActions(store: store).resume() else { return }
+        let message = result.pausedMinutes < 1
+            ? "Resumed"
+            : "Resumed after \(TodayFormat.duration(minutes: result.pausedMinutes))"
+        registerNowUndo(result.change, message: message)
+        if let item, result.pausedMinutes >= 5 {
+            nowOffer = .extend(item: item, minutes: result.pausedMinutes)
+        }
+    }
+
+    private func doneForNow(_ item: TodayTimelineItem) {
+        do {
+            let result = try NowActions(store: store).doneForNow(item)
+            registerNowUndo(result.change, message: "\(item.title): done for now")
+            if result.remainingMinutes >= 5 {
+                nowOffer = .scheduleRest(item: item, minutes: result.remainingMinutes)
+            }
+        } catch {
+            captureNotice = "Done for now works while an item is in progress."
+        }
+    }
+
+    private func accept(_ offer: NowOffer) {
+        nowOffer = nil
+        switch offer {
+        case .extend(let item, let minutes):
+            extend(item, by: minutes)
+        case .scheduleRest(let item, let minutes):
+            do {
+                if let rest = try NowActions(store: store).scheduleRest(of: item, minutes: minutes) {
+                    let time = rest.startAt.formatted(date: .omitted, time: .shortened)
+                    let when = store.clock.calendar.isDate(rest.startAt, inSameDayAs: store.clock.now)
+                        ? "today at \(time)"
+                        : "tomorrow at \(time)"
+                    registerNowUndo(rest.change, message: "Rest of \(item.title) planned for \(when)")
+                } else {
+                    captureNotice = "No free time today or tomorrow for the rest of \(item.title)."
+                }
+            } catch {
+                captureNotice = error.localizedDescription
+            }
+        }
+    }
+
+    private func runNowAction(_ message: String, _ action: () throws -> NowActionChange) {
+        do {
+            registerNowUndo(try action(), message: message)
+        } catch {
+            captureNotice = error.localizedDescription
+        }
+    }
+
+    private func registerNowUndo(_ change: NowActionChange, message: String) {
+        undoCoordinator.register(UndoToken(message: message, kind: .nowAction(change)))
+        nowOffer = nil
+        captureNotice = nil
+        refreshProposal()
+        Haptics.light()
     }
 
     private func registerStatusUndo(_ change: StatusChange, message: String) {

@@ -125,6 +125,18 @@ final class NowActionsTests: XCTestCase {
         XCTAssertNil(now.timeBlock(id: created.id))
     }
 
+    func testTheRestStartsLaterNotStraightAway() throws {
+        let setup = store(at: 8, 0)
+        let prep = try task("Interview prep", 14, 0, minutes: 90, in: setup)
+        let now = store(at: 14, 30)
+        let actions = NowActions(store: now)
+        let done = try actions.doneForNow(item(prep, "Interview prep"))
+
+        let rest = try XCTUnwrap(try actions.scheduleRest(of: item(prep, "Interview prep"), minutes: done.remainingMinutes))
+
+        XCTAssertEqual(rest.startAt, at(15, 0), "A free afternoon still leaves the remainder gap")
+    }
+
     func testTheRestGoesToTomorrowWhenTodayIsFull() throws {
         let setup = store(at: 8, 0)
         let prep = try task("Interview prep", 9, 0, minutes: 120, in: setup)

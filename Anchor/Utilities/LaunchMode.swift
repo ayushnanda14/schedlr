@@ -13,4 +13,14 @@ enum LaunchMode {
         false
         #endif
     }
+
+    /// `-ui-testing-current-block` (with `-ui-testing`): adds one task that is in progress now,
+    /// so UI tests can use Now's actions (PLAN-005). In-memory store only.
+    static var seedsCurrentBlock: Bool {
+        #if DEBUG
+        isUITesting && ProcessInfo.processInfo.arguments.contains("-ui-testing-current-block")
+        #else
+        false
+        #endif
+    }
 }

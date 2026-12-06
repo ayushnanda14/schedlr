@@ -112,7 +112,8 @@ struct PlannerEngine {
         occupying: [PlanningBlock],
         tomorrow: [PlanningBlock] = [],
         tonightBusyUntil: Date? = nil,
-        deadline: Date? = nil
+        deadline: Date? = nil,
+        notBefore: Date? = nil
     ) -> Date? {
         let lateEnd = tonightBusyUntil ?? busyUntil(tonight: now, immovable: occupying)
         let today = occupying + sleepBlocks(now: now, lateEnd: lateEnd, changedAt: nil)
@@ -120,7 +121,7 @@ struct PlannerEngine {
             duration: duration,
             occupying: today,
             window: usableWindow(on: now, lateEnd: lateEnd),
-            notBefore: now,
+            notBefore: max(now, notBefore ?? now),
             latestEnd: deadline
         ) {
             return slot

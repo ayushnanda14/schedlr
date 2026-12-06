@@ -123,6 +123,12 @@ extension View {
         background(selected ? AnchorColor.accentSoft : AnchorColor.surfaceMuted)
             .foregroundStyle(selected ? AnchorColor.accentStrong : AnchorColor.textPrimary)
             .clipShape(Capsule())
+            // The soft fill alone is faint in dark mode (PLAN-005 gate); the outline marks the choice.
+            .overlay {
+                if selected {
+                    Capsule().strokeBorder(AnchorColor.accentStrong, lineWidth: 1)
+                }
+            }
     }
 
     /// Segmented at standard text sizes; a menu at accessibility sizes, where segment

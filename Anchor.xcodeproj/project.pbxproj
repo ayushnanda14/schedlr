@@ -66,6 +66,7 @@
 		50CC55286A979EDFA78F7597 /* Calendar+Day.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8119A4F260A3DE942386AB4A /* Calendar+Day.swift */; };
 		5236826063A2632BA4983012 /* CaptureCoordinator.swift in Sources */ = {isa = PBXBuildFile; fileRef = B64E248C52C93BC418AF6958 /* CaptureCoordinator.swift */; };
 		52C1F65DF357240B21F4ABA8 /* ScheduleChangePreview.swift in Sources */ = {isa = PBXBuildFile; fileRef = A39101093CD18750B21BAAC5 /* ScheduleChangePreview.swift */; };
+		56AB874D8A4008BB467B9A38 /* UITestFixtures.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB7C10CEB99BBBB792E2A002 /* UITestFixtures.swift */; };
 		5AA1D14C711B90C932C2C5F5 /* StatusEvent.swift in Sources */ = {isa = PBXBuildFile; fileRef = 12D90CB64D35A6E4AB1BAF65 /* StatusEvent.swift */; };
 		5C6CC398AB00F678791B80EF /* SuggestionCoordinator.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1A38565B7484B931559AB075 /* SuggestionCoordinator.swift */; };
 		5CCB58763C2993ADC226C346 /* Enums.swift in Sources */ = {isa = PBXBuildFile; fileRef = CCEE9CEB75868FF42B57C059 /* Enums.swift */; };
@@ -287,6 +288,7 @@
 		C7C5CF4EF7357A0E94473154 /* NotificationScheduler.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NotificationScheduler.swift; sourceTree = "<group>"; };
 		C7E740677021C979C323C574 /* Lato-Medium.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; path = "Lato-Medium.ttf"; sourceTree = "<group>"; };
 		CAB6B164FD5B2EB9AB5C4F82 /* Lato-Regular.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; path = "Lato-Regular.ttf"; sourceTree = "<group>"; };
+		CB7C10CEB99BBBB792E2A002 /* UITestFixtures.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UITestFixtures.swift; sourceTree = "<group>"; };
 		CBADEABF3F984710D88DCB3F /* NotificationCenterClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NotificationCenterClient.swift; sourceTree = "<group>"; };
 		CCEE9CEB75868FF42B57C059 /* Enums.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Enums.swift; sourceTree = "<group>"; };
 		CD673E32D54A0E913DBFB4F9 /* PlannerEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlannerEngine.swift; sourceTree = "<group>"; };
@@ -570,6 +572,7 @@
 				022B69ED62EA9BD48A99B8D5 /* LaunchMode.swift */,
 				7EB5D6F9BCED2FB609688144 /* PreviewContainer.swift */,
 				7E181F61DEE8EEE38736D19B /* TodayGrouping.swift */,
+				CB7C10CEB99BBBB792E2A002 /* UITestFixtures.swift */,
 			);
 			path = Utilities;
 			sourceTree = "<group>";
@@ -897,6 +900,7 @@
 				846430165C10D934DCA4AD49 /* TodayGrouping.swift in Sources */,
 				623CC5046FEB3227365971FF /* TodaySnapshot.swift in Sources */,
 				423E15AF896022244C40B13A /* TodayView.swift in Sources */,
+				56AB874D8A4008BB467B9A38 /* UITestFixtures.swift in Sources */,
 				FE0817C58BB7A36DEA63C55C /* UndoAction.swift in Sources */,
 				F3AE23A8CBA515EB0F4EBE65 /* UndoBanner.swift in Sources */,
 				4C9164489DA9764D759B7095 /* UndoCoordinator.swift in Sources */,

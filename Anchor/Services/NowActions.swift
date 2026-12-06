@@ -127,3 +127,27 @@ enum NowActionError: Error, Equatable {
     case notExtendable
     case notInProgress
 }
+
+/// A follow-up Today offers after a Now action. Nothing happens unless you tap it (P3-B).
+enum NowOffer: Equatable {
+    /// After Resume: add the paused time to the item.
+    case extend(item: TodayTimelineItem, minutes: Int)
+    /// After Done for now: plan the minutes that were left.
+    case scheduleRest(item: TodayTimelineItem, minutes: Int)
+
+    var message: String {
+        switch self {
+        case .extend(let item, let minutes):
+            return "Add the \(TodayFormat.duration(minutes: minutes)) you paused to \(item.title)?"
+        case .scheduleRest(let item, let minutes):
+            return "\(TodayFormat.duration(minutes: minutes)) of \(item.title) left. Plan it for later?"
+        }
+    }
+
+    var actionTitle: String {
+        switch self {
+        case .extend: return "Add"
+        case .scheduleRest: return "Plan it"
+        }
+    }
+}

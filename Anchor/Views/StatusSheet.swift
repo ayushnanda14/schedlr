@@ -9,6 +9,7 @@ struct StatusLine: View {
     var onOpen: () -> Void
     var onStillGoing: (Int) -> Void
     var onEnd: () -> Void
+    var onResume: () -> Void = {}
 
     private var needsCheckIn: Bool {
         guard let status, status.kind.occupiesTime, let end = status.expectedEndAt else { return false }
@@ -44,6 +45,14 @@ struct StatusLine: View {
             .accessibilityHint("Opens the status list")
             .accessibilityAddTraits(.isButton)
             .accessibilityIdentifier("today.status")
+
+            if status?.kind == .onBreak {
+                HStack {
+                    Spacer(minLength: 0)
+                    AnchorCompactActionButton(title: "Resume", action: onResume)
+                        .accessibilityIdentifier("today.status.resume")
+                }
+            }
 
             if needsCheckIn, let status {
                 HStack(spacing: AnchorSpacing.xs) {

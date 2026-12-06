@@ -92,6 +92,48 @@ final class AnchorUITests: XCTestCase {
         XCTAssertTrue(app.navigationBars["Notifications"].waitForExistence(timeout: 5))
     }
 
+    // MARK: - Status and Now actions (PLAN-005)
+
+    func testSetAStatusThenUndo() {
+        let line = app.buttons["today.status"]
+        XCTAssertTrue(line.waitForExistence(timeout: 5))
+        line.tap()
+
+        let oneHour = app.buttons["status.estimate.60"]
+        XCTAssertTrue(oneHour.waitForExistence(timeout: 5))
+        oneHour.tap()
+        app.buttons["status.kind.working"].tap()
+
+        XCTAssertTrue(app.buttons["today.status"].waitForExistence(timeout: 5))
+        let working = NSPredicate(format: "label == %@", "Status: Working")
+        XCTAssertTrue(app.buttons.matching(working).firstMatch.waitForExistence(timeout: 5), "The line should show Working")
+
+        let undo = app.buttons["Undo"]
+        XCTAssertTrue(undo.waitForExistence(timeout: 5))
+        undo.tap()
+        let unset = NSPredicate(format: "label == %@", "Status not set")
+        XCTAssertTrue(app.buttons.matching(unset).firstMatch.waitForExistence(timeout: 5), "Undo should clear the status")
+    }
+
+    func testExtendNowThenUndo() {
+        app.terminate()
+        app.launchArguments = ["-ui-testing", "-ui-testing-current-block"]
+        app.launch()
+        finishOnboardingIfShown()
+
+        let adjust = app.buttons["today.adjustCurrent"]
+        XCTAssertTrue(adjust.waitForExistence(timeout: 10), "The fixture block should be in Now")
+        adjust.tap()
+        let addFifteen = app.buttons["Add 15 min"]
+        XCTAssertTrue(addFifteen.waitForExistence(timeout: 5))
+        addFifteen.tap()
+
+        let added = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "Added 15 min to")).firstMatch
+        XCTAssertTrue(added.waitForExistence(timeout: 5), "Extending should confirm with Undo")
+        app.buttons["Undo"].tap()
+        XCTAssertFalse(added.waitForExistence(timeout: 2))
+    }
+
     // MARK: - Helpers
 
     private func finishOnboardingIfShown() {

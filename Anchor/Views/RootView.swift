@@ -36,6 +36,11 @@ struct RootView: View {
                 } catch {
                     AnchorLog.persistenceFailure("seedIfNeeded on appear", error)
                 }
+                #if DEBUG
+                if LaunchMode.seedsCurrentBlock, let store {
+                    UITestFixtures.addCurrentBlock(store: store)
+                }
+                #endif
             }
             showOnboarding = profiles.isEmpty
             refreshNotifications()

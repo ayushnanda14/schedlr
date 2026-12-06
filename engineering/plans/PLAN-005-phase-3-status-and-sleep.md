@@ -313,6 +313,30 @@ When the day doesn't go to plan, Anchor should say what to do now, and protect s
   - **Bug found in the simulator and fixed:** Today's `TimelineView` time is the start of the minute, so a status set seconds later was hidden by a start-time check. That check is removed; statuses never start in the future.
   - **Gate screenshots:** `engineering/plans/PLAN-005-gallery/` 01–03 (in-memory `-ui-testing` launch, dark, standard size). Your real simulator data is in Away mode, where Today hides the schedule and so the status line; it was not changed.
   - **Seen, to revisit:** the selected estimate chip is faint in dark mode.
+- 2026-12-06, **gate approved**. The user answered "Approve, continue" to "Approve the status control design?".
+- 2026-12-06, step 7, part 2 (Now actions, offers, wind-down):
+  - **Adjust becomes a menu** (`today.adjustCurrent`): Add 15 min, Add 30 min, Pause, Done for now, then "Edit or move…" (the old editor).
+    - Each action registers an Undo and refreshes the proposal.
+    - Nothing else moves by itself (P3-B).
+  - **Offers** (`NowOffer`, shown first in the planning notice, id `today.nowOffer`) only act when you tap them:
+    - After Resume from a pause of 5 min or more: "Add the 20 min you paused to X?" (Add).
+    - After Done for now with 5 min or more left: "59 min of X left. Plan it for later?" (Plan it).
+  - **Pause** shows as "On a break · Paused since 3:47 PM" with a Resume button (`today.status.resume`).
+    - A pause under a minute reads "Resumed", not "Resumed after 0 min".
+  - **Wind-down row** in Later (`today.windDown`), shown until wind-down starts.
+    - It reads "Wind-down · Bed 10:30 PM · up 7:00 AM", or "Bed X, later after a late finish" when work runs past wind-down.
+    - It comes from `ProposalCoordinator.tonight(now:)`, which counts late commitments and statuses.
+  - **Chip fix:** a selected choice chip gets an `accentStrong` outline (`anchorChoiceChip`). This fixes the faint chip noted at the gate.
+  - **Found in the simulator and fixed:** Plan it booked the rest at the same minute you stopped, and the message read "Sun, 3:47 PM".
+    - The rest now starts at least `ProposalCoordinator.remainderGapMinutes` (30) after now, via a new `notBefore` on `PlannerEngine.freeSlot`.
+    - The message says "today at 4:21 PM" or "tomorrow at …".
+    - New test: `testTheRestStartsLaterNotStraightAway`.
+  - **UI test fixture:** `-ui-testing-current-block`, Debug only. It works only together with `-ui-testing` and its in-memory store. `UITestFixtures.addCurrentBlock` adds "Focus block" from 30 min ago to 60 min from now.
+  - **UI tests:**
+    - `testSetAStatusThenUndo` (set Working for 1 h, then Undo back to "Status not set").
+    - `testExtendNowThenUndo` (Add 15 min confirms with Undo).
+  - **Screenshots:** gallery 04–08 (Now with the wind-down row, the Adjust menu, paused, the Done for now offer, the rest planned). In-memory launch, dark, standard size.
+  - **Validation:** 250 tests (243 unit + 7 UI), 247 passed, 1 skipped, 2 failed (TD-012 `CaptureInterpreterTests` only).
 
 ## Outcome
 
