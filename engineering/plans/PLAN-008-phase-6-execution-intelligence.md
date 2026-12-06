@@ -1,6 +1,6 @@
 # PLAN-008: Phase 6 — Execution intelligence
 
-- **Status:** Implemented (M1–M3). The merge to `main` waits for your OK; device checks pending.
+- **Status:** Implemented (M1–M3); merged to local `main` 2026-12-07 by fast-forward, at your request ("Merge to main"). Not pushed. Device checks and real-data tuning pending.
 - **Created:** 2026-12-06
 - **Approved:** 2026-12-06, by you: "Approve, start M1" (P6-A…P6-F with the recommendations; to revisit before merge). Branch `phase-6-execution-intelligence` from local `main`.
 - **Related:**

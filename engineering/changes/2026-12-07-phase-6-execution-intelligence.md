@@ -1,7 +1,7 @@
 # Change: Phase 6 — Execution intelligence
 
 - **Date:** 2026-12-07
-- **Commit / PR:** branch `phase-6-execution-intelligence`: plan `3cc6b09`, M1 `d2989fe`, M2 `f2b0813`, review `8405925`, M3 (your review changes). No PR, by your choice. Not merged and not pushed.
+- **Commit / PR:** branch `phase-6-execution-intelligence`: plan `3cc6b09`, M1 `d2989fe`, M2 `f2b0813`, review `8405925`, M3 `d673b04`, then this record of the merge. No PR, by your choice. Merged to local `main` by fast-forward at your request; not pushed.
 - **Status:** Implemented, including your end-of-phase review (M3). Waiting on the merge, device checks, and real weeks of data for the thresholds.
 - **Related task:** PLAN-008 (PLAN-001 Phase 6)
 - **Related ADRs:** ADR-001. V5 follows its rules (amendment line added).
