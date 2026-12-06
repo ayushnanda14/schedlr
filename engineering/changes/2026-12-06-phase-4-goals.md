@@ -2,7 +2,7 @@
 
 - **Date:** 2026-12-06
 - **Commit / PR:** branch `phase-4-goals`: M1 `ef4354b`, M2 the commit after it (see `git log main..phase-4-goals`). No PR, by your choice. Not merged.
-- **Status:** Implemented. Three product questions from the M2 review are open, and your device check is pending.
+- **Status:** Implemented. The M2 review questions are decided; your device check is pending.
 - **Related task:** PLAN-006 (Phase 4 of PLAN-001, amendment 1)
 - **Related ADRs:** ADR-001. V3 follows its rules; the amendment records the V1-bridge guard.
 
@@ -30,16 +30,19 @@ Long-term goals such as interview preparation lived outside the day. Workout had
   - **One suggestion:** when a goal is behind for the week and has nothing today, Today suggests one session that fits today. Add is undoable. Not now hides it until tomorrow. The suggestion is planned again when you tap Add, so a stale one adds nothing.
   - **Mock-interview note:** after Done on a mock interview, an optional note sheet appears.
   - **Session titles:** editing a goal session no longer renames the goal's activity. The title shows read-only in the editor.
+  - **No suggestion on an overloaded day:** while today has schedule pressure, the pressure notice shows instead (your decision).
+  - **A suggestion stays until you answer it** with Add or Not now (your decision on P4-D).
 - **Progress** (M2): a Goals section above History, showing each goal's week, time and topics covered. There are no missed counts.
 - **Fitness goal:**
   - It is created once from your gym weekdays and gym hour.
   - Changing the gym split in Settings keeps it in step.
   - Its sessions are exercise blocks, so the gym reminder follows them.
+  - It pauses itself while every gym day is Rest and comes back with a gym day (your decision; derived, nothing stored).
   - A workout logged in the Workout screen counts.
 - **Kit:**
   - `AnchorNotice` gets an optional second, quieter action. At accessibility sizes, when it has two actions, they move to their own row.
   - `AnchorButtonStyle` gets a `tint`.
-- **Tests:** unit tests went from 249 to 311 and UI tests from 7 to 10. A Debug-only `-ui-testing-goal-session <study|mockInterview>` launch adds a goal session in progress.
+- **Tests:** unit tests went from 249 to 313 and UI tests from 7 to 10. A Debug-only `-ui-testing-goal-session <study|mockInterview>` launch adds a goal session in progress.
 
 ## Data, privacy and platform
 
@@ -52,9 +55,7 @@ Long-term goals such as interview preparation lived outside the day. Workout had
 
 ## Validation
 
-- `xcodebuild test`, scheme `Anchor`, iPhone 17 / iOS 26.5: 321 tests (311 unit, 10 UI). 317 passed, 1 skipped (fixture generator), and 3 failed:
-  - 2 are the known TD-012 `CaptureInterpreterTests`.
-  - 1 is `testSwitchingTabs`, which timed out opening Plan. It passed twice when run alone (known flake).
+- `xcodebuild test`, scheme `Anchor`, iPhone 17 / iOS 26.5, after your decisions: 323 tests (313 unit, 10 UI). 320 passed, 1 skipped (fixture generator), 2 failed (the known TD-012 `CaptureInterpreterTests`). In an earlier full run `testSwitchingTabs` timed out opening Plan and passed twice alone (known flake).
 - **Reviewer agent on the M2 diff:** no high findings.
   - Fixed: a stale Today suggestion, goal-session title edits renaming the goal's activity (M1 L1), a possible crash removing a topic, the notice at AX5, button colours, the plan button after the target date, and the UI-test race.
   - **Also fixed:** all notice actions disappeared. `AnchorNotice`'s new closure property captured trailing closures, so no notice action was showing, Undo included. Found by the existing UI tests.
@@ -67,9 +68,5 @@ Long-term goals such as interview preparation lived outside the day. Workout had
 
 ## Follow-ups
 
-- **Open product questions from the review:**
-  - the Fitness goal with every gym day set to Rest (M1 L6);
-  - whether the seeded Fitness goal should make Today suggestions, and whether schedule pressure should come before a suggestion;
-  - whether "offers a later slot once" means the suggestion should not come back after you ignore it.
 - **Device check** (PLAN-006 Validation).
 - **Repair or reset of the development simulator's store**, only with your OK.

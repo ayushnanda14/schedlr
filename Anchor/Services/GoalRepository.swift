@@ -315,12 +315,29 @@ extension LocalSwiftDataStore {
     /// Creates the fitness goal once from the gym weekdays and gym hour, and afterwards keeps
     /// its weekdays and weekly sessions in step with the gym schedule, which stays the source
     /// (P4-F). Never recreated after you delete it. Saves nothing itself; the caller saves.
-    func ensureFitnessGoal() {
-        let gymWeekdays = Set(
+    /// Weekdays the gym schedule trains on (not Rest), sorted.
+    func gymTrainingWeekdays() -> [Int] {
+        Set(
             fetch(GymScheduleDay.self)
                 .filter { $0.syncStatus != .pendingDelete && $0.splitDay != .rest }
                 .map(\.weekday)
         ).sorted()
+    }
+
+    /// The Fitness goal rests while every gym day is Rest and comes back when one returns (your
+    /// decision 2026-12-06, M1 review L6). Derived, not stored, so a pause you set never gets
+    /// undone by the gym schedule.
+    func isRestingFitnessGoal(_ goal: Goal) -> Bool {
+        goal.seedKey == Self.fitnessSeedKey && gymTrainingWeekdays().isEmpty
+    }
+
+    /// Paused by you, or the Fitness goal resting.
+    func isPaused(_ goal: Goal) -> Bool {
+        goal.isArchived || isRestingFitnessGoal(goal)
+    }
+
+    func ensureFitnessGoal() {
+        let gymWeekdays = gymTrainingWeekdays()
         let everMade = fetch(Goal.self).contains { $0.seedKey == Self.fitnessSeedKey }
         if let goal = fitnessGoal() {
             guard !gymWeekdays.isEmpty, goal.fixedWeekdays != gymWeekdays else { return }

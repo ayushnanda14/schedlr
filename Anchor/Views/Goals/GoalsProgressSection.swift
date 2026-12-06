@@ -9,7 +9,7 @@ struct GoalsProgressSection: View {
     @Query private var events: [ActivityCompletionEvent]
 
     var body: some View {
-        let live = store.fetchGoals()
+        let live = store.fetchGoals().filter { !store.isRestingFitnessGoal($0) }
         if !live.isEmpty {
             VStack(alignment: .leading, spacing: 0) {
                 AnchorSectionHeader(title: "Goals")

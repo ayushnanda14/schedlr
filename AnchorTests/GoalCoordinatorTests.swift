@@ -269,6 +269,40 @@ final class GoalCoordinatorTests: XCTestCase {
         XCTAssertNil(coordinator.todayOffer(now: at(7, 6)), "Paused")
     }
 
+    func testNoTodayOfferWhileTheDayIsOverloaded() throws {
+        let store = store(at(9, 6))
+        _ = try store.createGoal(GoalDraft(title: "Read", kind: .learning, weeklySessions: 3, sessionMinutes: 30))
+        let coordinator = GoalCoordinator(store: store)
+        XCTAssertNotNil(coordinator.todayOffer(now: at(9, 6)))
+
+        try store.createPlanTask(PlanTaskDraft(title: "Tax return", estimatedDurationMinutes: 20 * 60))
+        XCTAssertNotNil(ProposalCoordinator(repository: store, clock: store.clock).currentPressure(now: at(9, 6)).summary)
+        XCTAssertNil(coordinator.todayOffer(now: at(9, 6)), "The pressure notice comes first")
+    }
+
+    func testFitnessGoalRestsWhileEveryGymDayIsRest() throws {
+        try SeedData.seedIfNeeded(context: context)
+        let store = store(at(7, 6))
+        store.ensureFitnessGoal()
+        let goal = try XCTUnwrap(store.fitnessGoal())
+        let days = try context.fetch(FetchDescriptor<GymScheduleDay>())
+        let original = Dictionary(uniqueKeysWithValues: days.map { ($0.id, $0.splitDay) })
+        for day in days { day.splitDay = .rest }
+        store.ensureFitnessGoal()
+        let coordinator = GoalCoordinator(store: store)
+
+        XCTAssertTrue(store.isRestingFitnessGoal(goal))
+        XCTAssertTrue(store.isPaused(goal))
+        XCTAssertFalse(goal.isArchived, "Resting is derived; nothing is stored")
+        XCTAssertTrue(coordinator.weekPlan(now: at(7, 6)).sessions.allSatisfy { $0.goalID != goal.id })
+        XCTAssertNil(coordinator.todayOffer(now: at(7, 6)))
+
+        for day in days { day.splitDay = original[day.id] ?? .rest }
+        store.ensureFitnessGoal()
+        XCTAssertFalse(store.isRestingFitnessGoal(goal), "It comes back with a gym day")
+        XCTAssertFalse(coordinator.weekPlan(now: at(7, 6)).sessions.filter { $0.goalID == goal.id }.isEmpty)
+    }
+
     // MARK: - Helpers
 
     private func store(_ now: Date) -> LocalSwiftDataStore {

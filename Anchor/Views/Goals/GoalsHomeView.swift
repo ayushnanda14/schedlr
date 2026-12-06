@@ -13,8 +13,8 @@ struct GoalsHomeView: View {
 
     var body: some View {
         let live = store.fetchGoals(includeArchived: true)
-        let active = live.filter { !$0.isArchived }
-        let paused = live.filter(\.isArchived)
+        let active = live.filter { !store.isPaused($0) }
+        let paused = live.filter { store.isPaused($0) }
         ScrollView {
             VStack(alignment: .leading, spacing: AnchorSpacing.section) {
                 AnchorPageHeader(
@@ -96,12 +96,14 @@ struct GoalsHomeView: View {
             AnchorRow(
                 systemImage: GoalFormat.systemImage(goal.kind),
                 title: goal.title,
-                detail: goal.isArchived ? "Paused" : GoalFormat.week(progress),
-                isDimmed: goal.isArchived
+                detail: store.isRestingFitnessGoal(goal)
+                    ? "Paused while every gym day is Rest"
+                    : goal.isArchived ? "Paused" : GoalFormat.week(progress),
+                isDimmed: store.isPaused(goal)
             ) {
                 AnchorDisclosure()
             }
-            if !goal.isArchived {
+            if !store.isPaused(goal) {
                 AnchorProgressLine(value: fraction)
                     .padding(.leading, 24 + AnchorSpacing.md)
                     .padding(.bottom, AnchorSpacing.sm)

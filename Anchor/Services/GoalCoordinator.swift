@@ -19,6 +19,7 @@ struct GoalCoordinator {
         let today = calendar.startOfDay(for: now)
         let goals = store.fetchGoals().filter { goal in
             if let goalIDs, !goalIDs.contains(goal.id) { return false }
+            if store.isRestingFitnessGoal(goal) { return false }
             if let target = goal.targetDate, calendar.startOfDay(for: target) < today { return false }
             return true
         }
@@ -60,7 +61,11 @@ struct GoalCoordinator {
         let calendar = store.clock.calendar
         let today = calendar.startOfDay(for: now)
         guard let day = days(from: now).first(where: { $0.day == today }) else { return nil }
-        for goal in store.fetchGoals() where goal.todayOffersEnabled && !excluded.contains(goal.id) {
+        // An overloaded day gets the pressure notice, not more work (your decision 2026-12-06).
+        guard ProposalCoordinator(repository: store, clock: store.clock).currentPressure(now: now).summary == nil else {
+            return nil
+        }
+        for goal in store.fetchGoals() where goal.todayOffersEnabled && !excluded.contains(goal.id) && !store.isRestingFitnessGoal(goal) {
             if let target = goal.targetDate, calendar.startOfDay(for: target) < today { continue }
             var request = request(for: goal, now: now)
             guard request.sessionsToPlan > 0, !request.daysWithSession.contains(today) else { continue }

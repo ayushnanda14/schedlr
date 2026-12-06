@@ -1,6 +1,6 @@
 # PLAN-006: Phase 4 — Goals and interview preparation
 
-- **Status:** Implemented (M1, M2) on `phase-4-goals`, not merged. Three questions from the M2 review are open (see Progress log). Device check pending.
+- **Status:** Implemented (M1, M2) on `phase-4-goals`, not merged. The M2 review questions are decided (see Progress log). Device check pending.
 - **Created:** 2026-12-06
 - **Approved:** 2026-12-06, by you: "Approve, start M1" (P4-A, P4-B, P4-G, P4-H as recommended; P4-C…P4-F chosen in the discussion). Branch `phase-4-goals` from local `main`.
 - **Related:**
@@ -183,13 +183,15 @@ Two milestones. **M1** (steps 1–4) has no UI change and can be reviewed on its
     - Goals list and detail call the store in `body`, as `HistoryView` does, with `@Query` only to observe changes.
   - **Found and fixed during validation:** the new closure property on `AnchorNotice` captured every trailing closure, so no notice action (Undo included) rendered. The existing UI tests caught it; the secondary properties now come before `action`.
   - **Reviewer agent:** no high findings. Fixed: stale suggestion (re-planned on Add, refreshed on return to the app), M1 L1, a possible crash deleting a topic in the editor, two actions at AX5, button tints ("Not now" quieter, "Delete" red), "Plan this week" after the target date, the empty "This week" header, the note UI-test race, a UI test for a topic session.
-  - **Open questions (need your decision):**
-    1. **All gym days set to Rest** (M1 L6): the Fitness goal keeps its old weekdays. Pause it until a gym day returns, or leave it?
-    2. **Seeded Fitness goal and suggestions:** on gym days with nothing planned it suggests a workout, alongside the gym reminder, and a suggestion currently shows before a schedule-pressure notice. Turn Today suggestions off for the seeded Fitness goal by default, and/or put pressure first?
-    3. **"Offers a later slot once" (P4-D):** today the suggestion returns on each refresh until you tap Not now or Add. Should it instead show once a day and go away when ignored?
+  - **Review questions, decided by you 2026-12-06:**
+    1. **All gym days set to Rest** (M1 L6): "Pause it". The Fitness goal is paused while the gym schedule has no training day and comes back when one returns. Implemented as derived (`isRestingFitnessGoal`, nothing stored), so a pause you set yourself is never undone; it isn't planned or suggested, and Goals shows "Paused while every gym day is Rest". Tested.
+    2. **Seeded Fitness goal and Today suggestions:** "On, like other goals". No change.
+    3. **Overloaded day:** "Overload first, no offer". `todayOffer` returns nothing while today has schedule pressure (tight or oversubscribed), so the pressure notice shows instead. Tested.
+    4. **"Offers a later slot once" (P4-D):** "Until Not now or Add". The suggestion stays, with its time moving later, until you answer it; "once" means one suggestion per goal per day, not one showing. No change.
   - **Also left:** L5 (the last day can take several sessions when the target needs them) for your device check; the note sheet only follows Done (not Done for now or a notification action), and undoing a completion removes its note.
   - **Development simulator store:** it was migrated at 18:19 by an uncommitted draft of V3 (topics then stored study counts; no start minute). The committed V3 (18:44) has a different model hash, so opening fails with "unknown model version"; the bridge guard refuses it and the app shows the error screen. Checked read-only: unchanged (0 goals, 3 activities, 3 blocks, 1 profile). Devices only get committed versions. Repairing it needs your OK.
   - **Validation:** full `xcodebuild test` (iPhone 17, iOS 26.5): 321 tests (311 unit, 10 UI); 317 passed, 1 skipped, 3 failed (2 TD-012; `testSwitchingTabs`, which passed alone twice). Simulator in-memory launch: gallery 01–04 (Today with a goal session, Goals list and goal screen in dark; goal screen in light at AX5). Your simulator's appearance and text size were restored (dark, large).
+  - **After your decisions:** full run 323 tests (313 unit, 10 UI); 320 passed, 1 skipped, 2 failed (TD-012).
 
 ## Outcome
 

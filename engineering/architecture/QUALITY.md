@@ -29,7 +29,7 @@ Labels: V = Verified · D = Documented · P = Proposed · U = Unknown.
 
 ## Test inventory (V)
 
-As of PLAN-006 M2 there are 311 unit tests: 1 skipped (the fixture generator) and 2 known failures (TD-012, `CaptureInterpreterTests`). There are also 10 UI tests in `AnchorUITests`; `testSwitchingTabs` is flaky (it times out opening Plan in some full runs and passes alone). PLAN-005 ended at 249 unit and 7 UI tests. PLAN-004 ended at 178 unit and 5 UI tests. PLAN-003 ended at 166 unit tests and PLAN-002 at 112. The baseline at `8da4ee3` was 89 tests, with 87 passing. They are in-memory containers plus `FixedAnchorClock` for the repository and coordinator tests, and pure inputs for the engine tests.
+As of PLAN-006 M2 there are 313 unit tests: 1 skipped (the fixture generator) and 2 known failures (TD-012, `CaptureInterpreterTests`). There are also 10 UI tests in `AnchorUITests`; `testSwitchingTabs` is flaky (it times out opening Plan in some full runs and passes alone). PLAN-005 ended at 249 unit and 7 UI tests. PLAN-004 ended at 178 unit and 5 UI tests. PLAN-003 ended at 166 unit tests and PLAN-002 at 112. The baseline at `8da4ee3` was 89 tests, with 87 passing. They are in-memory containers plus `FixedAnchorClock` for the repository and coordinator tests, and pure inputs for the engine tests.
 
 | Covered | Not covered |
 |---|---|

@@ -104,7 +104,12 @@ struct GoalDetailView: View {
                 AnchorMetric(label: "Time", value: TodayFormat.duration(minutes: progress.completedMinutes), context: "spent this week")
             }
             AnchorProgressLine(value: Double(progress.completedSessions) / Double(max(progress.target.sessions, 1)))
-            if goal.isArchived {
+            if store.isRestingFitnessGoal(goal) && !goal.isArchived {
+                Text("Paused while every gym day is Rest. It comes back when you add a gym day in Settings › Gym schedule.")
+                    .font(AnchorFont.subheadline)
+                    .foregroundStyle(AnchorColor.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            } else if goal.isArchived {
                 Text("Paused. Resume it to plan sessions again.")
                     .font(AnchorFont.subheadline)
                     .foregroundStyle(AnchorColor.textSecondary)
