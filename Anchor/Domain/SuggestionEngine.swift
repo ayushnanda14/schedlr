@@ -40,6 +40,10 @@ struct SuggestionEngine {
                 batchLowPriority: context.batchLowPriority,
                 snoozeMinutes: context.snoozeMinutes
             )
+        case .sessionOverrun, .timeOfDayFit, .workoutAfterLateWork, .ignoredReminders:
+            let copy = Self.executionCopy(observation)
+            title = copy.title
+            proposedAction = copy.action
         }
 
         return RoutineSuggestion(
@@ -51,8 +55,26 @@ struct SuggestionEngine {
             confidenceCopy: observation.confidenceCopy,
             proposedAction: proposedAction,
             preferenceKey: kind.preferenceKey,
-            editTarget: kind.editTarget
+            editTarget: kind.editTarget,
+            subject: observation.subject
         )
+    }
+
+    /// Title and action for the PLAN-008 kinds, from what the observation proposes.
+    static func executionCopy(_ observation: RoutineObservation) -> (title: String, action: String) {
+        switch observation.subject {
+        case let .goalSessionMinutes(_, goal, from, to):
+            return (SuggestionCopy.overrunTitle(goal: goal), SuggestionCopy.overrunAction(goal: goal, from: from, to: to))
+        case let .goalPreferredTime(_, goal, _, to):
+            if observation.kind == .workoutAfterLateWork {
+                return (SuggestionCopy.lateWorkoutTitle, SuggestionCopy.lateWorkoutAction(goal: goal))
+            }
+            return (SuggestionCopy.timeOfDayTitle(goal: goal, to: to), SuggestionCopy.timeOfDayAction(goal: goal, to: to))
+        case let .reminderKind(kind):
+            return (SuggestionCopy.ignoredTitle(kind), SuggestionCopy.ignoredAction(kind))
+        case nil:
+            return (observation.kind.displayName, observation.reason)
+        }
     }
 
     private func kindRank(_ kind: ObservationKind) -> Int {
@@ -60,6 +82,11 @@ struct SuggestionEngine {
         case .morningGymConsistency: return 0
         case .eveningSchedulePressure: return 1
         case .repeatedSnooze: return 2
+        // Patterns about your goals before the one about reminders.
+        case .workoutAfterLateWork: return 3
+        case .sessionOverrun: return 4
+        case .timeOfDayFit: return 5
+        case .ignoredReminders: return 6
         }
     }
 }

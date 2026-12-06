@@ -1,8 +1,8 @@
 # PLAN-008: Phase 6 — Execution intelligence
 
-- **Status:** Draft
+- **Status:** In progress (M1)
 - **Created:** 2026-12-06
-- **Approved:** _(empty until you approve)_
+- **Approved:** 2026-12-06, by you: "Approve, start M1" (P6-A…P6-F with the recommendations; to revisit before merge). Branch `phase-6-execution-intelligence` from local `main`.
 - **Related:**
   - PLAN-001 Phase 6 and decision D-07 (LLM use).
   - Brief: "Execution intelligence" (item 5, the "Execution Intelligence" idea near the end), "Estimated versus actual duration", "learn which reminders lead to successful execution", in `design_conversation.txt`.
@@ -50,7 +50,7 @@ Anchor notices the gap between the day you plan and the day you live, and offers
 
 - **Direct:** `Domain/SuggestionDomain.swift` (kinds, keys, edit targets, policy, facts), `Domain/ObservationEngine.swift`, `Domain/SuggestionEngine.swift`, `Services/SuggestionCoordinator.swift` (facts and accept/undo for goal changes), `Views/InsightsView.swift`, the Today suggestion row and its detail sheet, `SuggestionPreferences` (if V5).
 - **Indirect:** `GoalPlanner` and the Today goal offer read `sessionMinutes` and `preferredTime`, so an accepted change affects future planning only; blocks already placed don't move. Notification settings for suggestion 4.
-- **Persistence:** P6-C. Option A adds three defaulted Bools to `SuggestionPreferences` through a lightweight V4→V5 stage. New raw values in `RoutineSuggestionRecord` and `LearnedPreference` are strings, so no stage is needed for them; but an older build would misread them as the gym kind. The V5 bump keeps older builds from opening the store (they show the error screen, nothing is lost), the same protection as V3 and V4.
+- **Persistence:** P6-C. Option A adds four defaulted Bools to `SuggestionPreferences` through a lightweight V4→V5 stage. New raw values in `RoutineSuggestionRecord` and `LearnedPreference` are strings, so no stage is needed for them; but an older build would misread them as the gym kind. The V5 bump keeps older builds from opening the store (they show the error screen, nothing is lost), the same protection as V3 and V4.
 - **Dates/time:** "morning / evening" by the block's local start hour; day grouping with the store's calendar; DST mornings in tests.
 - **Notifications/privacy:** no new permission, no network. Suggestion 4 only changes your own reminder settings, with Undo.
 - **UX states:** nothing shows until there's enough evidence (most new installs see nothing for 1–2 weeks); Away mode skips planning-related suggestions as today; Dynamic Type and VoiceOver for the evidence text.
@@ -75,17 +75,17 @@ You asked to settle these at the end; the plan proceeds with the recommendation 
 |---|---|---|---|
 | P6-A | Which patterns first | The four above. Later: "postponed right after meetings" and "sleep after late work" (need more history to be fair). | Proceeding with recommendation |
 | P6-B | Where they appear | Existing Today suggestion slot (one at a time, after replan and goal offers) and Insights | Proceeding with recommendation |
-| P6-C | Where the new on/off switches live | Schema V5: three defaulted Bools on `SuggestionPreferences`, lightweight stage under ADR-001. Alternative: `@AppStorage` (no schema change, but splits one setting across two stores). | Proceeding with recommendation |
+| P6-C | Where the new on/off switches live | Schema V5: four defaulted Bools on `SuggestionPreferences`, lightweight stage under ADR-001. Alternative: `@AppStorage` (no schema change, but splits one setting across two stores). | Proceeding with recommendation |
 | P6-D | LLM (D-07) | None in this phase. Revisit only behind an interface, off by default, on-device first. | Proceeding with recommendation |
 | P6-E | What Accept changes | The goal's session length or best time, or one reminder type; future planning only, undoable | Proceeding with recommendation |
-| P6-F | Thresholds | 14-day lookback, fresh within 7 days; at least 4 samples (5 for reminders); see step 2 | Proceeding with recommendation |
+| P6-F | Thresholds | 14-day lookback (28 for time of day), fresh within 7 days; at least 4 goal sessions, 3 per part of day, 3 late-work evenings, 6 reminders; see `SuggestionPolicy` | Proceeding with recommendation |
 
 ## Implementation steps
 
 Two milestones, as in PLAN-007. Lean working mode: targeted tests per step, one full run and one reviewer pass per milestone.
 
 **M1 — engine and persistence (no new UI apart from Insights switches)**
-1. **Schema V5 (if P6-C stays A).** Freeze V4, generate the v4 fixture before any model change, add the three defaulted fields and a lightweight `v4ToV5` stage. Migration tests from every fixture.
+1. **Schema V5 (if P6-C stays A).** Freeze V4, generate the v4 fixture before any model change, add the four defaulted fields and a lightweight `v4ToV5` stage. Migration tests from every fixture.
 2. **Facts and observations** (pure, fixed clock): extend `ObservationFacts` with per-goal session outcomes (planned start/end, completed at, extensions), evening exercise blocks with overlapping late statuses, and per-kind reminder deliveries with follow-up actions. Four observation functions with thresholds, evidence and confidence; tests for each threshold edge, an empty history, Away days, undone completions and a DST day.
 3. **Suggestions and accept/undo:** new kinds, preference keys and edit targets; `SuggestionCoordinator.accept` applies the goal or reminder change with a rollback payload; undo restores it. Tests.
 
@@ -111,7 +111,19 @@ Two milestones, as in PLAN-007. Lean working mode: targeted tests per step, one 
 
 ## Progress log
 
-- 2026-12-06, drafted after Phase 5a merged. You said: "lets proceed with it. we can figure out the decisions and on device checks at the end". Waiting for your approval of the plan before M1.
+- 2026-12-06, drafted after Phase 5a merged. You said: "lets proceed with it. we can figure out the decisions and on device checks at the end". 
+- 2026-12-06, approved: "Approve, start M1".
+- 2026-12-06, M1 steps 1–3 implemented (lean mode):
+  - **V5:** V4 frozen (`Models/AnchorSchemaV4.swift`, copies from `8d45100`), fixture `AnchorStore-v4.store` generated before any model change (with a non-default briefing offset), four defaulted `SuggestionPreferences` Bools, lightweight `v4ToV5`. Migration tests from every fixture, plus a Phase 5a rollback test (the old build refuses the store; nothing is lost).
+  - **Patterns:** `Domain/ExecutionObservations.swift` (pure) and `Services/ExecutionFactsRepository.swift` (one pass over the store per evaluation, date-limited fetches). The observation carries its subject (goal and value, or reminder type); `SuggestionEngine` builds the copy; `SuggestionCoordinator.accept` applies it and keeps the old value in `rollbackJSON`.
+  - **Reviewer agent (sonnet):** no data-loss findings. Fixed: Undo and reset only restore while the value is still what accept set, so your own later edit is kept, and a reminder undo touches only its own type; an accept that would change nothing (goal gone or already set) is set aside like Not now and says "Already set that way. Nothing changed."; the Fitness goal's time is left to the workout patterns, so two patterns never propose opposite times; a snoozed reminder's second delivery is not counted again; workouts count for "after late work" from 17:00, and a status you never ended runs to the end of its day; the store reads are limited to the window and indexed once. Tests added for each.
+  - **For your review at the end** (implementation choices within the approved decisions):
+    1. One accepted change per pattern: after you accept, say, "turn off movement reminders", the same pattern doesn't suggest another reminder type (or another goal) until you reset it in Insights. Calm, but it may hide a second real pattern. Alternative: key by pattern and target.
+    2. Bedtime reminders and the morning briefing are never offered off by the ignored-reminders pattern (sleep protection).
+    3. Best time of day looks back 28 days (the others 14), because it needs sessions in two parts of the day.
+    4. Only deliveries the app saw are recorded, so reminders cleared before the app ran are missing: the ignored-reminders pattern can only under-count.
+  - Targeted tests: `ExecutionIntelligenceTests` (24), `ObservationEngineTests`, `SuggestionCoordinatorTests`, `SchemaMigrationTests` (15) pass. Full suite after the fixes: 391 tests (387 passed, 2 skipped: the fixture generator and `testQuickCaptureAddsABlock`, which skips itself late in the evening; 2 failed: the known TD-012 `CaptureInterpreterTests`).
+  - M1 adds no screens beyond what existed: the new suggestions use today's suggestion card and sheet, which shows the proposed change as is. M2 brings Edit into the goal or Notifications and the four switches in Insights.
 
 ## Outcome
 

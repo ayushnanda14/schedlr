@@ -23,7 +23,10 @@ struct SuggestionCoordinator {
             expireStalePending(context: context, qualifying: Set(observations.map(\.kind)))
             return nil
         }
+        let subject = suggestion.subject
         suggestion = upsertPending(suggestion, observations: observations)
+        // The record doesn't store the subject; it comes from the evidence each time.
+        suggestion.subject = subject
         expireStalePending(context: context, qualifying: Set(observations.map(\.kind)))
         return suggestion
     }
@@ -38,7 +41,9 @@ struct SuggestionCoordinator {
         editedGymMinute: Int? = nil,
         editedSnoozeMinutes: Int? = nil
     ) -> UndoToken {
-        let record = upsertPending(suggestion, observations: currentObservations())
+        let observations = currentObservations()
+        let record = upsertPending(suggestion, observations: observations)
+        let subject = suggestion.subject ?? observations.first { $0.kind == suggestion.observationKind }?.subject
         guard let stored = suggestionRecord(id: record.id) else {
             return UndoToken(message: "Saved.", kind: .learnedPreference(record.id))
         }
@@ -66,6 +71,18 @@ struct SuggestionCoordinator {
                 prefs.batchLowPriority = true
                 prefs.snoozeMinutes = targetSnooze
                 prefs.markDirty(at: now)
+            }
+        case .sessionOverrun, .timeOfDayFit, .workoutAfterLateWork, .ignoredReminders:
+            rollback = applyExecutionChange(subject)
+            if rollback.isEmpty {
+                // The goal is gone or already set this way: nothing to learn or undo. Set the
+                // suggestion aside like Not now, without saying anything was saved.
+                stored.status = .dismissed
+                stored.suppressedUntil = calendar.date(byAdding: .day, value: SuggestionPolicy.suppressionDays, to: now)
+                stored.markDirty(at: now)
+                logResponse(suggestionID: stored.id, kind: .dismissed)
+                store.save()
+                return UndoToken(message: SuggestionCopy.nothingToChange, kind: .learnedPreference(stored.id))
             }
         }
 
@@ -172,7 +189,8 @@ struct SuggestionCoordinator {
             gymCompletions: gymCompletionDates(),
             eveningPressureAt: eveningPressureDates(),
             snoozesAt: snoozeDates(),
-            lowPriorityCompletionsAt: lowPriorityCompletionDates()
+            lowPriorityCompletionsAt: lowPriorityCompletionDates(),
+            execution: store.executionFacts(now: now)
         )
     }
 
@@ -345,12 +363,83 @@ struct SuggestionCoordinator {
 
     private func restoreRollback(_ rollback: PreferenceRollback) {
         guard !rollback.isEmpty else { return }
+        if let goalID = rollback.goalID, let goal = activeGoal(goalID) {
+            // Only while the goal still has what accept set: an edit you made since is kept.
+            if let minutes = rollback.goalSessionMinutes, goal.sessionMinutes == rollback.appliedSessionMinutes {
+                goal.sessionMinutes = minutes
+            }
+            if let raw = rollback.goalPreferredTimeRaw, let time = GoalPreferredTime(rawValue: raw),
+               goal.preferredTime.rawValue == rollback.appliedPreferredTimeRaw {
+                goal.preferredTime = time
+            }
+            goal.markDirty(at: now)
+        }
         let prefs = notificationPreferences()
         if let hour = rollback.gymHour { prefs.gymHour = hour }
         if let minute = rollback.gymMinute { prefs.gymMinute = minute }
         if let batch = rollback.batchLowPriority { prefs.batchLowPriority = batch }
         if let snooze = rollback.snoozeMinutes { prefs.snoozeMinutes = snooze }
+        if let raw = rollback.reminderKindRaw, let kind = NotificationKind(rawValue: raw), let enabled = rollback.reminderEnabled,
+           reminderEnabled(kind, in: prefs) != enabled {
+            setReminder(kind, enabled: enabled, in: prefs)
+        }
         prefs.markDirty(at: now)
+    }
+
+    /// PLAN-008: applies what an execution suggestion proposes and returns how to undo it. A goal
+    /// that is gone, or already changed to the proposed value, changes nothing.
+    private func applyExecutionChange(_ subject: ObservationSubject?) -> PreferenceRollback {
+        var rollback = PreferenceRollback()
+        switch subject {
+        case let .goalSessionMinutes(goalID, _, _, to):
+            guard let goal = activeGoal(goalID), goal.sessionMinutes != to else { break }
+            rollback.goalID = goalID
+            rollback.goalSessionMinutes = goal.sessionMinutes
+            rollback.appliedSessionMinutes = to
+            goal.sessionMinutes = to
+            goal.markDirty(at: now)
+        case let .goalPreferredTime(goalID, _, _, to):
+            guard let goal = activeGoal(goalID), goal.preferredTime != to else { break }
+            rollback.goalID = goalID
+            rollback.goalPreferredTimeRaw = goal.preferredTime.rawValue
+            rollback.appliedPreferredTimeRaw = to.rawValue
+            goal.preferredTime = to
+            goal.markDirty(at: now)
+        case let .reminderKind(kind):
+            let prefs = notificationPreferences()
+            guard reminderEnabled(kind, in: prefs) else { break }
+            rollback.reminderKindRaw = kind.rawValue
+            rollback.reminderEnabled = true
+            setReminder(kind, enabled: false, in: prefs)
+            prefs.markDirty(at: now)
+        case nil:
+            break
+        }
+        return rollback
+    }
+
+    private func activeGoal(_ id: UUID) -> Goal? {
+        suggestionFetch(Goal.self).first { $0.id == id && isActive($0) }
+    }
+
+    private func reminderEnabled(_ kind: NotificationKind, in prefs: NotificationPreferences) -> Bool {
+        switch kind {
+        case .gym: return prefs.gymEnabled
+        case .movement: return prefs.movementEnabled
+        case .periodicTask, .periodicTaskBatch: return prefs.periodicTasksEnabled
+        case .timeBlock: return prefs.blockRemindersEnabled
+        default: return false
+        }
+    }
+
+    private func setReminder(_ kind: NotificationKind, enabled: Bool, in prefs: NotificationPreferences) {
+        switch kind {
+        case .gym: prefs.gymEnabled = enabled
+        case .movement: prefs.movementEnabled = enabled
+        case .periodicTask, .periodicTaskBatch: prefs.periodicTasksEnabled = enabled
+        case .timeBlock: prefs.blockRemindersEnabled = enabled
+        default: break
+        }
     }
 
     private func logResponse(suggestionID: UUID, kind: SuggestionResponseKind) {

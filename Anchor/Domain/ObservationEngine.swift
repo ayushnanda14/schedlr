@@ -13,7 +13,7 @@ struct ObservationEngine {
             morningGym(facts.gymCompletions, now: now),
             eveningPressure(facts.eveningPressureAt, now: now),
             repeatedSnooze(snoozes: facts.snoozesAt, completions: facts.lowPriorityCompletionsAt, now: now)
-        ].compactMap { $0 }
+        ].compactMap { $0 } + executionObservations(facts.execution, now: now)
     }
 
     private func morningGym(_ dates: [Date], now: Date) -> RoutineObservation? {

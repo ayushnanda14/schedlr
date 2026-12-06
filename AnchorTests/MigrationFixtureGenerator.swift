@@ -28,6 +28,12 @@ final class MigrationFixtureGenerator: XCTestCase {
         )
         let context = container.mainContext
         try MigrationFixture.populate(context)
+        if name == "AnchorStore-v4" {
+            // Non-default V4 values, so later versions can show they survive (PLAN-008 step 1).
+            let prefs = NotificationScheduler.ensurePreferences(in: context)
+            prefs.briefingOffsetMinutes = MigrationFixture.briefingOffsetMinutes
+            prefs.briefingAlarmCardAnswered = true
+        }
         try context.save()
     }
 }
@@ -48,6 +54,8 @@ enum MigrationFixture {
     static let setLogCount = 2
     static let planTaskTitle = "fixture-plan-task"
     static let suggestionTitle = "fixture-suggestion"
+    /// Written into the v4 fixture only.
+    static let briefingOffsetMinutes = 15
 
     @MainActor
     static func populate(_ context: ModelContext) throws {

@@ -37,6 +37,15 @@ struct SuggestionEditSheet: View {
                         .foregroundStyle(AnchorColor.textSecondary)
                 }
 
+                if suggestion.subject != nil {
+                    // PLAN-008 kinds: one proposed change, shown as is (M2 adds Edit into the goal
+                    // or Notifications).
+                    Section {
+                        Text(suggestion.proposedAction)
+                            .font(AnchorFont.subheadline)
+                            .foregroundStyle(AnchorColor.textSecondary)
+                    }
+                } else {
                 switch suggestion.editTarget {
                 case .gymReminderTime:
                     AnchorFormSection("Gym reminder") {
@@ -63,6 +72,9 @@ struct SuggestionEditSheet: View {
                             .font(AnchorFont.subheadline)
                             .foregroundStyle(AnchorColor.textSecondary)
                     }
+                case .goalSettings:
+                    EmptyView()
+                }
                 }
             }
             .navigationTitle("Edit experiment")
@@ -73,12 +85,13 @@ struct SuggestionEditSheet: View {
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Try it") {
+                        guard suggestion.subject == nil else { return onSave(nil, nil) }
                         switch suggestion.editTarget {
                         case .gymReminderTime:
                             onSave(gymHour, nil)
                         case .notificationSettings:
                             onSave(nil, snoozeMinutes)
-                        case .insightsOnly:
+                        case .insightsOnly, .goalSettings:
                             onSave(nil, nil)
                         }
                     }

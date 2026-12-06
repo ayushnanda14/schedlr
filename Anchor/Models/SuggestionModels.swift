@@ -167,6 +167,11 @@ final class SuggestionPreferences {
     var morningGymEnabled: Bool = true
     var eveningPressureEnabled: Bool = true
     var repeatedSnoozeEnabled: Bool = true
+    // V5 (PLAN-008): execution-intelligence patterns, each on by default.
+    var sessionOverrunEnabled: Bool = true
+    var timeOfDayFitEnabled: Bool = true
+    var workoutAfterLateWorkEnabled: Bool = true
+    var ignoredRemindersEnabled: Bool = true
     var id: UUID = UUID()
     var createdAt: Date = Date()
     var updatedAt: Date = Date()
@@ -191,6 +196,10 @@ final class SuggestionPreferences {
         if morningGymEnabled { kinds.insert(.morningGymConsistency) }
         if eveningPressureEnabled { kinds.insert(.eveningSchedulePressure) }
         if repeatedSnoozeEnabled { kinds.insert(.repeatedSnooze) }
+        if sessionOverrunEnabled { kinds.insert(.sessionOverrun) }
+        if timeOfDayFitEnabled { kinds.insert(.timeOfDayFit) }
+        if workoutAfterLateWorkEnabled { kinds.insert(.workoutAfterLateWork) }
+        if ignoredRemindersEnabled { kinds.insert(.ignoredReminders) }
         return kinds
     }
 }

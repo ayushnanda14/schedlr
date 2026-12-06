@@ -1,0 +1,175 @@
+import Foundation
+import SwiftData
+
+/// Gathers the plain facts the execution-intelligence patterns read (PLAN-008). One pass over
+/// the store per evaluation; the patterns themselves are pure (`ObservationEngine`).
+extension LocalSwiftDataStore {
+    func executionFacts(now: Date) -> ExecutionFacts {
+        let calendar = clock.calendar
+        let days = max(SuggestionPolicy.lookbackDays, SuggestionPolicy.timeOfDayLookbackDays)
+        let startOfToday = calendar.startOfDay(for: now)
+        let start = calendar.date(byAdding: .day, value: -(days - 1), to: startOfToday) ?? startOfToday
+        let interval = DateInterval(start: start, end: max(start, now))
+
+        let goals = fetchGoals().filter { !$0.isDeleted }
+        let goalsByID = Dictionary(goals.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        let activities = Dictionary(fetchActivities().map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        let blocks = fetchTimeBlocks(overlapping: interval)
+        let blockIDs = Set(blocks.map(\.id))
+
+        // Completion per block: the first "completed" event that is still active.
+        let completions = activeActivityEvents().filter { $0.kind == .completed && $0.occurredAt >= start }
+        var completedAt: [UUID: Date] = [:]
+        for event in completions {
+            guard let id = event.timeBlockID, blockIDs.contains(id) else { continue }
+            completedAt[id] = min(completedAt[id] ?? event.occurredAt, event.occurredAt)
+        }
+        // Add time, per block.
+        var extended: [UUID: Int] = [:]
+        let extendedReason = NowActions.extendedReason
+        let changes = (try? context.fetch(FetchDescriptor<ScheduleChangeEvent>(
+            predicate: #Predicate { $0.createdAt >= start && $0.reason == extendedReason }
+        ))) ?? []
+        for change in changes where !change.isDeleted && blockIDs.contains(change.timeBlockID) {
+            guard let before = change.beforeEndAt, let after = change.afterEndAt, after > before else { continue }
+            extended[change.timeBlockID, default: 0] += Int(after.timeIntervalSince(before) / 60)
+        }
+        // Days with a logged workout count as a workout done.
+        let workoutDays = Set(((try? context.fetch(FetchDescriptor<WorkoutSession>(
+            predicate: #Predicate { $0.date >= start }
+        ))) ?? [])
+            .filter { !$0.isDeleted && $0.splitDay != .rest }
+            .map { calendar.startOfDay(for: $0.date) })
+
+        var sessions: [GoalSessionFact] = []
+        var workouts: [EveningWorkoutFact] = []
+        let lateWork = lateWorkIntervals(since: start, now: now)
+        for block in blocks where !block.isDeleted {
+            let owner = block.activityID.flatMap { activities[$0] }
+            let goal = block.goalID.flatMap { goalsByID[$0] }
+            if let goal, block.planTaskID == nil {
+                sessions.append(GoalSessionFact(
+                    goalID: goal.id,
+                    goalTitle: goal.title,
+                    goalSessionMinutes: goal.sessionMinutes,
+                    goalPreferredTime: goal.preferredTime,
+                    startAt: block.startAt,
+                    endAt: block.endAt,
+                    extendedMinutes: extended[block.id] ?? 0,
+                    completedAt: completedAt[block.id]
+                ))
+            }
+            let isExercise = owner?.kind == .exercise || goal?.kind == .fitness
+            if isExercise, calendar.component(.hour, from: block.startAt) >= SuggestionPolicy.lateWorkoutHour {
+                let done = completedAt[block.id] != nil || workoutDays.contains(calendar.startOfDay(for: block.startAt))
+                workouts.append(EveningWorkoutFact(
+                    startAt: block.startAt,
+                    endAt: block.endAt,
+                    isDone: done,
+                    lateWork: lateWork.contains { $0.start <= block.startAt && $0.end > block.startAt }
+                ))
+            }
+        }
+
+        let fitness = goals.first { $0.kind == .fitness && !$0.isArchived }
+        return ExecutionFacts(
+            goalSessions: sessions,
+            eveningWorkouts: workouts,
+            fitnessGoal: fitness.map { FitnessGoalFact(goalID: $0.id, title: $0.title, preferredTime: $0.preferredTime) },
+            reminders: reminderFacts(since: start, now: now, workoutDays: workoutDays, blockCompletions: completions),
+            remindersOn: remindersOn()
+        )
+    }
+
+    /// Working, in a meeting or running late, and "work ran late" exceptions. A status you never
+    /// ended runs to its expected end, or else to the end of its day (never past now).
+    private func lateWorkIntervals(since start: Date, now: Date) -> [DateInterval] {
+        let calendar = clock.calendar
+        let busy: Set<StatusKind> = [.working, .meeting, .runningLate]
+        // A day's margin: a status started the evening before can still cover a workout.
+        let from = calendar.date(byAdding: .day, value: -1, to: start) ?? start
+        let statuses = (try? context.fetch(FetchDescriptor<StatusEvent>(predicate: #Predicate { $0.startedAt >= from }))) ?? []
+        var intervals = statuses
+            .filter { !$0.isDeleted && busy.contains($0.kind) }
+            .compactMap { status -> DateInterval? in
+                let dayEnd = calendar.date(byAdding: .day, value: 1, to: calendar.startOfDay(for: status.startedAt)) ?? status.startedAt
+                let end = status.endedAt ?? status.expectedEndAt ?? min(dayEnd, now)
+                return end > status.startedAt ? DateInterval(start: status.startedAt, end: end) : nil
+            }
+        let exceptions = (try? context.fetch(FetchDescriptor<DayException>(predicate: #Predicate { $0.endAt >= from }))) ?? []
+        intervals += exceptions
+            .filter { !$0.isDeleted && $0.kind == .workRanLate && $0.endAt > $0.startAt }
+            .map { DateInterval(start: $0.startAt, end: $0.endAt) }
+        return intervals
+    }
+
+    /// Delivered reminders, each marked answered when a response to the same request, or the thing
+    /// itself (block done, house task done, workout logged), followed within the response window.
+    /// A snoozed reminder's second delivery belongs to the first: it is not counted again, and a
+    /// response to it answers the original. Only deliveries the app saw are recorded, so a
+    /// reminder cleared before the app ran is missing: the pattern can only under-count.
+    private func reminderFacts(
+        since start: Date,
+        now: Date,
+        workoutDays: Set<Date>,
+        blockCompletions: [ActivityCompletionEvent]
+    ) -> [ReminderFact] {
+        let calendar = clock.calendar
+        let window = TimeInterval(SuggestionPolicy.reminderResponseMinutes * 60)
+        let events = ((try? context.fetch(FetchDescriptor<NotificationEvent>(
+            predicate: #Predicate { $0.createdAt >= start }
+        ))) ?? []).filter { !$0.isDeleted }
+        let snoozePrefix = NotificationPlanner.snoozePrefix
+        let original = { (identifier: String) in
+            identifier.hasPrefix(snoozePrefix) ? String(identifier.dropFirst(snoozePrefix.count)) : identifier
+        }
+        let responses: Set<NotificationOutcome> = [.opened, .completed, .started, .skipped, .snoozed, .rescheduled]
+        var responseTimes: [String: [Date]] = [:]
+        for event in events where responses.contains(event.outcome) {
+            responseTimes[original(event.requestIdentifier), default: []].append(event.createdAt)
+        }
+        let blockDone = Dictionary(grouping: blockCompletions.compactMap { event in event.timeBlockID.map { ($0, event.occurredAt) } },
+                                   by: \.0).mapValues { $0.map(\.1) }
+        let taskEvents = (try? context.fetch(FetchDescriptor<PeriodicTaskCompletionEvent>(
+            predicate: #Predicate { $0.completedAt >= start }
+        ))) ?? []
+        let taskDone = Dictionary(grouping: taskEvents.filter { !$0.isDeleted }, by: \.periodicTaskID).mapValues { $0.map(\.completedAt) }
+
+        return events
+            .filter {
+                $0.outcome == .delivered && !$0.requestIdentifier.hasPrefix(snoozePrefix)
+                    && $0.plannedFireAt >= start && $0.plannedFireAt <= now
+            }
+            .map { delivered in
+                let from = delivered.plannedFireAt
+                let until = from.addingTimeInterval(window)
+                let inWindow = { (date: Date) in date >= from.addingTimeInterval(-60) && date <= until }
+                var answered = (responseTimes[delivered.requestIdentifier] ?? []).contains(where: inWindow)
+                if !answered, let related = delivered.relatedRecordID {
+                    switch delivered.kind {
+                    case .timeBlock:
+                        answered = (blockDone[related] ?? []).contains(where: inWindow)
+                    case .periodicTask:
+                        answered = (taskDone[related] ?? []).contains(where: inWindow)
+                    default:
+                        break
+                    }
+                }
+                if !answered, delivered.kind == .gym {
+                    answered = workoutDays.contains(calendar.startOfDay(for: from))
+                }
+                return ReminderFact(kind: delivered.kind, deliveredAt: from, answered: answered)
+            }
+    }
+
+    /// Reminder types that are on now; the bedtime and briefing notices aren't offered off here.
+    private func remindersOn() -> Set<NotificationKind> {
+        guard let prefs = fetch(NotificationPreferences.self).first(where: { !$0.isDeleted }) else { return [] }
+        var kinds: Set<NotificationKind> = []
+        if prefs.gymEnabled { kinds.insert(.gym) }
+        if prefs.movementEnabled { kinds.insert(.movement) }
+        if prefs.periodicTasksEnabled { kinds.insert(.periodicTask) }
+        if prefs.blockRemindersEnabled { kinds.insert(.timeBlock) }
+        return kinds
+    }
+}

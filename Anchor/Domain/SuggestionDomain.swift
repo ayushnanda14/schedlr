@@ -4,6 +4,11 @@ enum ObservationKind: String, Codable, Equatable, CaseIterable, Identifiable, Se
     case morningGymConsistency
     case eveningSchedulePressure
     case repeatedSnooze
+    // PLAN-008 execution intelligence.
+    case sessionOverrun
+    case timeOfDayFit
+    case workoutAfterLateWork
+    case ignoredReminders
 
     var id: String { rawValue }
 
@@ -12,6 +17,10 @@ enum ObservationKind: String, Codable, Equatable, CaseIterable, Identifiable, Se
         case .morningGymConsistency: return .preferMorningGym
         case .eveningSchedulePressure: return .protectEveningBuffer
         case .repeatedSnooze: return .delayLowPriorityReminders
+        case .sessionOverrun: return .longerGoalSessions
+        case .timeOfDayFit: return .goalBestTime
+        case .workoutAfterLateWork: return .earlierWorkouts
+        case .ignoredReminders: return .fewerIgnoredReminders
         }
     }
 
@@ -20,6 +29,10 @@ enum ObservationKind: String, Codable, Equatable, CaseIterable, Identifiable, Se
         case .morningGymConsistency: return "Morning gym"
         case .eveningSchedulePressure: return "Evening pressure"
         case .repeatedSnooze: return "Repeated snooze"
+        case .sessionOverrun: return "Sessions running over"
+        case .timeOfDayFit: return "Best time of day"
+        case .workoutAfterLateWork: return "Workouts after late work"
+        case .ignoredReminders: return "Ignored reminders"
         }
     }
 
@@ -28,6 +41,8 @@ enum ObservationKind: String, Codable, Equatable, CaseIterable, Identifiable, Se
         case .morningGymConsistency: return .gymReminderTime
         case .eveningSchedulePressure: return .insightsOnly
         case .repeatedSnooze: return .notificationSettings
+        case .sessionOverrun, .timeOfDayFit, .workoutAfterLateWork: return .goalSettings
+        case .ignoredReminders: return .notificationSettings
         }
     }
 }
@@ -36,6 +51,10 @@ enum LearnedPreferenceKey: String, Codable, Equatable, CaseIterable, Identifiabl
     case preferMorningGym
     case protectEveningBuffer
     case delayLowPriorityReminders
+    case longerGoalSessions
+    case goalBestTime
+    case earlierWorkouts
+    case fewerIgnoredReminders
 
     var id: String { rawValue }
 
@@ -44,6 +63,10 @@ enum LearnedPreferenceKey: String, Codable, Equatable, CaseIterable, Identifiabl
         case .preferMorningGym: return "Morning gym default"
         case .protectEveningBuffer: return "Protect evening buffer"
         case .delayLowPriorityReminders: return "Quieter low-priority reminders"
+        case .longerGoalSessions: return "Longer goal sessions"
+        case .goalBestTime: return "Goal best time"
+        case .earlierWorkouts: return "Workouts earlier in the day"
+        case .fewerIgnoredReminders: return "Fewer ignored reminders"
         }
     }
 
@@ -52,6 +75,10 @@ enum LearnedPreferenceKey: String, Codable, Equatable, CaseIterable, Identifiabl
         case .preferMorningGym: return .morningGymConsistency
         case .protectEveningBuffer: return .eveningSchedulePressure
         case .delayLowPriorityReminders: return .repeatedSnooze
+        case .longerGoalSessions: return .sessionOverrun
+        case .goalBestTime: return .timeOfDayFit
+        case .earlierWorkouts: return .workoutAfterLateWork
+        case .fewerIgnoredReminders: return .ignoredReminders
         }
     }
 }
@@ -100,6 +127,8 @@ enum SuggestionEditTarget: String, Equatable, Sendable {
     case gymReminderTime
     case notificationSettings
     case insightsOnly
+    /// The goal the suggestion is about (PLAN-008).
+    case goalSettings
 }
 
 enum SuggestionPolicy {
@@ -114,6 +143,23 @@ enum SuggestionPolicy {
     static let minSnoozes = 5
     static let defaultMorningGymHour = 7
     static let defaultSnoozeMinutes = 45
+
+    // PLAN-008 execution intelligence.
+    /// Time of day needs sessions in two parts of the day, so it looks back further.
+    static let timeOfDayLookbackDays = 28
+    static let minGoalSessions = 4
+    /// A session ran over when Add time and a late Done add up to at least this.
+    static let overrunMinutes = 10
+    /// A Done this long after the end isn't counted as running over (probably logged late).
+    static let maxLateDoneMinutes = 90
+    static let maxSessionMinutes = 240
+    static let minTimeOfDaySessions = 3
+    static let minLateWorkouts = 3
+    /// Only workouts from 17:00 count: a normal working day covers a 16:00 workout without running late.
+    static let lateWorkoutHour = 17
+    static let minReminderDeliveries = 6
+    /// A reminder counts as answered when you responded to it, or did the thing, within this time.
+    static let reminderResponseMinutes = 60
 }
 
 struct SuggestionEvidence: Equatable, Sendable {
@@ -125,6 +171,13 @@ struct SuggestionEvidence: Equatable, Sendable {
     var firstSeenAt: Date?
 }
 
+/// What an execution-intelligence observation is about and the change it proposes (PLAN-008).
+enum ObservationSubject: Equatable, Sendable {
+    case goalSessionMinutes(goalID: UUID, goalTitle: String, from: Int, to: Int)
+    case goalPreferredTime(goalID: UUID, goalTitle: String, from: GoalPreferredTime, to: GoalPreferredTime)
+    case reminderKind(NotificationKind)
+}
+
 struct RoutineObservation: Identifiable, Equatable, Sendable {
     var id: ObservationKind { kind }
     var kind: ObservationKind
@@ -132,6 +185,7 @@ struct RoutineObservation: Identifiable, Equatable, Sendable {
     var confidence: ConfidenceBand
     var reason: String
     var confidenceCopy: String
+    var subject: ObservationSubject? = nil
 }
 
 struct RoutineSuggestion: Identifiable, Equatable, Sendable {
@@ -144,6 +198,8 @@ struct RoutineSuggestion: Identifiable, Equatable, Sendable {
     var proposedAction: String
     var preferenceKey: LearnedPreferenceKey
     var editTarget: SuggestionEditTarget
+    /// For the PLAN-008 kinds: what Accept changes. Not stored; recomputed from the evidence.
+    var subject: ObservationSubject? = nil
 }
 
 struct ObservationFacts: Equatable, Sendable {
@@ -151,6 +207,7 @@ struct ObservationFacts: Equatable, Sendable {
     var eveningPressureAt: [Date]
     var snoozesAt: [Date]
     var lowPriorityCompletionsAt: [Date]
+    var execution: ExecutionFacts = .empty
 
     static let empty = ObservationFacts(
         gymCompletions: [],
@@ -176,9 +233,20 @@ struct PreferenceRollback: Codable, Equatable, Sendable {
     var gymMinute: Int?
     var batchLowPriority: Bool?
     var snoozeMinutes: Int?
+    // PLAN-008: the goal or reminder type an accepted suggestion changed, and its old value.
+    var goalID: UUID?
+    var goalSessionMinutes: Int?
+    var goalPreferredTimeRaw: String?
+    var reminderKindRaw: String?
+    var reminderEnabled: Bool?
+    /// What accept set. Undo restores only while the value is still this, so a change you made
+    /// yourself afterwards is kept.
+    var appliedSessionMinutes: Int?
+    var appliedPreferredTimeRaw: String?
 
     var isEmpty: Bool {
         gymHour == nil && gymMinute == nil && batchLowPriority == nil && snoozeMinutes == nil
+            && goalSessionMinutes == nil && goalPreferredTimeRaw == nil && reminderEnabled == nil
     }
 
     var json: String {
@@ -206,6 +274,74 @@ enum SuggestionCopy {
     static let gymTitle = "Try a morning gym reminder?"
     static let pressureTitle = "Protect evenings when days run late?"
     static let snoozeTitle = "Give low-priority reminders more room?"
+
+    // PLAN-008. Plain, specific, no guilt: what happened, and one change you can undo.
+
+    static func overrunTitle(goal: String) -> String { "Plan longer \(goal) sessions?" }
+
+    static func overrunReason(goal: String, supporting: Int, sample: Int, typicalMinutes: Int) -> String {
+        "\(supporting) of your last \(sample) \(goal) sessions ran over, by about \(typicalMinutes) min."
+    }
+
+    static func overrunAction(goal: String, from: Int, to: Int) -> String {
+        "Make \(goal) sessions \(to) min instead of \(from). Sessions already planned stay as they are. You can undo this."
+    }
+
+    static func timeOfDayTitle(goal: String, to: GoalPreferredTime) -> String {
+        "Plan \(goal) in the \(to.displayName.lowercased())?"
+    }
+
+    static func timeOfDayReason(goal: String, best: GoalPreferredTime, doneBest: Int, countBest: Int,
+                                weak: GoalPreferredTime, doneWeak: Int, countWeak: Int) -> String {
+        "You finished \(doneBest) of \(countBest) \(goal) sessions in the \(best.displayName.lowercased()), "
+            + "and \(doneWeak) of \(countWeak) in the \(weak.displayName.lowercased())."
+    }
+
+    static func timeOfDayAction(goal: String, to: GoalPreferredTime) -> String {
+        "Set \(goal)'s best time to \(to.displayName.lowercased()). Only new plans use it. You can undo this."
+    }
+
+    static let lateWorkoutTitle = "Plan workouts in the morning?"
+    static let nothingToChange = "Already set that way. Nothing changed."
+
+    static func lateWorkoutReason(missed: Int) -> String {
+        missed == 1
+            ? "An evening workout didn't happen when work ran past its start."
+            : "\(missed) evening workouts didn't happen when work ran past their start."
+    }
+
+    static func lateWorkoutAction(goal: String) -> String {
+        "Set \(goal)'s best time to morning, so new plans put workouts before work. You can undo this."
+    }
+
+    static func ignoredTitle(_ kind: NotificationKind) -> String { "Turn off \(reminderName(kind))?" }
+
+    static func ignoredReason(_ kind: NotificationKind, ignored: Int, delivered: Int) -> String {
+        "\(ignored) of the last \(delivered) \(reminderName(kind)) went without a response."
+    }
+
+    static func ignoredAction(_ kind: NotificationKind) -> String {
+        "Turn off \(reminderName(kind)). Everything else stays as it is. You can undo this, or turn them on again in Notifications."
+    }
+
+    static func reminderName(_ kind: NotificationKind) -> String {
+        switch kind {
+        case .gym: return "gym reminders"
+        case .movement: return "movement reminders"
+        case .bedtime: return "bedtime reminders"
+        case .periodicTask, .periodicTaskBatch: return "house task reminders"
+        case .timeBlock: return "planned block reminders"
+        default: return "these reminders"
+        }
+    }
+
+    static func sessionsConfidence(supporting: Int, sample: Int, weeks: Int) -> String {
+        "Based on \(supporting) of \(sample) sessions in the last \(weeks) weeks."
+    }
+
+    static func remindersConfidence(delivered: Int) -> String {
+        "Based on \(delivered) reminders in the last 2 weeks."
+    }
 
     static func gymConfidence(supporting: Int, sample: Int) -> String {
         "Based on \(supporting) of \(sample) gym days in the last 2 weeks."
