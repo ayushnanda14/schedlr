@@ -17,6 +17,32 @@ final class NotificationPlannerTests: XCTestCase {
         XCTAssertEqual(Set(planned.map(\.kind)), [.bedtime])
     }
 
+    func testTheBriefingComesInAwayModeWithOneViewAction() {
+        let briefing = BriefingReminder(day: date(year: 2026, month: 9, day: 11, hour: 0, minute: 0), fireAt: date(year: 2026, month: 9, day: 11, hour: 7, minute: 0), summary: "A clear day.")
+        let planned = planner.plan(
+            now: now, mode: .away, lateNight: false, preferences: .default,
+            gymDays: [], tasks: [], briefings: [briefing]
+        )
+        let item = planned.first { $0.kind == .morningBriefing }
+        XCTAssertEqual(item?.identifier, "anchor.briefing.morning.20260911")
+        XCTAssertEqual(item?.body, "A clear day.")
+        XCTAssertEqual(item?.actions, [.view])
+        XCTAssertEqual(item?.categoryID, .briefing)
+        XCTAssertEqual(item?.fireAt, briefing.fireAt)
+
+        var off = NotificationPreferenceSnapshot.default
+        off.briefingEnabled = false
+        XCTAssertFalse(planner.plan(now: now, mode: .normal, lateNight: false, preferences: off, gymDays: [], tasks: [], briefings: [briefing])
+            .contains { $0.kind == .morningBriefing })
+    }
+
+    /// An early wake (05:30) inside quiet hours: the briefing still comes at wake, with the alarm.
+    func testQuietHoursDoNotMoveAnEarlyBriefing() {
+        let briefing = BriefingReminder(day: date(year: 2026, month: 9, day: 11, hour: 0, minute: 0), fireAt: date(year: 2026, month: 9, day: 11, hour: 5, minute: 30), summary: "x")
+        let planned = planner.plan(now: now, mode: .normal, lateNight: false, preferences: .default, gymDays: [], tasks: [], briefings: [briefing])
+        XCTAssertEqual(planned.first { $0.kind == .morningBriefing }?.fireAt, date(year: 2026, month: 9, day: 11, hour: 5, minute: 30))
+    }
+
     func testQuietHoursMoveGymPastTheBoundary() {
         var preferences = NotificationPreferenceSnapshot.default
         preferences.gymHour = 23

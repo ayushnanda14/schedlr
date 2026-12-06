@@ -29,6 +29,14 @@ final class NotificationPreferences {
     /// Kept because removing a stored property needs a schema version (ADR-001).
     var maxPendingRequests: Int = 24
     var snoozeMinutes: Int = 30
+    /// Morning briefing notification at wake (PLAN-007; schema V4).
+    var briefingEnabled: Bool = true
+    /// Minutes after wake the briefing arrives, 0–60 (PLAN-007 P5-C).
+    var briefingOffsetMinutes: Int = 0
+    /// Wake alarm at briefing time. On by default (P5-B); it only rings once AlarmKit is allowed.
+    var briefingAlarmEnabled: Bool = true
+    /// Set when you answer the one-time alarm card, so Anchor never asks again unprompted.
+    var briefingAlarmCardAnswered: Bool = false
     var id: UUID = UUID()
     var createdAt: Date = Date()
     var updatedAt: Date = Date()
@@ -84,7 +92,16 @@ final class NotificationPreferences {
     }
 
     var anyEnabled: Bool {
-        gymEnabled || movementEnabled || bedtimeEnabled || periodicTasksEnabled
+        gymEnabled || movementEnabled || bedtimeEnabled || periodicTasksEnabled || briefingEnabled
+    }
+
+    var briefing: BriefingSettings {
+        BriefingSettings(
+            enabled: briefingEnabled,
+            offsetMinutes: briefingOffsetMinutes,
+            alarmEnabled: briefingAlarmEnabled,
+            alarmCardAnswered: briefingAlarmCardAnswered
+        )
     }
 
     var snapshot: NotificationPreferenceSnapshot {
@@ -110,7 +127,8 @@ final class NotificationPreferences {
             movementEndMinute: movementEndMinute,
             batchLowPriority: batchLowPriority,
             snoozeMinutes: max(5, snoozeMinutes),
-            blockRemindersEnabled: blockRemindersEnabled
+            blockRemindersEnabled: blockRemindersEnabled,
+            briefingEnabled: briefingEnabled
         )
     }
 }

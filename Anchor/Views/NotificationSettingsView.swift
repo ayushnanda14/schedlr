@@ -7,6 +7,7 @@ struct NotificationSettingsView: View {
     @Environment(\.openURL) private var openURL
     @Environment(\.scenePhase) private var scenePhase
     @State private var status: NotificationStatus?
+    @State private var alarmAuthorization: AlarmAuthorization = BriefingAlarmScheduler.systemClient?.authorization ?? .notDetermined
     @Query(filter: #Predicate<NotificationPreferences> { $0.isDeleted == false }) private var preferences: [NotificationPreferences]
 
     @Query(filter: #Predicate<SleepSchedule> { $0.isDeleted == false }, sort: \SleepSchedule.createdAt)
@@ -23,11 +24,12 @@ struct NotificationSettingsView: View {
         AnchorForm {
             statusSection
             if let prefs {
+                briefingSection(prefs)
                 quietHoursSection(prefs)
                 remindersSection(prefs)
             }
             AnchorFormSection {
-                Text("Local reminders only. Gym, movement, and task pings pause in Away mode. Bedtime still fires. Quiet hours delay other reminders instead of stacking them.")
+                Text("Local reminders only. Gym, movement, and task pings pause in Away mode. Bedtime and the morning briefing still come. Quiet hours delay other reminders instead of stacking them.")
                     .font(AnchorFont.footnote)
                     .foregroundStyle(AnchorColor.textSecondary)
             }
@@ -107,6 +109,88 @@ struct NotificationSettingsView: View {
 
     private func loadStatus() async {
         status = await NotificationScheduler.status(context: modelContext)
+        alarmAuthorization = BriefingAlarmScheduler.systemClient?.authorization ?? .notDetermined
+    }
+
+    // MARK: - Morning briefing (PLAN-007)
+
+    static let briefingOffsets = [0, 10, 15, 20, 30, 45, 60]
+
+    private func briefingSection(_ prefs: NotificationPreferences) -> some View {
+        AnchorFormSection("Morning briefing") {
+            Toggle("Morning briefing", isOn: boolBinding(\.briefingEnabled, on: prefs))
+                .accessibilityHint("One notification at wake with what today holds")
+            if prefs.briefingEnabled {
+                Picker("Arrives", selection: intBinding(\.briefingOffsetMinutes, on: prefs)) {
+                    ForEach(Self.briefingOffsets, id: \.self) { minutes in
+                        Text(minutes == 0 ? "At wake" : "\(minutes) min after wake").tag(minutes)
+                    }
+                }
+                Toggle("Wake alarm", isOn: alarmBinding(prefs))
+                    .accessibilityHint("A real alarm at briefing time")
+                if prefs.briefingAlarmEnabled {
+                    alarmStatus
+                }
+            }
+            Text(briefingFootnote)
+                .font(AnchorFont.footnote)
+                .foregroundStyle(AnchorColor.textSecondary)
+        }
+    }
+
+    @ViewBuilder
+    private var alarmStatus: some View {
+        switch alarmAuthorization {
+        case .authorized:
+            Text("The alarm rings at your briefing time. iOS says alarms sound in silent mode and during a Focus; until you've checked that on this phone, keep your usual alarm as well.")
+                .font(AnchorFont.footnote)
+                .foregroundStyle(AnchorColor.textSecondary)
+        case .notDetermined:
+            Button("Allow alarms") {
+                Task { await allowAlarms() }
+            }
+        case .denied:
+            VStack(alignment: .leading, spacing: AnchorSpacing.xs) {
+                Text("Alarms are off for Anchor in iOS Settings")
+                Text("The briefing notification still comes.")
+                    .font(AnchorFont.footnote)
+                    .foregroundStyle(AnchorColor.textSecondary)
+            }
+            .accessibilityElement(children: .combine)
+            Button("Open iOS Settings") {
+                if let url = URL(string: UIApplication.openSettingsURLString) {
+                    openURL(url)
+                }
+            }
+        }
+    }
+
+    private var briefingFootnote: String {
+        "The briefing follows your wake time and moves later after late work, never earlier. Quiet hours don't move it. "
+            + "It only knows what's in Anchor. In Away mode the briefing still comes; the alarm doesn't. "
+            + "Times move when Anchor runs, so a change made overnight with the app closed can't move them."
+    }
+
+    /// Choosing in Settings counts as answering the one-time card, so it won't ask again.
+    private func alarmBinding(_ prefs: NotificationPreferences) -> Binding<Bool> {
+        Binding(
+            get: { prefs.briefingAlarmEnabled },
+            set: { value in
+                prefs.briefingAlarmEnabled = value
+                prefs.briefingAlarmCardAnswered = true
+                save(prefs)
+                if value, alarmAuthorization == .notDetermined {
+                    Task { await allowAlarms() }
+                }
+            }
+        )
+    }
+
+    private func allowAlarms() async {
+        guard let client = BriefingAlarmScheduler.systemClient else { return }
+        alarmAuthorization = await BriefingAlarmScheduler.requestAuthorization(client: client)
+        await NotificationScheduler.refresh(context: modelContext)
+        await loadStatus()
     }
 
     private func quietHoursSection(_ prefs: NotificationPreferences) -> some View {

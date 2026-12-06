@@ -38,6 +38,8 @@ targets:
           - Lato-Bold.ttf
           - Lato-Italic.ttf
         UIUserInterfaceStyle: Automatic
+        # Wake alarm for the morning briefing (PLAN-007 P5-B; text approved 2026-12-06).
+        NSAlarmKitUsageDescription: "Anchor can wake you with an alarm for your morning briefing. You choose when; you can turn it off in Settings."
         # Background app refresh reconciles reminders when the app isn't opened (PLAN-003 P1-A).
         UIBackgroundModes:
           - fetch

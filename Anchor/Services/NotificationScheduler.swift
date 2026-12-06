@@ -24,6 +24,7 @@ enum NotificationScheduler {
         case .gym: return NotificationActionID.forKind(.gym)
         case .block: return NotificationActionID.forKind(.timeBlock)
         case .bedtime: return NotificationActionID.forKind(.bedtime)
+        case .briefing: return NotificationActionID.forKind(.morningBriefing)
         }
     }
 
@@ -74,7 +75,8 @@ enum NotificationScheduler {
         center: any NotificationCenterClient = SystemNotificationCenter.shared,
         now: Date = Date(),
         calendar: Calendar = .current,
-        mayRequestAuthorization: Bool = true
+        mayRequestAuthorization: Bool = true,
+        alarmClient: (any AlarmClient)? = BriefingAlarmScheduler.systemClient
     ) async {
         let previous = lastRefresh
         let current = Task {
@@ -84,7 +86,8 @@ enum NotificationScheduler {
                 center: center,
                 now: now,
                 calendar: calendar,
-                mayRequestAuthorization: mayRequestAuthorization
+                mayRequestAuthorization: mayRequestAuthorization,
+                alarmClient: alarmClient
             )
         }
         lastRefresh = current
@@ -96,7 +99,8 @@ enum NotificationScheduler {
         center: any NotificationCenterClient,
         now: Date,
         calendar: Calendar,
-        mayRequestAuthorization: Bool
+        mayRequestAuthorization: Bool,
+        alarmClient: (any AlarmClient)?
     ) async {
         ensurePreferences(in: context)
         ensureReminderKeys(in: context)
@@ -114,6 +118,9 @@ enum NotificationScheduler {
         let end = calendar.date(byAdding: .day, value: NotificationPlanner.horizonDays, to: start) ?? start
         let horizon = DateInterval(start: start, end: max(start, end))
         let events = ((try? context.fetch(FetchDescriptor<NotificationEvent>())) ?? []).filter { !$0.isDeleted }
+        // Summaries are only needed when a notification can be shown; the alarm needs the times only.
+        let notificationsDenied = await center.authorizationStatus() == .denied
+        let (slots, briefings) = briefingPlan(context: context, now: now, calendar: calendar, withSummaries: !notificationsDenied)
 
         await refresh(
             profile: profile,
@@ -123,11 +130,51 @@ enum NotificationScheduler {
             tasks: tasks,
             blocks: timelineBlocks(in: horizon, context: context, skipEvents: events),
             gymSuppressedDays: gymSuppressedDays(context: context, skipEvents: events, calendar: calendar),
+            briefings: briefings,
             center: center,
             now: now,
             calendar: calendar,
             mayRequestAuthorization: mayRequestAuthorization
         )
+
+        if let alarmClient {
+            await BriefingAlarmScheduler.sync(
+                slots: profile == nil ? [] : slots,
+                settings: preferences?.briefing ?? .default,
+                mode: profile?.currentMode ?? .normal,
+                client: alarmClient,
+                calendar: calendar
+            )
+        }
+    }
+
+    /// The coming briefing times (PLAN-007 P5-C) and each morning's one-line summary. The store is
+    /// read once for all mornings.
+    static func briefingPlan(
+        context: ModelContext,
+        now: Date,
+        calendar: Calendar,
+        withSummaries: Bool = true
+    ) -> (slots: [BriefingSlot], reminders: [BriefingReminder]) {
+        let store = LocalSwiftDataStore(context: context, clock: FixedAnchorClock(now: now, calendar: calendar))
+        let settings = store.briefingSettings()
+        guard settings.enabled else { return ([], []) }
+        let planner = BriefingAlarmPlanner(calendar: calendar)
+        let nights = planner.mornings(from: now).map { ($0.morning, store.briefingNight(endingOn: $0.morning)) }
+        let slots = planner.slots(now: now, nights: nights, settings: settings)
+        guard withSummaries, let first = slots.first, let last = slots.last else { return (slots, []) }
+        let end = calendar.date(byAdding: .day, value: 1, to: last.day) ?? last.day
+        let sources = store.briefingSources(in: DateInterval(start: first.day, end: max(first.day, end)))
+        let nightByDay = Dictionary(nights.map { (calendar.startOfDay(for: $0.0), $0.1) }, uniquingKeysWith: { first, _ in first })
+        let reminders = slots.compactMap { slot -> BriefingReminder? in
+            guard let night = nightByDay[slot.day] else { return nil }
+            return BriefingReminder(
+                day: slot.day,
+                fireAt: slot.fireAt,
+                summary: store.morningBriefing(for: slot.day, now: slot.fireAt, night: night, sources: sources).summary
+            )
+        }
+        return (slots, reminders)
     }
 
     static func refresh(
@@ -138,6 +185,7 @@ enum NotificationScheduler {
         tasks: [PeriodicTask],
         blocks: [TimelineBlockReminder] = [],
         gymSuppressedDays: Set<Date> = [],
+        briefings: [BriefingReminder] = [],
         center: any NotificationCenterClient = SystemNotificationCenter.shared,
         now: Date = Date(),
         calendar: Calendar = .current,
@@ -166,7 +214,8 @@ enum NotificationScheduler {
                 },
                 tasks: taskReminders,
                 blocks: blocks,
-                gymSuppressedDays: gymSuppressedDays
+                gymSuppressedDays: gymSuppressedDays,
+                briefings: briefings
             )
         } else {
             planned = []

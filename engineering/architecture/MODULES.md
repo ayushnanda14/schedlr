@@ -27,6 +27,8 @@ Labels: V = Verified · D = Documented · P = Proposed · U = Unknown. Paths are
 | Schedule / routine enums | `Domain/ScheduleDomain.swift`, `Domain/RoutineDomain.swift` | Enums plus `RoutineCatalog` (6 skincare steps). | — | V |
 | Goal domain | `Domain/GoalDomain.swift` | `GoalKind`, `GoalPreferredTime` (wall-clock windows), `GoalSessionKind`, `WeeklyTarget`, `GoalWeek` (weeks from the calendar's first weekday), topic states and `RevisionSchedule` (3, 7, 21 days), `GoalWeekProgress` (lapsed sessions don't count and leave no backlog). PLAN-006. | GoalDomainTests | V |
 | `GoalPlanner` | `Domain/GoalPlanner.swift` | Proposes a week's goal sessions on free time: spread across days, preferred time then any time, gaps around taken time, starts rounded to 5 min, topics in time order, `unfit` reported. PLAN-006. | GoalPlannerTests | V |
+| `MorningBriefingComposer` | `Domain/MorningBriefing.swift` | Builds one morning's briefing from plain inputs: at most six items in a fixed order (last night if it changed, first fixed commitment, deadlines today or tomorrow, goal sessions, due house tasks as one line, gym day), "+N more", a calm empty-day line, and the one-line notification summary. PLAN-007. | MorningBriefingTests | V |
+| `BriefingAlarmPlanner` | `Domain/BriefingAlarmPlanner.swift` | Briefing times (wake, moved later after late work, plus a 0–60 min offset) over the 7-day horizon; which alarms should exist (alarm on, AlarmKit allowed, not Away); reconciling scheduled alarms by minute. PLAN-007. | BriefingAlarmTests | V |
 | `TodaySnapshot`, `UndoToken`, `DurationFormatting` | `Domain/` | Value types and formatting. `TodayTimelineItem.goalContext` and `goalSessionKind` (PLAN-006) carry a goal session's kind and topic. | — | V |
 
 ## Persistence services
@@ -41,6 +43,7 @@ Labels: V = Verified · D = Documented · P = Proposed · U = Unknown. Paths are
 | `SeedData` | `Services/SeedData.swift` | Seeds on first launch and runs idempotent backfills on every launch (including `ensureSleepSchedule`). | V |
 | `StatusRepository` | `Services/StatusRepository.swift` | Extension: current status, start (ends the previous one), end, "still going", undo. `StatusChange` describes one action for undo. PLAN-005. | V (StatusRepositoryTests) |
 | `GoalRepository` | `Services/GoalRepository.swift` | Extension: goals (`GoalDraft`, interview-preparation preset), topics, milestones, goal sessions and week progress, topic study derived from completions, session notes, the fitness goal from the gym schedule (`ensureFitnessGoal`). PLAN-006. | V (GoalRepositoryTests) |
+| `BriefingRepository` | `Services/BriefingRepository.swift` | Extension: gathers a morning's briefing inputs from the store (night via `ProposalCoordinator.tonight`, blocks with roles, deadlines, due house tasks, gym split, active goals) and the briefing settings. PLAN-007. | V (BriefingAlarmTests) |
 
 ## Coordinators and composers
 
@@ -62,6 +65,7 @@ Labels: V = Verified · D = Documented · P = Proposed · U = Unknown. Paths are
 | Component | Source | Responsibility | Label |
 |---|---|---|---|
 | `NotificationScheduler` | `Services/NotificationScheduler.swift` | Registers categories. `refreshSoon` merges bursts of calls; `refresh` syncs delivery history, builds planner inputs from the store, and reconciles. Also asks for authorization (once), reports `status`, and schedules snoozes. | V (NotificationSchedulerTests) |
+| `BriefingAlarmScheduler` / `AlarmClient` | `Services/BriefingAlarmScheduler.swift`, `Services/AlarmClient.swift` | The only AlarmKit caller, behind `AlarmClient` (fake in tests). `sync` runs at the end of every notification refresh and never prompts; `requestAuthorization` serializes permission requests. Stop-only alarm. Disabled in unit and UI tests. PLAN-007. | V (BriefingAlarmTests) |
 | `NotificationCenterClient` | `Services/NotificationCenterClient.swift` | The slice of `UNUserNotificationCenter` Anchor uses. `SystemNotificationCenter` is the adapter; `AnchorTests/FakeNotificationCenter.swift` is the in-memory fake. Also defines `NotificationAuthorization`, `NotificationStatus` and `DeliveredNotification`. | V |
 | `NotificationCenterBridge` | `Services/NotificationCenterBridge.swift` | `UNUserNotificationCenterDelegate`. `handle(actionIdentifier:delivered:now:calendar:)` records the delivery, routes the action, schedules snoozes, sets deep links, then reconciles. | V (NotificationSchedulerTests) |
 | `NotificationActionRouter` | `Services/NotificationActionRouter.swift` | Maps an action to its effect: periodic or block completion, skip, start, wind-down acknowledgement, or a snooze that keeps metadata. Records the outcome with the planned time. | V (NotificationActionRouterTests, NotificationSchedulerTests) |

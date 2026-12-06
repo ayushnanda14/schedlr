@@ -32,6 +32,7 @@ struct NotificationPlanner {
         tasks: [TaskReminder],
         blocks: [TimelineBlockReminder] = [],
         gymSuppressedDays: Set<Date> = [],
+        briefings: [BriefingReminder] = [],
         limit: Int = NotificationPlanner.pendingCap
     ) -> [PlannedNotification] {
         guard preferences.anyEnabled else { return [] }
@@ -61,6 +62,10 @@ struct NotificationPlanner {
         }
         if preferences.movementEnabled, !away {
             planned.append(contentsOf: movementNotifications(now: now, preferences: preferences, blocks: blocks))
+        }
+        // The briefing comes in every mode, Away included (PLAN-007 P5-F).
+        if preferences.briefingEnabled {
+            planned.append(contentsOf: briefingNotifications(now: now, preferences: preferences, briefings: briefings))
         }
 
         return cap(planned, limit: limit)
@@ -126,7 +131,7 @@ struct NotificationPlanner {
                 return related.contains(where: doneBlocks.contains)
             case .periodicTask:
                 return related.contains(where: notDueTasks.contains)
-            case .bedtime, .movement, .periodicTaskBatch, .unknown:
+            case .bedtime, .movement, .periodicTaskBatch, .morningBriefing, .unknown:
                 return false
             }
         }.map(\.identifier)
@@ -197,6 +202,34 @@ struct NotificationPlanner {
                 actions: NotificationActionID.forKind(.gym),
                 threadIdentifier: "gym",
                 categoryID: .forKind(.gym)
+            )
+        }
+    }
+
+    // MARK: - Morning briefing
+
+    /// One per morning at the briefing time. Quiet hours don't move it: it follows the wake time you
+    /// planned, like bedtime, and it must arrive with the alarm, which has no button into the app.
+    private func briefingNotifications(
+        now: Date,
+        preferences: NotificationPreferenceSnapshot,
+        briefings: [BriefingReminder]
+    ) -> [PlannedNotification] {
+        let horizonEnd = calendar.date(byAdding: .day, value: Self.horizonDays, to: calendar.startOfDay(for: now)) ?? now
+        return briefings.compactMap { briefing in
+            let fire = briefing.fireAt
+            guard fire > now, fire < horizonEnd else { return nil }
+            return PlannedNotification(
+                identifier: identifier(kind: "briefing", key: "morning", day: briefing.day),
+                kind: .morningBriefing,
+                title: MorningBriefingComposer.notificationTitle,
+                body: briefing.summary,
+                reason: "Your morning briefing, at your wake time.",
+                fireAt: fire,
+                relatedRecordIDs: [],
+                actions: NotificationActionID.forKind(.morningBriefing),
+                threadIdentifier: "briefing",
+                categoryID: .forKind(.morningBriefing)
             )
         }
     }
@@ -474,6 +507,6 @@ struct NotificationPlanner {
 
 private extension NotificationPreferenceSnapshot {
     var anyEnabled: Bool {
-        gymEnabled || movementEnabled || bedtimeEnabled || periodicTasksEnabled
+        gymEnabled || movementEnabled || bedtimeEnabled || periodicTasksEnabled || briefingEnabled
     }
 }

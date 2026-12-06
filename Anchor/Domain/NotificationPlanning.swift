@@ -8,6 +8,8 @@ enum NotificationKind: String, Codable, Equatable, CaseIterable {
     case periodicTaskBatch
     /// The start of a block in the Today timeline.
     case timeBlock
+    /// The morning briefing at wake (PLAN-007).
+    case morningBriefing
     /// A kind this build doesn't recognize (for example, written by a newer build).
     /// Never triggers a completion write.
     case unknown
@@ -45,6 +47,7 @@ enum NotificationActionID: String, Equatable {
         case .bedtime: return [.windDown, .plus15]
         case .periodicTask: return [.done, .snooze, .view]
         case .periodicTaskBatch, .movement, .unknown: return [.snooze, .view]
+        case .morningBriefing: return [.view]
         }
     }
 }
@@ -56,6 +59,8 @@ enum NotificationCategoryID: String, Equatable, CaseIterable {
     case gym = "anchor.gym"
     case block = "anchor.block"
     case bedtime = "anchor.bedtime"
+    /// Morning briefing: View only. Snoozing a briefing isn't offered.
+    case briefing = "anchor.briefing"
 
     static func forKind(_ kind: NotificationKind) -> NotificationCategoryID {
         switch kind {
@@ -64,6 +69,7 @@ enum NotificationCategoryID: String, Equatable, CaseIterable {
         case .gym: return .gym
         case .timeBlock: return .block
         case .bedtime: return .bedtime
+        case .morningBriefing: return .briefing
         }
     }
 }
@@ -109,6 +115,8 @@ struct NotificationPreferenceSnapshot: Equatable, Sendable {
     var batchLowPriority: Bool
     var snoozeMinutes: Int
     var blockRemindersEnabled: Bool = true
+    /// The morning briefing notification (PLAN-007, schema V4).
+    var briefingEnabled: Bool = true
 
     static let `default` = NotificationPreferenceSnapshot(
         gymEnabled: true,
@@ -133,6 +141,13 @@ struct NotificationPreferenceSnapshot: Equatable, Sendable {
         batchLowPriority: true,
         snoozeMinutes: 30
     )
+}
+
+/// One morning's briefing notification: when, and its one-line summary (PLAN-007).
+struct BriefingReminder: Equatable, Sendable {
+    var day: Date
+    var fireAt: Date
+    var summary: String
 }
 
 struct GymReminderDay: Equatable, Sendable {

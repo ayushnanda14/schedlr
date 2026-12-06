@@ -22,9 +22,67 @@ final class SchemaMigrationTests: XCTestCase {
         XCTAssertEqual(AnchorSchemaV1.models.count, 27)
         XCTAssertEqual(AnchorSchemaV2.models.count, 29)
         XCTAssertEqual(AnchorSchemaV3.models.count, 32)
+        XCTAssertEqual(AnchorSchemaV4.models.count, 32)
         XCTAssertEqual(AnchorSchema.make().entities.count, 32)
-        XCTAssertEqual(AnchorMigrationPlan.schemas.count, 3)
-        XCTAssertEqual(AnchorMigrationPlan.stages.count, 2)
+        XCTAssertEqual(AnchorMigrationPlan.schemas.count, 4)
+        XCTAssertEqual(AnchorMigrationPlan.stages.count, 3)
+    }
+
+    /// PLAN-007: a store written by V3 (fixture generated from the Phase 4 build) migrates to V4,
+    /// keeps its records including goals, and gets the briefing defaults.
+    func testV3StoreMigratesToV4() throws {
+        let url = try copyFixture(named: "AnchorStore-v3")
+        do {
+            let container = try makeContainer(url: url)
+            let context = container.mainContext
+            XCTAssertEqual(try context.fetch(FetchDescriptor<UserProfile>()).first?.age, MigrationFixture.profileAge)
+            XCTAssertEqual(try context.fetch(FetchDescriptor<WorkoutSession>()).first?.setLogs.count, MigrationFixture.setLogCount)
+            XCTAssertEqual(try context.fetchCount(FetchDescriptor<SleepSchedule>()), 1)
+            XCTAssertEqual(try context.fetchCount(FetchDescriptor<Goal>()), 1)
+            let prefs = try XCTUnwrap(try context.fetch(FetchDescriptor<NotificationPreferences>()).first)
+            XCTAssertTrue(prefs.briefingEnabled)
+            XCTAssertEqual(prefs.briefingOffsetMinutes, 0)
+            XCTAssertTrue(prefs.briefingAlarmEnabled)
+            XCTAssertFalse(prefs.briefingAlarmCardAnswered)
+            XCTAssertTrue(prefs.gymEnabled, "Existing settings are kept")
+
+            prefs.briefingOffsetMinutes = 20
+            prefs.briefingAlarmEnabled = false
+            prefs.briefingAlarmCardAnswered = true
+            try context.save()
+        }
+        let reopenedContainer = try makeContainer(url: url)
+        let reopened = reopenedContainer.mainContext
+        let prefs = try XCTUnwrap(try reopened.fetch(FetchDescriptor<NotificationPreferences>()).first)
+        XCTAssertEqual(prefs.briefingOffsetMinutes, 20)
+        XCTAssertFalse(prefs.briefingAlarmEnabled)
+        XCTAssertTrue(prefs.briefingAlarmCardAnswered)
+        XCTAssertEqual(try reopened.fetchCount(FetchDescriptor<Goal>()), 1)
+    }
+
+    /// Rollback to a Phase 4 build after V4 has opened the store. That build's plan (V1 → V3)
+    /// doesn't know V4, so it can't open the store, and its opener won't take the V1 bridge for a
+    /// store with V2 or later models: it shows the error screen and nothing is lost. Back on V4
+    /// everything is still there (ADR-001 rollback trade-off for V4).
+    func testRollbackToPhase4BuildAfterV4() throws {
+        let url = try copyFixture(named: "AnchorStore-v3")
+        do {
+            let v4 = try makeContainer(url: url)
+            v4.mainContext.insert(WeightEntry(date: MigrationFixture.referenceDate, weightKg: 80))
+            try v4.mainContext.save()
+        }
+        let v3 = Schema(versionedSchema: AnchorSchemaV3.self)
+        XCTAssertThrowsError(try ModelContainer(
+            for: v3,
+            migrationPlan: Phase4MigrationPlan.self,
+            configurations: [ModelConfiguration(schema: v3, url: url)]
+        ))
+        XCTAssertFalse(AnchorStoreOpener.mayUseV1Bridge(storeURL: url))
+        let backContainer = try makeContainer(url: url)
+        let back = backContainer.mainContext
+        XCTAssertEqual(try back.fetchCount(FetchDescriptor<WeightEntry>()), 1)
+        XCTAssertEqual(try back.fetchCount(FetchDescriptor<Goal>()), 1)
+        XCTAssertEqual(try back.fetchCount(FetchDescriptor<UserProfile>()), 1)
     }
 
     /// PLAN-006: a store written by V2 (fixture generated from the Phase 3 build) migrates to V3,
@@ -73,16 +131,24 @@ final class SchemaMigrationTests: XCTestCase {
         XCTAssertTrue(AnchorStoreOpener.mayUseV1Bridge(storeURL: try copyFixture(named: "AnchorStore-v0-init")))
         XCTAssertTrue(AnchorStoreOpener.mayUseV1Bridge(storeURL: try copyFixture(named: "AnchorStore-v1")))
         XCTAssertFalse(AnchorStoreOpener.mayUseV1Bridge(storeURL: try copyFixture(named: "AnchorStore-v2")))
+        XCTAssertFalse(AnchorStoreOpener.mayUseV1Bridge(storeURL: try copyFixture(named: "AnchorStore-v3")))
         let missing = workDir.appendingPathComponent("missing.store")
         XCTAssertFalse(AnchorStoreOpener.mayUseV1Bridge(storeURL: missing))
     }
 
-    /// Every older fixture reaches V3 through the whole chain.
-    func testEveryOlderFixtureOpensAsV3() throws {
-        for name in ["AnchorStore-v0", "AnchorStore-v0-init", "AnchorStore-v1", "AnchorStore-v2"] {
+    /// Every older fixture reaches V4 through the whole chain.
+    func testEveryOlderFixtureOpensAsV4() throws {
+        let goals = ["AnchorStore-v0": 0, "AnchorStore-v0-init": 0, "AnchorStore-v1": 0, "AnchorStore-v2": 0, "AnchorStore-v3": 1]
+        for (name, goalCount) in goals.sorted(by: { $0.key < $1.key }) {
             let container = try makeContainer(url: copyFixture(named: name))
-            XCTAssertEqual(try container.mainContext.fetchCount(FetchDescriptor<UserProfile>()), 1, name)
-            XCTAssertEqual(try container.mainContext.fetchCount(FetchDescriptor<Goal>()), 0, name)
+            let context = container.mainContext
+            XCTAssertEqual(try context.fetchCount(FetchDescriptor<UserProfile>()), 1, name)
+            XCTAssertEqual(try context.fetchCount(FetchDescriptor<Goal>()), goalCount, name)
+            for prefs in try context.fetch(FetchDescriptor<NotificationPreferences>()) {
+                XCTAssertTrue(prefs.briefingEnabled, name)
+                XCTAssertTrue(prefs.briefingAlarmEnabled, name)
+                XCTAssertFalse(prefs.briefingAlarmCardAnswered, name)
+            }
         }
     }
 
@@ -285,4 +351,10 @@ final class SchemaMigrationTests: XCTestCase {
 private enum Phase3MigrationPlan: SchemaMigrationPlan {
     static var schemas: [any VersionedSchema.Type] { [AnchorSchemaV1.self, AnchorSchemaV2.self] }
     static var stages: [MigrationStage] { [AnchorMigrationPlan.v1ToV2] }
+}
+
+/// The migration plan Phase 4 builds shipped: V1 to V3 with two lightweight stages.
+private enum Phase4MigrationPlan: SchemaMigrationPlan {
+    static var schemas: [any VersionedSchema.Type] { [AnchorSchemaV1.self, AnchorSchemaV2.self, AnchorSchemaV3.self] }
+    static var stages: [MigrationStage] { [AnchorMigrationPlan.v1ToV2, AnchorMigrationPlan.v2ToV3] }
 }

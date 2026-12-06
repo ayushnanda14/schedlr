@@ -1,6 +1,6 @@
 # Persistence and SwiftData
 
-**Status:** Verified baseline. Last verified 2026-12-06 at commit `8da4ee3`. Updated by PLAN-002 (Phase 0) on branch `phase-0-safety-net`, and for schema V2 by PLAN-005 (Phase 3) on `phase-3-status-sleep`, and for schema V3 by PLAN-006 (Phase 4) on `phase-4-goals`.
+**Status:** Verified baseline. Last verified 2026-12-06 at commit `8da4ee3`. Updated by PLAN-002 (Phase 0) on branch `phase-0-safety-net`, and for schema V2 by PLAN-005 (Phase 3) on `phase-3-status-sleep`, and for schema V3 by PLAN-006 (Phase 4) on `phase-4-goals`, and for schema V4 by PLAN-007 (Phase 5a) on `phase-5a-briefing`.
 Labels: V = Verified · D = Documented · P = Proposed · U = Unknown.
 
 ## Container (V)
@@ -16,11 +16,12 @@ Labels: V = Verified · D = Documented · P = Proposed · U = Unknown.
 ## Schema and migration (V)
 
 - **Schema (ADR-001, Accepted):** `Models/AnchorSchema.swift`.
-  - `AnchorSchema.make()` returns `Schema(versionedSchema: AnchorSchema.Current.self)`, and `Current = AnchorSchemaV3` (PLAN-006).
+  - `AnchorSchema.make()` returns `Schema(versionedSchema: AnchorSchema.Current.self)`, and `Current = AnchorSchemaV4` (PLAN-007).
   - `AnchorSchemaV1` (1.0.0) is **frozen**: its 27 models are nested copies in `Models/AnchorSchemaV1.swift`, taken at `9ef35f3`. Don't edit them.
   - `AnchorSchemaV2` (2.0.0) is **frozen** as nested copies in `Models/AnchorSchemaV2.swift`, taken at `825dbb3` (29 models). It added `StatusEvent` and `SleepSchedule`, plus `NotificationPreferences.blockRemindersEnabled` (default `true`).
-  - `AnchorSchemaV3` (3.0.0) lists the 32 live top-level types. It adds `Goal`, `GoalTopic` and `GoalMilestone` (Goal.swift), the optional `TimeBlock.goalID`, `goalTopicID` and `goalSessionKindRaw`, and the optional `ActivityCompletionEvent.note`.
-  - `AnchorMigrationPlan` has `schemas: [V1, V2, V3]` and two stages, `v1ToV2` and `v2ToV3`, both `.lightweight`.
+  - `AnchorSchemaV3` (3.0.0) is **frozen** as nested copies in `Models/AnchorSchemaV3.swift`, taken at `68ca09d` (32 models). It added `Goal`, `GoalTopic` and `GoalMilestone` (Goal.swift), the optional `TimeBlock.goalID`, `goalTopicID` and `goalSessionKindRaw`, and the optional `ActivityCompletionEvent.note`.
+  - `AnchorSchemaV4` (4.0.0) lists the 32 live top-level types. It adds four defaulted fields to `NotificationPreferences` for the morning briefing: `briefingEnabled` (true), `briefingOffsetMinutes` (0), `briefingAlarmEnabled` (true) and `briefingAlarmCardAnswered` (false).
+  - `AnchorMigrationPlan` has `schemas: [V1, V2, V3, V4]` and three stages, `v1ToV2`, `v2ToV3` and `v3ToV4`, all `.lightweight`.
   - **V1 bridge guard (PLAN-006):** `AnchorStoreOpener.mayUseV1Bridge(storeURL:)` reads the store's metadata and allows the bridge only when every entity in it is a V1 entity. Any other open failure throws, and the app shows `StoreUnavailableView`. Without the guard, a failing V2 or V3 store would have been bridged down to V1's shape, dropping statuses, the sleep schedule and goals.
 - **Every schema change** needs a new version, a fixture from the previous version and a migration test (ADR-001).
 - **Fixtures** in `AnchorTests/Fixtures/`:
@@ -28,13 +29,15 @@ Labels: V = Verified · D = Documented · P = Proposed · U = Unknown.
   - `AnchorStore-v0-init.store`: from the first build (`92a465f`, 20 models).
   - `AnchorStore-v1.store`: written by V1 before any model changed for V2.
   - `AnchorStore-v2.store`: written by V2 at `825dbb3`, before any model changed for V3.
-- **`SchemaMigrationTests`** (11) prove:
-  - v0, V1 and V2 stores open as V3 with their records, the `WorkoutSession`/`SetLog` relationship and the UUID links intact (`testEveryOlderFixtureOpensAsV3`, `testV2StoreMigratesToV3`).
+  - `AnchorStore-v3.store`: written by V3 at `68ca09d`, before any model changed for V4.
+- **`SchemaMigrationTests`** (13) prove:
+  - v0, V1, V2 and V3 stores open as V4 with their records, the `WorkoutSession`/`SetLog` relationship and the UUID links intact, and get the briefing defaults (`testEveryOlderFixtureOpensAsV4`, `testV2StoreMigratesToV3`, `testV3StoreMigratesToV4`).
   - Only stores holding nothing but V1 entities may use the bridge (`testOnlyPreV2StoresMayUseTheV1Bridge`).
   - The init-commit store opens through the bridge.
   - A migrated store reopens and accepts writes.
 - **Rollback:** a Phase 0–2 build (V1-only plan) still opens a store that V2 has opened, and keeps every V1 record. Records only V2 knows about (statuses, the sleep schedule) don't survive that round trip (`testRollbackToV1BuildKeepsV1RecordsAndDropsV2OnlyRecords`).
 - **Rollback from V3 to a Phase 3 build:** that build has no bridge guard. It fails to open a V3 store through its V1+V2 plan and then bridges it down to V1, so V2 and V3 records (statuses, the sleep schedule, goals) are lost (`testRollbackToPhase3BuildAfterV3`). Back up before the first V3 launch.
+- **Rollback from V4 to a Phase 4 build:** that build has the bridge guard. Its V1–V3 plan can't open a V4 store and the guard keeps the store off the bridge, so it shows the error screen and nothing is lost; the store opens again under V4 with everything in it (`testRollbackToPhase4BuildAfterV4`).
 - **Draft schemas on a development simulator:** a store opened by an uncommitted draft of a version has a model hash no committed version knows. It fails with "Cannot use staged migration with an unknown model version", the guard keeps it off the bridge, and the app shows the error screen with the store untouched. This happened to the development simulator during PLAN-006 (see the plan's progress log). Devices only ever get committed versions.
 - **Entity names:** the bare class names, for example `UserProfile` and `WorkoutSession`, as seen in the fixture's `Z_PRIMARYKEY` table.
 - **Sign of an earlier migration:** the comment in `SeedData.swift:35` says SwiftData "applies one default UUID to every migrated row".
@@ -75,7 +78,7 @@ All of these live in `Anchor/Models/`. In the table, "events" are records that o
 | Skincare / routines | `SkincareNightLog`, `RoutineStep`, `RoutineCompletionEvent` (RoutineEvents.swift) | Steps come from `RoutineCatalog` (6 steps) |
 | Schedule | `Activity`, `PlanTask`, `TimeBlock`, `ScheduleConstraint`, `ScheduleChangeEvent` (ScheduleModels.swift), `DayException` | Links are UUIDs (`activityID`, `planTaskID`, `timeBlockID`) |
 | Activity history | `ActivityCompletionEvent` (ActivityEvents.swift) | Planned vs actual activity, corrections |
-| Notifications | `NotificationPreferences`, `NotificationEvent`, `ActionEvent` (NotificationOutcomes.swift) | One preferences row is ensured at launch. Outcomes go into the two event models. |
+| Notifications | `NotificationPreferences`, `NotificationEvent`, `ActionEvent` (NotificationOutcomes.swift) | One preferences row is ensured at launch. Outcomes go into the two event models. Since V4 the preferences row also holds the morning briefing and wake-alarm settings (PLAN-007). Scheduled alarms live in AlarmKit, not the store; they are rebuilt from the plan on every refresh. |
 | Suggestions | `RoutineSuggestionRecord`, `SuggestionResponseEvent`, `LearnedPreference`, `SuggestionPreferences` (SuggestionModels.swift) | `rollbackJSON` stored for reversibility |
 | Status (V2) | `StatusEvent` (StatusEvent.swift) | Kind, custom title, `startedAt`, optional `expectedEndAt` and `endedAt`, optional `timeBlockID`. Open when `endedAt == nil`; at most one is open. |
 | Sleep (V2) | `SleepSchedule` (SleepSchedule.swift) | One live row: bedtime, wake, minimum sleep, wind-down, max late shift. `plan` gives the pure `SleepPlan`. |

@@ -695,6 +695,7 @@ final class NotificationSchedulerTests: XCTestCase {
         preferences.periodicTasksEnabled = !gymOnly
         preferences.movementEnabled = !(gymOnly || tasksOnly)
         preferences.bedtimeEnabled = !(gymOnly || tasksOnly)
+        preferences.briefingEnabled = !(gymOnly || tasksOnly)
         context.insert(preferences)
         try context.save()
     }

@@ -1,8 +1,8 @@
 # PLAN-007: Phase 5a — Local morning briefing and wake alarm
 
-- **Status:** Draft
+- **Status:** In progress (M1)
 - **Created:** 2026-12-06
-- **Approved:** _(empty until you approve)_
+- **Approved:** 2026-12-06, by you: "Approve, start M1" (P5-A…P5-F as recorded in the decision table). Branch `phase-5a-briefing` from local `main`.
 - **Related:**
   - PLAN-001 Phase 5. On 2026-12-06 you chose to split it: "Local briefing first". This plan is the iPhone-only part.
   - Teams, the Windows companion and pushes wait for spikes S-1 and S-2 and for decisions D-01 and D-03. They are not in this plan.
@@ -33,13 +33,13 @@ It arrives as a morning notification and, by default, as a real **alarm** throug
 - [ ] **Briefing screen.** Today shows a Morning section until you dismiss it or until midday (P5-D). A full briefing opens from the notification or the alarm. It uses kit components only.
 - [ ] **Morning notification.**
   - One local notification at briefing time (P5-C).
-  - Part of the existing reconciliation, so it respects the pending cap, quiet hours and permissions.
+  - Part of the existing reconciliation, so it respects the pending cap and permissions. Quiet hours don't move it (it follows your wake, like bedtime; see step 4).
   - Its body is a one-line summary computed when it is scheduled. The screen is always computed fresh.
   - Tapping it opens the briefing.
 - [ ] **Wake alarm, on by default (P5-B).**
   - The permission is asked through a one-time card in Today, after the update: "Wake with an alarm at 7:00? Allow / Not now". A new install gets the same step at the end of setup. Allow shows the iOS prompt. "Not now" turns the alarm off, and the app never asks again unprompted.
   - The card explains what an alarm can and can't do.
-  - One alarm at briefing time, with "Open briefing" as its second button.
+  - One alarm per morning at briefing time, with Stop as its only button. The briefing notification, delivered at the same time, opens the briefing (your decision 2026-12-06 after step 1: "Stop only + notification").
   - It is rescheduled whenever the plan or sleep schedule changes, and removed when it is turned off or in Away mode (P5-F).
   - Denied permission is shown in Settings with a way to fix it.
 - [ ] **Settings:**
@@ -90,10 +90,12 @@ It arrives as a morning notification and, by default, as a real **alarm** throug
   - an `NSAlarmKitUsageDescription` Info.plist string is required;
   - alarms break through silent mode and Focus;
   - a widget extension is needed for countdown and paused Live Activity presentations.
-- **Unknown, to settle in step 1 and the device check:**
-  - whether an alert-only alarm needs a widget extension;
-  - exact behaviour on a locked device (forum reports of late alarms);
-  - whether the app can be opened directly from the alarm's second button.
+- **Settled in step 1 (simulator, iPhone 17, iOS 26.5):**
+  - **Verified:** an alert-only alarm needs no widget extension. It rang about a minute after scheduling, with the app in the background, and Stop dismissed it.
+  - **Verified:** the permission prompt shows the usage text; iOS adds that alarms appear even when a Focus is on.
+  - **Verified (failure):** an "Open briefing" second button running a `LiveActivityIntent` with `openAppWhenRun` did nothing, and the alarm kept ringing. iOS did call into Anchor, but the App Intents runtime logged "Could not find an intent with identifier OpenBriefingIntent", although the intent was in the bundle's metadata. A build without the debug dylib behaved the same. Whether a device or a widget extension behaves differently is **Unknown**; you chose not to pursue it.
+  - **Verified:** two overlapping permission requests are rejected by AlarmKit ("Auth request is already in progress"), so requests are serialized.
+- **Unknown, for the device check:** exact behaviour on a locked device (forum reports of late alarms).
 - **Verified: the app's Info.plist comes from `project.yml`** (`info.properties`). It has no AlarmKit key today, and there are no entitlements.
 
 ## Impact
@@ -106,7 +108,6 @@ It arrives as a morning notification and, by default, as a real **alarm** throug
   - A `NotificationKind.morningBriefing` entry in the planner.
   - Settings rows.
   - `project.yml` (Info.plist usage string).
-  - AppIntents for "Open briefing" (system framework, not a dependency).
 - **Indirect:**
   - `NotificationScheduler.refresh` builds one more input.
   - `DeepLinkInbox` gets a briefing route.
@@ -175,7 +176,7 @@ Two milestones. **M1** (steps 1–4) adds no visible UI apart from Settings, and
 
 1. **AlarmKit check (simulator).**
    - Add the usage string.
-   - A Debug-only path schedules an alert-only alarm 1 minute ahead and confirms authorization, scheduling, the alert and the second button opening the app.
+   - A temporary Debug path scheduled an alert-only alarm 1 minute ahead and checked authorization, scheduling, the alert and the second button (removed after the check).
    - Find out whether an extension is needed. If one is, stop and ask.
    - Remove the Debug path or keep it behind `-ui-testing`.
 2. **Schema V4 (if P5-E is approved).** Freeze V3. Generate the v3 fixture before any model change. Add the defaulted fields and a lightweight V3→V4 stage. Migration tests from v0, v0-init, v1, v2 and v3.
@@ -183,8 +184,9 @@ Two milestones. **M1** (steps 1–4) adds no visible UI apart from Settings, and
 4. **Delivery:**
    - The morning notification enters `NotificationPlanner` (horizon, cap and reconciliation tests).
    - `BriefingAlarmScheduler` runs behind a client protocol with a fake for tests: schedule, move, cancel, denied, and maximum limit.
+   - Quiet hours don't move the briefing notification: it follows the wake you planned, like bedtime, so it arrives with the Stop-only alarm (review finding; this replaces "respects quiet hours" in the acceptance criteria).
    - Settings rows.
-5. **Briefing UI and the alarm card:** the one-time alarm card in Today and as the last setup step (onboarding change, by your decision); the Morning section in Today and the full sheet. A deep link from the notification and from the alarm's App Intent.
+5. **Briefing UI and the alarm card:** the one-time alarm card in Today and as the last setup step (onboarding change, by your decision); the Morning section in Today and the full sheet. A deep link from the notification (the alarm has no button into the app).
 6. **Copy and states:** permission denied, failed to schedule, empty day, Away mode. Platform limits are stated in Settings.
 7. **QA:** UI tests, AX5, dark mode, VoiceOver labels, gallery, reviewer agent.
 8. **Docs:**
@@ -229,6 +231,13 @@ Two milestones. **M1** (steps 1–4) adds no visible UI apart from Settings, and
   - P5-F in Away mode, the briefing without the alarm;
   - the AlarmKit usage text as proposed.
   The plan still needs your approval before M1 starts.
+- 2026-12-06, approved: "Approve, start M1".
+- 2026-12-06, step 1 (AlarmKit check). Findings are under Current state. The "Open briefing" button couldn't open the app, so you chose **"Stop only + notification"**: the alarm has only Stop, and the briefing notification at the same time is the way in. No widget extension, no App Intent. The probe code was removed. AlarmKit permission is now granted to Anchor on the development simulator (from the probe).
+- 2026-12-06, M1 steps 2–4 implemented:
+  - **V4:** V3 frozen (`Models/AnchorSchemaV3.swift`, from `68ca09d`), fixture `AnchorStore-v3.store` generated before any model change, four defaulted `NotificationPreferences` fields, lightweight `v3ToV4`. Migration tests from v0, v0-init, v1, v2 and v3, plus a Phase 4 rollback test (the old build refuses the store, nothing is lost).
+  - **Composer and planner:** `Domain/MorningBriefing.swift`, `Domain/BriefingAlarmPlanner.swift`, `Services/BriefingRepository.swift`.
+  - **Delivery:** `NotificationKind.morningBriefing` (category `anchor.briefing`, View only), one notification per morning over the 7-day horizon with a one-line summary; `Services/BriefingAlarmScheduler.swift` keeps one alarm per morning in step on every notification refresh and never prompts; unit and UI tests never reach real alarms.
+  - **Settings:** a Morning briefing section in Notifications (on/off, arrives at wake or up to 60 min after, Wake alarm with its permission state, and the stated limits).
 
 ## Outcome
 
