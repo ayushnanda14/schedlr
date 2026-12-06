@@ -29,10 +29,15 @@ struct ContentView: View {
             .environment(capture)
             .onAppear(perform: consumeDeepLink)
             .onChange(of: deepLinks?.requestedRoute) { _, _ in consumeDeepLink() }
+            .onChange(of: deepLinks?.briefingRequested) { _, _ in consumeDeepLink() }
     }
 
     /// A notification action (gym Start) may ask for a screen, including on a cold launch.
+    /// The briefing request is left for Today, which opens the sheet and clears it.
     private func consumeDeepLink() {
+        if deepLinks?.briefingRequested == true {
+            selectedTab = .today
+        }
         guard let route = deepLinks?.requestedRoute else { return }
         selectedTab = .plan
         planPath = [route]

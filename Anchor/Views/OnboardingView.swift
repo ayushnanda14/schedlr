@@ -3,11 +3,37 @@ import SwiftUI
 struct OnboardingView: View {
     @State private var age = 25
     @State private var sex: Sex = .male
+    /// Second step: the one-time wake-alarm offer (PLAN-007, your decision P5-B).
+    @State private var asksAlarm = false
 
-    let onComplete: (Int, Sex) -> Void
+    /// Age, sex, and whether you want the wake alarm.
+    let onComplete: (Int, Sex, Bool) -> Void
 
     var body: some View {
         NavigationStack {
+            Group {
+                if asksAlarm {
+                    BriefingAlarmOfferStep { allow in onComplete(age, sex, allow) }
+                } else {
+                    aboutYou
+                }
+            }
+            .padding(AnchorSpacing.xl)
+            .background(AnchorScreenBackground())
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                if asksAlarm {
+                    ToolbarItem(placement: .topBarLeading) {
+                        Button("Back") { asksAlarm = false }
+                            .accessibilityIdentifier("onboarding.back")
+                    }
+                }
+            }
+        }
+        .tint(AnchorColor.accentStrong)
+    }
+
+    private var aboutYou: some View {
             VStack(alignment: .leading, spacing: AnchorSpacing.section) {
                 VStack(alignment: .leading, spacing: 10) {
                     Text("Welcome to Anchor")
@@ -40,19 +66,14 @@ struct OnboardingView: View {
                 Spacer()
 
                 Button("Continue") {
-                    onComplete(age, sex)
+                    asksAlarm = true
                 }
                 .buttonStyle(AnchorButtonStyle(kind: .primary, fullWidth: true))
                 .accessibilityIdentifier("onboarding.continue")
             }
-            .padding(AnchorSpacing.xl)
-            .background(AnchorScreenBackground())
-            .navigationBarTitleDisplayMode(.inline)
-        }
-        .tint(AnchorColor.accentStrong)
     }
 }
 
 #Preview {
-    OnboardingView { _, _ in }
+    OnboardingView { _, _, _ in }
 }

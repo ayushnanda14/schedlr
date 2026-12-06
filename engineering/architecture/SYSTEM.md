@@ -17,6 +17,7 @@ Labels: **V** = Verified in source/config · **D** = Documented only · **P** = 
 | Data stays local: no networking, CloudKit, analytics, Keychain, App Groups, entitlements or third-party SDKs. | grep for `URLSession`, `CloudKit`, `cloudKitDatabase`, `http`, `Analytics`, `groupContainer`, and no `*.entitlements` | V |
 | No SPM packages or other external dependencies. | `project.yml` and pbxproj | V |
 | The app uses local notifications (`UNUserNotificationCenter`) and one background app refresh task (`com.ayushnanda.Anchor.refresh`, `UIBackgroundModes: fetch`, added by PLAN-003) that only reconciles reminders on the device. There are no App Intents and no location access. | `Services/BackgroundRefresh.swift`, `project.yml` info properties; grep for `AppIntent`, `CoreLocation` (empty) | V |
+| The app uses AlarmKit (PLAN-007) for one Stop-only wake alarm per morning, behind `AlarmClient`. Permission (`NSAlarmKitUsageDescription`) is asked only when you tap Allow on the alarm offer (setup step or Today card); a denial leaves the briefing notification and everything else working. Alarms are local; Away mode schedules none. | `Services/AlarmClient.swift`, `Services/BriefingAlarmScheduler.swift`, `project.yml` | V |
 | The UI uses iOS 26 APIs (tab bottom accessory) behind `#available` checks, with fallbacks. | `Anchor/ContentView.swift:68-80` | V |
 
 ## Project and build configuration

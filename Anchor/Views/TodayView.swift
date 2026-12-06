@@ -54,6 +54,16 @@ struct TodayView: View {
     @State private var noteTarget: SessionNoteTarget?
     /// Goals whose Today offer you dismissed, as "yyyy-MM-dd|id,id"; only today's entries count.
     @AppStorage("goalOffer.dismissed") private var dismissedGoalOffers = ""
+    @Environment(DeepLinkInbox.self) private var deepLinks: DeepLinkInbox?
+    @Query(filter: #Predicate<NotificationPreferences> { $0.isDeleted == false }) private var notificationPrefs: [NotificationPreferences]
+    /// The day you tapped Done on the Morning section (PLAN-007 P5-D), `yyyy-MM-dd`.
+    @AppStorage("briefing.doneDay") private var briefingDoneDay = ""
+    /// UI tests keep Done in memory so they never write the marker into the app's real defaults.
+    @State private var uiTestDoneDay = ""
+    @State private var morningBriefing: MorningBriefing?
+    @State private var morningWake: Date?
+    @State private var showBriefing = false
+    @State private var alarmOfferTime: Date?
     private let todayComposer = TodayComposer()
 
     private var profile: UserProfile? { profiles.first }
@@ -75,6 +85,13 @@ struct TodayView: View {
                             VStack(alignment: .leading, spacing: AnchorSpacing.lg) {
                                 header(profile: profile, now: timeline.date)
                                 glance(profile: profile)
+                            }
+                            if let morningBriefing, showsMorning(at: timeline.date) {
+                                MorningBriefingSection(
+                                    briefing: morningBriefing,
+                                    onOpen: openBriefing,
+                                    onDone: { markMorningDone(at: timeline.date) }
+                                )
                             }
                             noticeSlot(profile: profile, now: timeline.date)
                             if profile.currentMode != .away {
@@ -109,6 +126,10 @@ struct TodayView: View {
                 }
                 .scrollIndicators(.hidden)
                 .anchorHardScrollEdge(.bottom)
+                // Today can stay open past midnight: the Morning section follows the new day.
+                .onChange(of: MorningSectionRule.dayKey(timeline.date, calendar: store.clock.calendar)) { _, _ in
+                    refreshMorning()
+                }
             }
             .scrollDismissesKeyboard(.interactively)
             .anchorScreen()
@@ -158,6 +179,9 @@ struct TodayView: View {
                     onCancel: { editingSuggestion = nil }
                 )
             }
+            .anchorDetailSheet(isPresented: $showBriefing, title: "Morning briefing") {
+                if let morningBriefing { MorningBriefingDetail(briefing: morningBriefing) }
+            }
             .anchorDetailSheet(isPresented: $showGlanceDetail, title: "Checklist") {
                 if let profile { glanceDetail(profile: profile) }
             }
@@ -186,10 +210,18 @@ struct TodayView: View {
                 refreshProposal()
                 refreshSuggestion()
                 loadNotificationStatus()
+                refreshMorning()
+                consumeBriefingRequest()
+            }
+            .onChange(of: deepLinks?.briefingRequested) { _, _ in consumeBriefingRequest() }
+            .onChange(of: profiles.isEmpty) { _, _ in
+                refreshMorning()
+                consumeBriefingRequest()
             }
             .onChange(of: scenePhase) { _, phase in
                 if phase == .active {
                     resetLateNightIfNeeded()
+                    refreshMorning()
                     refreshNotifications()
                     // Only the goal offer: the replan proposal keeps its PLAN-005 refresh points.
                     refreshGoalOffer()
@@ -347,10 +379,97 @@ struct TodayView: View {
             if notificationStatus?.needsAttention == true {
                 RemindersOffBanner()
             }
+            if showsAlarmOffer {
+                AnchorNotice(
+                    systemImage: "alarm",
+                    message: BriefingAlarmOfferCopy.cardMessage(at: alarmOfferTime),
+                    tone: .accent,
+                    secondaryActionTitle: "Not now",
+                    secondaryAction: { answerAlarmOffer(allow: false) },
+                    actionTitle: "Allow",
+                    action: { answerAlarmOffer(allow: true) }
+                )
+                .accessibilityIdentifier("today.alarmOffer")
+            }
             feedbackNotice
             if planning {
                 planningNotice(now: now)
             }
+        }
+    }
+
+    // MARK: - Morning briefing (PLAN-007)
+
+    private var morningDoneDay: String { LaunchMode.isUITesting ? uiTestDoneDay : briefingDoneDay }
+
+    private func markMorningDone(at now: Date) {
+        let key = MorningSectionRule.dayKey(now, calendar: store.clock.calendar)
+        if LaunchMode.isUITesting { uiTestDoneDay = key } else { briefingDoneDay = key }
+    }
+
+    private func showsMorning(at now: Date) -> Bool {
+        let enabled = notificationPrefs.first?.briefingEnabled ?? true
+        if LaunchMode.forcesMorningSection {
+            return enabled && morningDoneDay != MorningSectionRule.dayKey(now, calendar: store.clock.calendar)
+        }
+        guard let morningWake else { return false }
+        return MorningSectionRule(calendar: store.clock.calendar).isVisible(
+            now: now,
+            wake: morningWake,
+            enabled: enabled,
+            doneDay: morningDoneDay
+        )
+    }
+
+    /// Recomputed on appear and on return to the app; the sheet recomputes when it opens.
+    private func refreshMorning() {
+        let now = store.clock.now
+        morningWake = store.briefingNight(endingOn: now).wake
+        morningBriefing = store.morningBriefing(for: now, now: now)
+        alarmOfferTime = showsAlarmOffer ? store.nextBriefingTime(now: now) : nil
+    }
+
+    private func openBriefing() {
+        let now = store.clock.now
+        morningBriefing = store.morningBriefing(for: now, now: now)
+        showBriefing = true
+    }
+
+    /// Waits for setup to finish (Today has no content before a profile exists). Read-only detail
+    /// sheets give way to the briefing; an open editor isn't interrupted, and Today with its
+    /// Morning section is underneath it.
+    private func consumeBriefingRequest() {
+        guard deepLinks?.briefingRequested == true, profile != nil else { return }
+        deepLinks?.briefingRequested = false
+        let editing = showStatusSheet || capture.showCapture || editingItem != nil || previewProposal != nil
+            || noteTarget != nil || editingSuggestion != nil
+        guard !editing else { return }
+        if showGlanceDetail || showEvidenceDetail {
+            showGlanceDetail = false
+            showEvidenceDetail = false
+            // Present after the other sheet has gone; SwiftUI drops a sheet presented mid-dismissal.
+            Task {
+                try? await Task.sleep(for: .milliseconds(450))
+                openBriefing()
+            }
+        } else {
+            openBriefing()
+        }
+    }
+
+    /// The one-time alarm card, for installs that had Anchor before the briefing (new installs
+    /// answer it as the last setup step). Not shown once alarms are already allowed.
+    private var showsAlarmOffer: Bool {
+        guard let prefs = notificationPrefs.first else { return false }
+        return prefs.briefingEnabled && prefs.briefingAlarmEnabled && !prefs.briefingAlarmCardAnswered
+            && BriefingAlarmScheduler.systemClient?.authorization != .authorized
+    }
+
+    private func answerAlarmOffer(allow: Bool) {
+        let context = modelContext
+        Task {
+            await BriefingAlarmScheduler.answerOffer(allow: allow, context: context)
+            refreshMorning()
         }
     }
 

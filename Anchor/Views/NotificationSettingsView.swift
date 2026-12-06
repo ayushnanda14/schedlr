@@ -128,6 +128,7 @@ struct NotificationSettingsView: View {
                 }
                 Toggle("Wake alarm", isOn: alarmBinding(prefs))
                     .accessibilityHint("A real alarm at briefing time")
+                    .accessibilityIdentifier("settings.wakeAlarm")
                 if prefs.briefingAlarmEnabled {
                     alarmStatus
                 }

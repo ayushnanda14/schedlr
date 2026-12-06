@@ -16,8 +16,8 @@ struct RootView: View {
                     .environment(store)
                     .environment(undoCoordinator)
                     .fullScreenCover(isPresented: $showOnboarding) {
-                        OnboardingView { age, sex in
-                            createProfile(age: age, sex: sex)
+                        OnboardingView { age, sex, wantsAlarm in
+                            createProfile(age: age, sex: sex, wantsAlarm: wantsAlarm)
                         }
                     }
             } else {
@@ -60,14 +60,16 @@ struct RootView: View {
         }
     }
 
-    private func createProfile(age: Int, sex: Sex) {
+    private func createProfile(age: Int, sex: Sex, wantsAlarm: Bool) {
         let profile = UserProfile(age: age, sex: sex)
         modelContext.insert(profile)
         do {
             try SeedData.seedIfNeeded(context: modelContext)
             try modelContext.save()
             showOnboarding = false
-            refreshNotifications()
+            // Answers the alarm offer (prompting only on Allow), then reschedules.
+            let context = modelContext
+            Task { await BriefingAlarmScheduler.answerOffer(allow: wantsAlarm, context: context) }
         } catch {
             AnchorLog.persistenceFailure("createProfile", error)
         }

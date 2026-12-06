@@ -86,6 +86,8 @@ final class NotificationCenterBridge: NSObject, UNUserNotificationCenterDelegate
             await NotificationScheduler.scheduleSnooze(snooze, center: center, calendar: calendar)
         case .openWorkout:
             deepLinks?.requestedRoute = .workout
+        case .opened where payload.kind == .morningBriefing:
+            deepLinks?.briefingRequested = true
         case .ignored, .completed, .opened, .dismissed, .skipped:
             break
         }

@@ -58,6 +58,7 @@
 		423E15AF896022244C40B13A /* TodayView.swift in Sources */ = {isa = PBXBuildFile; fileRef = EC7B81F56DBEA6B04AD351DA /* TodayView.swift */; };
 		438C3DC296E33C010775FC46 /* SleepSettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F2957D6F7845B53627042AE7 /* SleepSettingsView.swift */; };
 		474565B6CEB7211F98EBC77E /* ComponentGallery.swift in Sources */ = {isa = PBXBuildFile; fileRef = 65F73C76E6A16A6363990E53 /* ComponentGallery.swift */; };
+		496E934795675148BA00B6C9 /* MorningBriefingViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8104C63899FE9D29738D0240 /* MorningBriefingViews.swift */; };
 		49875F684BDD8E0C050BC5ED /* NowActions.swift in Sources */ = {isa = PBXBuildFile; fileRef = FE57A21B0BFC1E655BCA7399 /* NowActions.swift */; };
 		4A21B8BCAB5D5E0D61BA8CA4 /* WorkoutView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F41E9A2B6F998688934A8490 /* WorkoutView.swift */; };
 		4A4FA4A602766D0A18C7C341 /* GoalPlanner.swift in Sources */ = {isa = PBXBuildFile; fileRef = 20D3688A6F7320B9961BC103 /* GoalPlanner.swift */; };
@@ -282,6 +283,7 @@
 		7EB5D6F9BCED2FB609688144 /* PreviewContainer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PreviewContainer.swift; sourceTree = "<group>"; };
 		7FF6A3BB65F949CD85A846CD /* HistoryInsights.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HistoryInsights.swift; sourceTree = "<group>"; };
 		803A64CDE8882DB3B53C9A6F /* SuggestionDomain.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SuggestionDomain.swift; sourceTree = "<group>"; };
+		8104C63899FE9D29738D0240 /* MorningBriefingViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MorningBriefingViews.swift; sourceTree = "<group>"; };
 		8119A4F260A3DE942386AB4A /* Calendar+Day.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Calendar+Day.swift"; sourceTree = "<group>"; };
 		81ED4FD146013EC3D7290A4E /* StatusRepository.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StatusRepository.swift; sourceTree = "<group>"; };
 		82A8EB8CCA0B5B9F854433BC /* UndoAction.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UndoAction.swift; sourceTree = "<group>"; };
@@ -675,6 +677,14 @@
 			path = Components;
 			sourceTree = "<group>";
 		};
+		E344B187E3C2E1D2321EED46 /* Briefing */ = {
+			isa = PBXGroup;
+			children = (
+				8104C63899FE9D29738D0240 /* MorningBriefingViews.swift */,
+			);
+			path = Briefing;
+			sourceTree = "<group>";
+		};
 		E7650E6DAF6F4803EA450F3F /* Views */ = {
 			isa = PBXGroup;
 			children = (
@@ -693,6 +703,7 @@
 				1D4C10E7BCCE01D025D034B7 /* StoreUnavailableView.swift */,
 				A0F6EA145E2FD1640AD9B55B /* TasksView.swift */,
 				EC7B81F56DBEA6B04AD351DA /* TodayView.swift */,
+				E344B187E3C2E1D2321EED46 /* Briefing */,
 				3F512D8CCFB7EFF76573FFF5 /* Capture */,
 				DBB7FA8CE2FA9D7D39F72614 /* Components */,
 				7BE008ADD4B379F4A4A60284 /* Debug */,
@@ -951,6 +962,7 @@
 				C0BD146C2303A5A890B5F1D2 /* LaunchMode.swift in Sources */,
 				D5076FB9B562F5789D9C125D /* LocalSwiftDataStore.swift in Sources */,
 				1F98C3EE624679370C090875 /* MorningBriefing.swift in Sources */,
+				496E934795675148BA00B6C9 /* MorningBriefingViews.swift in Sources */,
 				F17E186BFC3D061DC042CD18 /* NotificationActionRouter.swift in Sources */,
 				E3AA0DBF8F3F24C81C915738 /* NotificationCenterBridge.swift in Sources */,
 				15459C778A8274FAF5B8745D /* NotificationCenterClient.swift in Sources */,

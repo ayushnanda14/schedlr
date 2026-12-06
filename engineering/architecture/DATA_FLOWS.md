@@ -178,6 +178,15 @@ From Now's Adjust menu (`TodayView` → `NowActions`):
 7. **Fitness goal** (P4-F). `ensureFitnessGoal` runs at every launch and when the gym split changes in Settings. While every gym day is Rest the goal is resting (`isRestingFitnessGoal`, derived): not planned, not suggested, shown as paused. Its sessions are exercise blocks, so the gym reminder follows them. Goal detail links to the Workout screen.
 - **Tests:** `GoalDomainTests`, `GoalPlannerTests`, `GoalRepositoryTests`, `GoalCoordinatorTests`; UI tests `testCreateAnInterviewGoalAndAcceptItsWeek`, `testFinishAMockInterviewAndLeaveANote`.
 
+## 14. Morning briefing → notification, alarm, Today (V, PLAN-007)
+
+1. **Compose.** `LocalSwiftDataStore.morningBriefing(for:now:)` (`Services/BriefingRepository.swift`) reads the night (`ProposalCoordinator.tonight` for the evening before), blocks with roles, deadlines, due house tasks, the gym day and goal titles once, and `MorningBriefingComposer` (pure) builds at most six items in a fixed order (P5-A). An empty day gives "A clear day." or the goals line.
+2. **Deliver.** On every notification refresh, `BriefingAlarmPlanner` gives one briefing time per morning over the 7-day horizon: wake, moved later after late work, plus the 0–60 min offset (P5-C). `NotificationPlanner` adds one `morningBriefing` notification per morning (category `anchor.briefing`, View only, quiet hours don't move it). `BriefingAlarmScheduler.sync` keeps one Stop-only AlarmKit alarm per morning in step, except in Away mode (P5-F); it never prompts.
+3. **Alarm offer** (P5-B). A new install answers it as the last setup step (`BriefingAlarmOfferStep`); an existing install sees a one-time card in Today (`today.alarmOffer`) while the briefing and alarm are on, the card is unanswered and AlarmKit isn't authorized. Either answer goes through `BriefingAlarmScheduler.answerOffer`: it sets `briefingAlarmCardAnswered`, sets `briefingAlarmEnabled` to the answer, asks AlarmKit only on Allow, then refreshes.
+4. **Today** (P5-D). The Morning section shows from this morning's wake until 12:00 (`MorningSectionRule`), unless the briefing is off or you tapped Done today (`@AppStorage("briefing.doneDay")`). It shows the first three items and "Full briefing · N more"; the sheet recomputes the briefing when it opens.
+5. **Notification tap.** `NotificationCenterBridge` sets `DeepLinkInbox.briefingRequested`; `ContentView` switches to Today, and `TodayView` clears the flag and opens the sheet once a profile exists. A read-only detail sheet gives way to it; an open editor isn't interrupted (Today with its Morning section is underneath). The section and card also refresh when the day changes while Today stays open.
+- **Tests:** `MorningBriefingTests`, `BriefingAlarmTests`, notification planner and scheduler cases, `SchemaMigrationTests` (V4); UI tests `testOpenTheMorningBriefingThenDone`, `testNotNowOnTheAlarmOfferLeavesTheAlarmOff`.
+
 ## Not traced (U)
 
 - Skincare actives rotation, start to finish (`SkincareRotation.recommended(after:)` and `SkincareNightLog` writes).

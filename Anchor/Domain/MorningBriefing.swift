@@ -270,3 +270,23 @@ struct MorningBriefingComposer {
         return date.formatted(style)
     }
 }
+
+/// When Today shows the Morning section (PLAN-007 P5-D): from this morning's wake until midday,
+/// unless you tapped Done today or the briefing is off.
+struct MorningSectionRule {
+    static let endHour = 12
+
+    let calendar: Calendar
+
+    func isVisible(now: Date, wake: Date, enabled: Bool, doneDay: String) -> Bool {
+        guard enabled, doneDay != Self.dayKey(now, calendar: calendar) else { return false }
+        let noon = calendar.date(bySettingHour: Self.endHour, minute: 0, second: 0, of: now) ?? now
+        return now >= wake && now < noon
+    }
+
+    /// `yyyy-MM-dd` in the calendar's time zone, for the "Done today" marker.
+    static func dayKey(_ date: Date, calendar: Calendar) -> String {
+        let parts = calendar.dateComponents([.year, .month, .day], from: date)
+        return String(format: "%04d-%02d-%02d", parts.year ?? 0, parts.month ?? 0, parts.day ?? 0)
+    }
+}

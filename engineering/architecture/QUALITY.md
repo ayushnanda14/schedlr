@@ -12,6 +12,7 @@ Labels: V = Verified · D = Documented · P = Proposed · U = Unknown.
 | XcodeGen spec in `project.yml` | file present, `xcodegen` installed | V |
 | Reversibility: completions, captures, proposals and accepted suggestions can be undone | `UndoCoordinator`, undo methods in the store and coordinators, `rollbackJSON` | V |
 | Calm notifications: quiet hours, a cap of 48 pending (movement dropped first), low-priority tasks batched, gentler wording tonight in late-night mode, movement suppressed during planned blocks, nothing for days already trained or skipped (PLAN-003) | `NotificationPlanner` | V |
+| Permissions asked only on a tap: notifications lazily in a refresh, AlarmKit only on Allow in the alarm offer (PLAN-007) | `BriefingAlarmScheduler.answerOffer`, `requestAuthorization`; `sync` never prompts | V |
 | Dynamic Type through Lato `relativeTo:` scaling; Reduce Motion respected | `AnchorFont`, `AnchorMotion` | V |
 | Accessibility identifiers (`AnchorAID` and inline IDs), used by `AnchorUITests` | `docs/accessibility-qa.md`, `AnchorUITests/AnchorUITests.swift` | V |
 

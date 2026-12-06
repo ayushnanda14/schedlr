@@ -176,6 +176,20 @@ final class MorningBriefingTests: XCTestCase {
         XCTAssertEqual(composer.compose(inputs).items.map(\.kind), [.firstCommitment])
     }
 
+    // MARK: - Today's Morning section (P5-D)
+
+    func testTheMorningSectionShowsFromWakeUntilNoonUnlessDone() {
+        let rule = MorningSectionRule(calendar: briefingCalendar)
+        let wake = briefingDate(10, 7, 30)
+        XCTAssertFalse(rule.isVisible(now: briefingDate(10, 7, 0), wake: wake, enabled: true, doneDay: ""))
+        XCTAssertTrue(rule.isVisible(now: briefingDate(10, 7, 30), wake: wake, enabled: true, doneDay: ""))
+        XCTAssertTrue(rule.isVisible(now: briefingDate(10, 11, 59), wake: wake, enabled: true, doneDay: ""))
+        XCTAssertFalse(rule.isVisible(now: briefingDate(10, 12, 0), wake: wake, enabled: true, doneDay: ""))
+        XCTAssertFalse(rule.isVisible(now: briefingDate(10, 9, 0), wake: wake, enabled: true, doneDay: "2026-09-10"))
+        XCTAssertTrue(rule.isVisible(now: briefingDate(10, 9, 0), wake: wake, enabled: true, doneDay: "2026-09-09"), "Done yesterday doesn't count")
+        XCTAssertFalse(rule.isVisible(now: briefingDate(10, 9, 0), wake: wake, enabled: false, doneDay: ""))
+    }
+
     // MARK: - Helpers
 
     private func lateNight() -> SleepWindow {

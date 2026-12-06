@@ -1,4 +1,5 @@
 import Foundation
+import SwiftData
 
 /// The outcome of the last alarm sync, for Settings (PLAN-007).
 enum BriefingAlarmState: Equatable, Sendable {
@@ -78,6 +79,22 @@ enum BriefingAlarmScheduler {
         }
         lastState = state
         return state
+    }
+
+    /// Your answer to the one-time alarm offer (Today card or the last setup step). Allow keeps the
+    /// alarm on and shows the iOS prompt; Not now turns the alarm off. Either way Anchor won't ask
+    /// again unprompted (P5-B).
+    static func answerOffer(allow: Bool, context: ModelContext, client: (any AlarmClient)? = systemClient) async {
+        let prefs = NotificationScheduler.ensurePreferences(in: context)
+        prefs.briefingAlarmCardAnswered = true
+        prefs.briefingAlarmEnabled = allow
+        prefs.updatedAt = Date()
+        context.saveLogged()
+        if allow, let client {
+            _ = await requestAuthorization(client: client)
+        }
+        // Coalesced with the refresh that returning from the prompt starts.
+        NotificationScheduler.refreshSoon(context: context)
     }
 
     /// Shows the iOS prompt (from the card's Allow or Settings). Two taps never show two prompts:

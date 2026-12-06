@@ -150,6 +150,31 @@ final class BriefingAlarmTests: XCTestCase {
         XCTAssertEqual(client.authorizationRequests, 1)
     }
 
+    // MARK: - The alarm offer
+
+    func testAllowOnTheOfferKeepsTheAlarmOnAndAsksOnce() async throws {
+        let container = try ModelContainer(for: AnchorSchema.make(), configurations: [ModelConfiguration(isStoredInMemoryOnly: true)])
+        let context = container.mainContext
+        let client = FakeAlarmClient(authorization: .notDetermined)
+        await BriefingAlarmScheduler.answerOffer(allow: true, context: context, client: client)
+        let prefs = try XCTUnwrap(try context.fetch(FetchDescriptor<NotificationPreferences>()).first)
+        XCTAssertTrue(prefs.briefingAlarmCardAnswered)
+        XCTAssertTrue(prefs.briefingAlarmEnabled)
+        XCTAssertEqual(client.authorizationRequests, 1)
+    }
+
+    func testNotNowOnTheOfferTurnsTheAlarmOffWithoutAsking() async throws {
+        let container = try ModelContainer(for: AnchorSchema.make(), configurations: [ModelConfiguration(isStoredInMemoryOnly: true)])
+        let context = container.mainContext
+        let client = FakeAlarmClient(authorization: .notDetermined)
+        await BriefingAlarmScheduler.answerOffer(allow: false, context: context, client: client)
+        let prefs = try XCTUnwrap(try context.fetch(FetchDescriptor<NotificationPreferences>()).first)
+        XCTAssertTrue(prefs.briefingAlarmCardAnswered)
+        XCTAssertFalse(prefs.briefingAlarmEnabled)
+        XCTAssertTrue(prefs.briefingEnabled, "The briefing notification stays on")
+        XCTAssertEqual(client.authorizationRequests, 0)
+    }
+
     // MARK: - Through the notification refresh
 
     func testRefreshPlansTheBriefingNotificationAndAlarms() async throws {

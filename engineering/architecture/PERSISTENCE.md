@@ -128,6 +128,7 @@ The full list of fields with their types and defaults is in the source. This tab
 - **UserDefaults:** only `DayScopedFlag` keys (`anchor.dayflag.<key>.<startOfDay epoch>`).
   - These are legacy. Their only remaining reader is `RoutineRepository.backfillRoutineCompletions`, and nothing clears them.
 - **`@AppStorage("goalOffer.dismissed")`** (PLAN-006, `TodayView`): the goals whose Today offer you dismissed with "Not now", as `yyyy-MM-dd|uuid,uuid`. Only entries for today count, so it resets itself the next day. It holds goal IDs only, stays on the device, and losing it only brings an offer back.
+- **`@AppStorage("briefing.doneDay")`** (PLAN-007, `TodayView`): the day (`yyyy-MM-dd`) you tapped Done on the Morning section; it hides the section until the next day. UI tests keep it in memory instead.
 - **`briefing.upgradeDefaultsApplied`** (PLAN-007, `Services/BriefingUpgrade.swift`, standard `UserDefaults`): set the first time a V4 build runs with a preferences row. On that run, if every other reminder type (gym, movement, bedtime, periodic tasks, planned blocks) was off, the briefing and its alarm are turned off and the alarm card counts as answered. Never written in unit or UI tests. Losing it re-runs the check once, which only acts if everything is still off.
 - **Not used:** `@SceneStorage`, Keychain, and direct file I/O.
 - **Pending notification requests:** state managed by the OS, not app data.

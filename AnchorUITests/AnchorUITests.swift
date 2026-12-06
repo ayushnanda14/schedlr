@@ -221,12 +221,50 @@ final class AnchorUITests: XCTestCase {
         XCTAssertTrue(learning.waitForExistence(timeout: 5), "The studied topic should be in Learning")
     }
 
+    // MARK: - Morning briefing (PLAN-007)
+
+    func testOpenTheMorningBriefingThenDone() {
+        app.terminate()
+        app.launchArguments = ["-ui-testing", "-ui-testing-morning"]
+        app.launch()
+        finishOnboardingIfShown()
+
+        let open = app.buttons["today.morning.open"]
+        XCTAssertTrue(open.waitForExistence(timeout: 10), "Today should show the Morning section")
+        open.tap()
+        XCTAssertTrue(app.descendants(matching: .any)["briefing.detail"].waitForExistence(timeout: 5))
+        app.navigationBars["Morning briefing"].buttons["Done"].tap()
+        XCTAssertTrue(open.waitForExistence(timeout: 5))
+
+        // Done on the section hides it for today.
+        app.buttons["Done with the morning briefing for today"].tap()
+        XCTAssertTrue(open.waitForNonExistence(timeout: 5))
+    }
+
+    func testNotNowOnTheAlarmOfferLeavesTheAlarmOff() {
+        // setUp answered the offer with Not now.
+        XCTAssertFalse(app.descendants(matching: .any)["today.alarmOffer"].exists, "Answered once, never asked again")
+        app.tabBars.buttons["Settings"].tap()
+        let link = app.staticTexts["Quiet hours and reminder types"]
+        XCTAssertTrue(app.navigationBars["Settings"].waitForExistence(timeout: 5))
+        for _ in 0..<6 where !link.isHittable { app.swipeUp() }
+        link.tap()
+        let toggle = app.switches["settings.wakeAlarm"]
+        for _ in 0..<3 where !toggle.exists { app.swipeUp() }
+        XCTAssertTrue(toggle.waitForExistence(timeout: 5))
+        XCTAssertEqual(toggle.value as? String, "0")
+    }
+
     // MARK: - Helpers
 
+    /// Setup's last step is the alarm offer (PLAN-007); tests answer Not now, so nothing prompts.
     private func finishOnboardingIfShown() {
         let proceed = app.buttons["onboarding.continue"]
         if proceed.waitForExistence(timeout: 5) {
             proceed.tap()
+            let notNow = app.buttons["onboarding.alarm.notNow"]
+            XCTAssertTrue(notNow.waitForExistence(timeout: 5), "Setup should end with the alarm offer")
+            notNow.tap()
         }
     }
 

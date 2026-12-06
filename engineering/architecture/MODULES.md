@@ -83,7 +83,8 @@ Labels: V = Verified · D = Documented · P = Proposed · U = Unknown. Paths are
 | Progress | `Progress/ProgressHomeView.swift` → `HistoryView.swift` (goals section `Goals/GoalsProgressSection.swift` when `showsGoals`, glance, weight detail sheet with a Chart, heatmap, history) → `InsightsView.swift`; weight math in `Domain/WeightTrend.swift` | store; `@Query` for weigh-ins in History and for Insights | V |
 | Status (PLAN-005) | `StatusSheet.swift` (`StatusLine`, `StatusSheet`) | values and callbacks from `TodayView` | V |
 | Settings | `SettingsView.swift`, `NotificationSettingsView.swift`, `SleepSettingsView.swift` | `@Query`, modelContext, store | V |
-| Onboarding | `OnboardingView.swift` | none; sends results back through a callback | V |
+| Onboarding | `OnboardingView.swift` (age and sex, then the alarm offer step) | none; sends results back through a callback | V |
+| Morning briefing (PLAN-007) | `Briefing/MorningBriefingViews.swift` (`MorningBriefingSection`, `MorningBriefingDetail`, `BriefingAlarmOfferStep`, `BriefingAlarmOfferCopy`) | values and callbacks from `TodayView` and `OnboardingView` | V |
 | Debug only | `Debug/ComponentGallery.swift` (Settings → Design gallery, or `-anchor-gallery <page>`) | none | V |
 
 `TaskCard` (and `ChecklistIcon`) were removed in PLAN-004 step 6. Checklist and house-task rows use `AnchorCheckRow`.

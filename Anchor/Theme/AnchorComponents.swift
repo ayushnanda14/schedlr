@@ -67,6 +67,8 @@ struct AnchorSectionHeader: View {
     var title: String
     var actionTitle: String?
     var action: (() -> Void)?
+    /// What VoiceOver says for the action, when its title alone is unclear ("Done" for what?).
+    var actionAccessibilityLabel: String? = nil
 
     var body: some View {
         HStack(alignment: .firstTextBaseline) {
@@ -80,6 +82,7 @@ struct AnchorSectionHeader: View {
             if let actionTitle, let action {
                 Button(actionTitle, action: action)
                     .buttonStyle(.anchorQuiet)
+                    .accessibilityLabel(actionAccessibilityLabel ?? actionTitle)
             }
         }
         .frame(maxWidth: .infinity, minHeight: 28, alignment: .leading)

@@ -1,6 +1,6 @@
 # PLAN-007: Phase 5a — Local morning briefing and wake alarm
 
-- **Status:** In progress (M1)
+- **Status:** Implemented (M1 and M2); your device check (S-3) is pending
 - **Created:** 2026-12-06
 - **Approved:** 2026-12-06, by you: "Approve, start M1" (P5-A…P5-F as recorded in the decision table). Branch `phase-5a-briefing` from local `main`.
 - **Related:**
@@ -241,6 +241,14 @@ Two milestones. **M1** (steps 1–4) adds no visible UI apart from Settings, and
   - **Reviewer agent:** no high findings. Fixed: the store is now read once per refresh for all mornings, and summaries are skipped when notifications are denied; quiet hours no longer move the briefing, so it arrives with the Stop-only alarm; the Settings text no longer states silent-mode behaviour as fact before S-3; Settings shows the real alarm permission from the start; two stray fixture files are removed; tests added for alarms with notifications denied and for the test-only client.
   - Committed as `fec2454`. Full suite: 357 tests (354 passed, 1 skipped, 2 failed: the known TD-012 `CaptureInterpreterTests`).
 - 2026-12-06, your decision on the review's existing-user question: **"Yes, keep them off"**. On the first V4 run, if every other reminder type was off, the briefing and its alarm start off and the alarm card won't ask (`Services/BriefingUpgrade.swift`, once per install, marker in UserDefaults). It also runs at the start of a notification refresh, so a background refresh before the first launch can't schedule a briefing. Full suite: 360 tests (357 passed, 1 skipped, 2 failed: TD-012).
+- 2026-12-06, M2 steps 5–8 implemented (lean working mode: targeted tests per step, one full run, one reviewer pass):
+  - **Today:** a Morning section from wake until 12:00 (`MorningSectionRule`) with the first three items, "Full briefing · N more" and Done (hidden until tomorrow, `@AppStorage("briefing.doneDay")`). The full briefing opens in a sheet and is recomputed when it opens. Both are in `Views/Briefing/MorningBriefingViews.swift`.
+  - **Alarm offer:** the last setup step for a new install (Allow alarm / Not now, with Back), and a one-time card in Today for an existing install while the alarm is on, unanswered and not yet allowed. Both answer through `BriefingAlarmScheduler.answerOffer`; AlarmKit is asked only on Allow.
+  - **Notification tap:** the morning notification opens Today and the briefing sheet (`DeepLinkInbox.briefingRequested`).
+  - **States:** an empty day shows "A clear day." or your goals; turning the briefing off hides the section; permission denied and failed scheduling were already in Settings (M1). Away mode keeps the briefing without the alarm.
+  - **Reviewer agent (sonnet):** no high findings. Fixed: the section follows the new day if Today stays open past midnight; a notification tap waits for setup to finish, read-only sheets give way to the briefing and an open editor isn't interrupted; the alarm step scrolls at large text sizes and has Back; Done has a clear VoiceOver label; the offer's refresh is coalesced; the test-only path still respects the briefing switch; the card reads the alarm permission live. Added `answerOffer` tests.
+  - Checked on the simulator (dark mode, `-ui-testing -ui-testing-morning`): the section after setup and the sheet.
+  - Full suite after the review fixes: 365 tests (360 passed, 2 skipped: the fixture generator and `testQuickCaptureAddsABlock`, which skips itself late in the evening; 3 failed: the two TD-012 `CaptureInterpreterTests` and `testOpenTheMorningBriefingThenDone`, which looked for Done by its old VoiceOver label). After fixing that test: the two briefing UI tests and `BriefingAlarmTests` + `MorningBriefingTests` (36) pass.
 
 ## Outcome
 

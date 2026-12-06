@@ -122,6 +122,8 @@ Purpose: fix the core pain.
 ### Phase 5: Work awareness (Teams) and morning briefing
 Depends on spikes S-1 to S-3 and on D-01 to D-03.
 
+> **Split (2026-12-06, PLAN-007).** Phase 5a, the local morning briefing and the AlarmKit wake alarm, needs none of the Teams spikes and is implemented on `phase-5a-briefing`. Phase 5b (the Windows companion, Teams ingestion and urgent escalation) still waits for S-1, S-2, D-01 and D-03.
+
 - Windows companion (stack TBD in the spike, likely a .NET worker plus tray):
   - Teams ingestion through the chosen mechanism
   - urgency classification by rules (DMs, @mentions, VIP contacts and chats, meeting changes)

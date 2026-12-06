@@ -24,6 +24,16 @@ enum LaunchMode {
         #endif
     }
 
+    /// `-ui-testing-morning` (with `-ui-testing`): shows Today's Morning section at any time of day,
+    /// so UI tests don't depend on the clock (PLAN-007).
+    static var forcesMorningSection: Bool {
+        #if DEBUG
+        isUITesting && ProcessInfo.processInfo.arguments.contains("-ui-testing-morning")
+        #else
+        false
+        #endif
+    }
+
     /// `-ui-testing-goal-session <study|mockInterview>` (with `-ui-testing`): adds an
     /// interview-preparation goal with that kind of session in progress now (PLAN-006).
     /// In-memory store only.

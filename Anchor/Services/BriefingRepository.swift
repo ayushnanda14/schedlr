@@ -38,6 +38,17 @@ extension LocalSwiftDataStore {
         return ProposalCoordinator(repository: self, clock: clock).tonight(now: evening)
     }
 
+    /// The next briefing time (today's if it hasn't come yet, else tomorrow's), for the alarm offer.
+    func nextBriefingTime(now: Date) -> Date? {
+        let calendar = clock.calendar
+        let today = calendar.startOfDay(for: now)
+        let tomorrow = calendar.date(byAdding: .day, value: 1, to: today) ?? today
+        var settings = briefingSettings()
+        settings.enabled = true
+        let nights = [today, tomorrow].map { ($0, briefingNight(endingOn: $0)) }
+        return BriefingAlarmPlanner(calendar: calendar).slots(now: now, nights: nights, settings: settings).first?.fireAt
+    }
+
     func briefingSettings() -> BriefingSettings {
         fetch(NotificationPreferences.self).first { !$0.isDeleted }?.briefing ?? .default
     }
