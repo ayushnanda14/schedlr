@@ -1,7 +1,7 @@
 # Change: Phase 4 — Goals and interview preparation
 
 - **Date:** 2026-12-06
-- **Commit / PR:** branch `phase-4-goals`: M1 `ef4354b`, M2 the commit after it (see `git log main..phase-4-goals`). No PR, by your choice. Not merged.
+- **Commit / PR:** branch `phase-4-goals`: M1 `ef4354b`, M2 the commit after it (see `git log main..phase-4-goals`). No PR, by your choice. Merged to local `main` by fast-forward (`78b131a`); not pushed.
 - **Status:** Implemented. The M2 review questions are decided; your device check is pending.
 - **Related task:** PLAN-006 (Phase 4 of PLAN-001, amendment 1)
 - **Related ADRs:** ADR-001. V3 follows its rules; the amendment records the V1-bridge guard.

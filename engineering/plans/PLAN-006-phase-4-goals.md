@@ -1,6 +1,6 @@
 # PLAN-006: Phase 4 — Goals and interview preparation
 
-- **Status:** Implemented (M1, M2) on `phase-4-goals`, not merged. The M2 review questions are decided (see Progress log). Device check pending.
+- **Status:** Implemented (M1, M2); merged to local `main` 2026-12-06 (fast-forward to `78b131a`), at your request. The M2 review questions are decided (see Progress log). Device check pending.
 - **Created:** 2026-12-06
 - **Approved:** 2026-12-06, by you: "Approve, start M1" (P4-A, P4-B, P4-G, P4-H as recommended; P4-C…P4-F chosen in the discussion). Branch `phase-4-goals` from local `main`.
 - **Related:**
