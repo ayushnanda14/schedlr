@@ -1,7 +1,7 @@
 # Change: Phase 5a — Morning briefing and wake alarm
 
 - **Date:** 2026-12-06
-- **Commit / PR:** branch `phase-5a-briefing`: M1 `fec2454` and `740c261`, M2 the commit after them (see `git log main..phase-5a-briefing`). No PR, by your choice. Not merged and not pushed.
+- **Commit / PR:** branch `phase-5a-briefing`: M1 `fec2454` and `740c261`, M2 `061098c`, then this record of the merge. No PR, by your choice. Merged to local `main` by fast-forward at your request; not pushed.
 - **Status:** Implemented. Your device check (spike S-3: the alarm under silent mode, Focus, the lock screen and with the app closed) is pending.
 - **Related task:** PLAN-007 (Phase 5a; PLAN-001 Phase 5 is split)
 - **Related ADRs:** ADR-001. V4 follows its rules (amendment line added).

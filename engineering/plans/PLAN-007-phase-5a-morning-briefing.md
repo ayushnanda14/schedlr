@@ -1,6 +1,6 @@
 # PLAN-007: Phase 5a — Local morning briefing and wake alarm
 
-- **Status:** Implemented (M1 and M2); your device check (S-3) is pending
+- **Status:** Implemented (M1 and M2); merged to local `main` 2026-12-06 by fast-forward, at your request ("Merge to main"). Your device check (S-3) is pending
 - **Created:** 2026-12-06
 - **Approved:** 2026-12-06, by you: "Approve, start M1" (P5-A…P5-F as recorded in the decision table). Branch `phase-5a-briefing` from local `main`.
 - **Related:**
