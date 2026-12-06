@@ -33,6 +33,8 @@ final class UndoCoordinator {
             store.undoActivityEvent(id: eventID)
         case .learnedPreference(let suggestionID):
             SuggestionCoordinator(store: store).undoAccept(suggestionID: suggestionID)
+        case .status(let change):
+            store.undoStatusChange(change)
         }
         self.token = nil
     }

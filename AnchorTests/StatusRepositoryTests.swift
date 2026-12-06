@@ -1,0 +1,201 @@
+import Foundation
+import SwiftData
+import XCTest
+@testable import Anchor
+
+/// Status start, end, extend, check-in and undo, and statuses as planning occupancy
+/// (PLAN-005 step 5).
+@MainActor
+final class StatusRepositoryTests: XCTestCase {
+    private var container: ModelContainer!
+    private var context: ModelContext { container.mainContext }
+
+    override func setUpWithError() throws {
+        container = try ModelContainer(
+            for: AnchorSchema.make(),
+            configurations: [ModelConfiguration(isStoredInMemoryOnly: true)]
+        )
+    }
+
+    func testStartingAStatusRecordsStartAndEstimate() throws {
+        let store = store(at: 9, 0)
+        store.startStatus(.working, expectedMinutes: 90)
+
+        let current = try XCTUnwrap(store.currentStatus())
+        XCTAssertEqual(current.kind, .working)
+        XCTAssertEqual(current.startedAt, at(9, 0))
+        XCTAssertEqual(current.expectedEndAt, at(10, 30))
+        XCTAssertNil(current.endedAt)
+    }
+
+    func testNotSureIsAnHourAndIsCheckedInOnAfterIt() {
+        store(at: 9, 0).startStatus(.studying, expectedMinutes: nil)
+
+        XCTAssertEqual(store(at: 9, 0).currentStatus()?.expectedEndAt, at(10, 0))
+        XCTAssertFalse(store(at: 9, 59).currentStatusNeedsCheckIn())
+        XCTAssertTrue(store(at: 10, 0).currentStatusNeedsCheckIn())
+    }
+
+    func testBreakHasNoEstimateAndIsNotBusyTime() throws {
+        let store = store(at: 9, 0)
+        store.startStatus(.onBreak, expectedMinutes: 30)
+        let current = try XCTUnwrap(store.currentStatus())
+        XCTAssertNil(current.expectedEndAt)
+        XCTAssertNil(current.busyInterval(now: at(9, 30)))
+        XCTAssertFalse(store.currentStatusNeedsCheckIn())
+    }
+
+    func testCustomStatusKeepsItsTitle() {
+        let store = store(at: 9, 0)
+        store.startStatus(.custom, customTitle: "  Vet visit ", expectedMinutes: 60)
+        XCTAssertEqual(store.currentStatus()?.title, "Vet visit")
+    }
+
+    func testNewStatusEndsThePreviousAndUndoRestoresIt() throws {
+        store(at: 9, 0).startStatus(.working, expectedMinutes: 120)
+        let meeting = store(at: 10, 0).startStatus(.meeting, expectedMinutes: 30)
+
+        let all = try context.fetch(FetchDescriptor<StatusEvent>())
+        XCTAssertEqual(all.first { $0.kind == .working }?.endedAt, at(10, 0))
+        XCTAssertEqual(store(at: 10, 0).currentStatus()?.kind, .meeting)
+
+        store(at: 10, 1).undoStatusChange(meeting)
+        let current = try XCTUnwrap(store(at: 10, 1).currentStatus())
+        XCTAssertEqual(current.kind, .working, "Undo reopens what the new status ended")
+        XCTAssertNil(current.endedAt)
+    }
+
+    func testEndAndUndoReopen() {
+        store(at: 9, 0).startStatus(.working, expectedMinutes: 60)
+        let ended = store(at: 9, 40).endCurrentStatus()
+        XCTAssertNil(store(at: 9, 40).currentStatus())
+
+        store(at: 9, 41).undoStatusChange(ended)
+        XCTAssertEqual(store(at: 9, 41).currentStatus()?.kind, .working)
+    }
+
+    func testStillGoingExtendsFromNowOnceTheEstimateHasPassed() {
+        store(at: 9, 0).startStatus(.working, expectedMinutes: 60)
+        let late = store(at: 10, 20)
+        let extended = late.extendCurrentStatus(byMinutes: 30)
+        XCTAssertEqual(late.currentStatus()?.expectedEndAt, at(10, 50))
+        XCTAssertFalse(late.currentStatusNeedsCheckIn())
+
+        late.undoStatusChange(extended)
+        XCTAssertEqual(late.currentStatus()?.expectedEndAt, at(10, 0))
+    }
+
+    func testExercisingAgainstAGymBlockCompletesItAndUndoReverts() throws {
+        let store = store(at: 18, 0)
+        let gym = try store.createActivity(ActivityDraft(title: "Gym", kind: .exercise))
+        let block = try store.createTimeBlock(TimeBlockDraft(
+            startAt: at(18, 0), endAt: at(19, 0), kind: .commitment, activityID: gym.id, isLocked: true
+        ))
+        let item = TodayTimelineItem(
+            id: block.id, title: "Gym", detail: "", startAt: block.startAt, endAt: block.endAt,
+            kind: .fixedCommitment, isLocked: true, timeBlockID: block.id, activityID: gym.id
+        )
+
+        let change = store.startStatus(.exercising, expectedMinutes: 60, item: item)
+
+        XCTAssertNotNil(change.completionEventID)
+        XCTAssertTrue(store.completedTimeBlockIDs(on: at(18, 0)).contains(block.id))
+        store.undoStatusChange(change)
+        XCTAssertFalse(store.completedTimeBlockIDs(on: at(18, 0)).contains(block.id))
+        XCTAssertNil(store.currentStatus())
+    }
+
+    func testExercisingAgainstAnotherBlockCompletesNothing() throws {
+        let store = store(at: 18, 0)
+        let work = try store.createActivity(ActivityDraft(title: "Write", kind: .work))
+        let block = try store.createTimeBlock(TimeBlockDraft(
+            startAt: at(18, 0), endAt: at(19, 0), kind: .commitment, activityID: work.id, isLocked: true
+        ))
+        let item = TodayTimelineItem(
+            id: block.id, title: "Write", detail: "", kind: .fixedCommitment, isLocked: true,
+            timeBlockID: block.id, activityID: work.id
+        )
+        XCTAssertNil(store.startStatus(.exercising, expectedMinutes: 60, item: item).completionEventID)
+    }
+
+    // MARK: - Occupancy
+
+    func testWorkingStatusIsBusyTimeForTheNextItem() throws {
+        let store = store(at: 10, 0)
+        let laundry = try task("Laundry", 10, 30, minutes: 30, in: store)
+        store.startStatus(.working, expectedMinutes: 60)
+
+        let proposal = try XCTUnwrap(ProposalCoordinator(repository: store, clock: store.clock).makeProposal(now: at(10, 0)))
+        XCTAssertEqual(proposal.changes.first?.id, laundry.id)
+        XCTAssertEqual(proposal.changes.first?.afterStartAt, at(11, 15))
+        XCTAssertEqual(proposal.triggerTitle, "Working")
+    }
+
+    func testRunningLateMovesTheNextFlexibleItem() throws {
+        let store = store(at: 10, 0)
+        let call = try task("Call mum", 10, 0, minutes: 30, in: store)
+        store.startStatus(.runningLate, expectedMinutes: 30)
+
+        let proposal = try XCTUnwrap(ProposalCoordinator(repository: store, clock: store.clock).makeProposal(now: at(10, 0)))
+        XCTAssertEqual(proposal.changes.first?.id, call.id)
+        XCTAssertEqual(proposal.changes.first?.afterStartAt, at(10, 45))
+    }
+
+    func testOpenStatusPastItsEstimateStaysBusyUntilNow() throws {
+        store(at: 9, 0).startStatus(.working, expectedMinutes: 60)
+        let status = try XCTUnwrap(store(at: 10, 30).currentStatus())
+        XCTAssertEqual(status.busyInterval(now: at(10, 30))?.end, at(10, 30))
+    }
+
+    func testEndedStatusStopsBeingBusy() throws {
+        let store = store(at: 10, 0)
+        try task("Laundry", 10, 30, minutes: 30, in: store)
+        store.startStatus(.working, expectedMinutes: 120)
+        self.store(at: 10, 5).endCurrentStatus()
+
+        XCTAssertNil(ProposalCoordinator(repository: self.store(at: 10, 5), clock: self.store(at: 10, 5).clock).makeProposal(now: at(10, 5)),
+                     "Finished at 10:05; with the 15 min gap Laundry at 10:30 is clear")
+    }
+
+    func testExtendingAStatusIsANewTriggerAfterAnAcceptedMove() throws {
+        let start = store(at: 10, 0)
+        let laundry = try task("Laundry", 10, 30, minutes: 30, in: start)
+        start.startStatus(.working, expectedMinutes: 60)
+        let first = try XCTUnwrap(ProposalCoordinator(repository: start, clock: start.clock).makeProposal(now: at(10, 0)))
+        _ = try ProposalCoordinator(repository: start, clock: start.clock).apply(first)
+
+        let later = store(at: 10, 30)
+        XCTAssertNil(ProposalCoordinator(repository: later, clock: later.clock).makeProposal(now: at(10, 30)))
+        later.extendCurrentStatus(byMinutes: 60)
+        let again = try XCTUnwrap(ProposalCoordinator(repository: later, clock: later.clock).makeProposal(now: at(10, 30)))
+        XCTAssertEqual(again.changes.first?.id, laundry.id)
+        XCTAssertEqual(again.changes.first?.afterStartAt, at(12, 15))
+    }
+
+    // MARK: - Helpers
+
+    private func store(at hour: Int, _ minute: Int) -> LocalSwiftDataStore {
+        LocalSwiftDataStore(context: context, clock: FixedAnchorClock(now: at(hour, minute), calendar: Self.calendar))
+    }
+
+    @discardableResult
+    private func task(_ title: String, _ hour: Int, _ minute: Int, minutes: Int, in store: LocalSwiftDataStore) throws -> TimeBlock {
+        let task = try store.createPlanTask(PlanTaskDraft(title: title, estimatedDurationMinutes: minutes))
+        return try store.createTimeBlock(TimeBlockDraft(
+            startAt: at(hour, minute),
+            endAt: at(hour, minute).addingTimeInterval(TimeInterval(minutes * 60)),
+            kind: .task,
+            planTaskID: task.id
+        ))
+    }
+
+    private func at(_ hour: Int, _ minute: Int) -> Date {
+        Self.calendar.date(from: DateComponents(year: 2026, month: 9, day: 10, hour: hour, minute: minute))!
+    }
+
+    private static var calendar: Calendar {
+        var value = Calendar(identifier: .gregorian)
+        value.timeZone = TimeZone(secondsFromGMT: 0)!
+        return value
+    }
+}

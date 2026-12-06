@@ -277,6 +277,21 @@ When the day doesn't go to plan, Anchor should say what to do now, and protect s
     - Overrun and "still working" are written as day exceptions, which is the occupancy M2's status and Extend will create.
   - **Tests:** 13 new (11 scenarios, 2 engine stability tests).
   - **Validation:** full suite. Unit tests **219, 1 skipped, 2 failures** (TD-012 `CaptureInterpreterTests` only). UI tests **5 passed**.
+- 2026-12-06, step 5 (status in services), M2 started ("Start M2"):
+  - **`Services/StatusRepository.swift`** (an extension on the store, like the activity events):
+    - `startStatus` ends any open status and starts the new one. "Until about?" sets the estimate; `nil` is "Not sure", an hour.
+    - Also `endCurrentStatus`, `extendCurrentStatus` ("still going", from now once the estimate has passed), `currentStatus` and `fetchStatuses(overlapping:)`.
+    - Each action returns a `StatusChange`, and `undoStatusChange` reverses exactly that: it deletes what was started, reopens what was ended, restores the old estimate, and removes a logged completion. `UndoToken.Kind.status` carries it.
+    - Every write refreshes notifications.
+  - **Re-ask:** `currentStatusNeedsCheckIn()` is true when an open status's estimate has run out. That is how "Not sure" is re-asked after its hour, and it does the same for any estimate. No schema field was needed.
+  - **P3-C details:**
+    - Exercising against a block whose activity is Exercise logs that block as done (undo removes it).
+    - Running late now counts as busy time (`StatusKind.occupiesTime`), so the next item is *proposed* later. That is "shifts the next item" under P3-B's confirmation rule.
+    - A break is not busy time (Pause, step 6).
+    - A custom status keeps its trimmed title.
+  - **Planning:** statuses that occupy time are busy from their start to their end, or to their estimate (at least until now) while open. They get the same 15-min gap as commitments and keep their own title ("This overlaps Working"). They also count for late evenings and for the stability rules: extending a status is a new trigger.
+  - **Tests:** `StatusRepositoryTests`, 14.
+  - **Validation:** unit tests 233, 1 skipped, 2 failures (TD-012 only).
 
 ## Outcome
 

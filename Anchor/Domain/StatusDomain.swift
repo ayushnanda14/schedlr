@@ -29,10 +29,13 @@ enum StatusKind: String, Codable, CaseIterable, Identifiable, Equatable, Sendabl
     }
 
     /// Statuses that make the user busy until their estimated end, so the planner works around them.
+    /// Running late counts too: the time until you get there is taken, so the next item is
+    /// proposed later (P3-C "shifts the next item", still a proposal under P3-B). A break doesn't;
+    /// it pauses the current block instead.
     var occupiesTime: Bool {
         switch self {
-        case .working, .meeting, .studying, .exercising, .travelling, .unavailable, .custom: return true
-        case .onBreak, .runningLate: return false
+        case .working, .meeting, .studying, .exercising, .travelling, .unavailable, .custom, .runningLate: return true
+        case .onBreak: return false
         }
     }
 }

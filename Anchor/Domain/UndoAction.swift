@@ -9,6 +9,7 @@ struct UndoToken: Identifiable, Equatable {
         case routineStep(UUID)
         case activityEvent(UUID)
         case learnedPreference(UUID)
+        case status(StatusChange)
     }
 
     var id: UUID

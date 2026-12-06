@@ -23,16 +23,17 @@ struct ProposalCoordinator {
         let today = inputs(in: DateInterval(start: start, end: end))
         let tomorrow = inputs(in: DateInterval(start: end, end: dayAfter))
 
-        let occupancy = calculator.occupancyBlocks(now: now, exceptions: today.exceptions, constraints: today.constraints)
-            + calculator.paddedImmovable(today.blocks.filter(\.isImmovable) + today.exceptions)
+        let occupancy = calculator.occupancyBlocks(now: now, exceptions: today.exceptions, constraints: today.constraints + today.statuses)
+            + calculator.paddedImmovable(today.padded)
         let tomorrowOccupancy = tomorrow.blocks
             + tomorrow.exceptions
             + tomorrow.constraints
-            + calculator.paddedImmovable(tomorrow.blocks.filter(\.isImmovable) + tomorrow.exceptions)
+            + tomorrow.statuses
+            + calculator.paddedImmovable(tomorrow.padded)
         // Unpadded, so late work moves bedtime by the real end time, not the end plus the gap.
         let tonightBusyUntil = engine.busyUntil(
             tonight: now,
-            immovable: today.blocks.filter(\.isImmovable) + today.exceptions + today.constraints
+            immovable: today.blocks.filter(\.isImmovable) + today.exceptions + today.constraints + today.statuses
         )
         return engine.propose(
             now: now,
@@ -71,8 +72,8 @@ struct ProposalCoordinator {
         let scheduledIDs = Set(repository.fetchTimeBlocks(overlapping: dayInterval).compactMap(\.planTaskID))
         let unscheduled = tasks.filter { !scheduledIDs.contains($0.id) }
         let today = inputs(in: dayInterval)
-        let occupancy = calculator.occupancyBlocks(now: now, exceptions: today.exceptions, constraints: today.constraints)
-            + calculator.paddedImmovable(today.blocks.filter(\.isImmovable) + today.exceptions)
+        let occupancy = calculator.occupancyBlocks(now: now, exceptions: today.exceptions, constraints: today.constraints + today.statuses)
+            + calculator.paddedImmovable(today.padded)
         return calculator.pressure(
             now: now,
             blocks: today.blocks,
@@ -86,6 +87,10 @@ struct ProposalCoordinator {
         var blocks: [PlanningBlock]
         var exceptions: [PlanningBlock]
         var constraints: [PlanningBlock]
+        var statuses: [PlanningBlock]
+
+        /// Taken time that gets the gap after it, like a fixed commitment.
+        var padded: [PlanningBlock] { blocks.filter(\.isImmovable) + exceptions + statuses }
     }
 
     private func inputs(in interval: DateInterval) -> DayInputs {
@@ -130,7 +135,22 @@ struct ProposalCoordinator {
         let constraints = repository.fetchConstraints(overlapping: interval).filter(\.isHard).map {
             PlanningBlock(id: $0.id, title: $0.title, startAt: $0.startAt, endAt: $0.endAt, isLocked: true, kind: .commitment, priority: .urgent, changedAt: $0.updatedAt)
         }
-        return DayInputs(blocks: blocks, exceptions: exceptions, constraints: constraints)
+        // A status that occupies time is busy until it ends, or until its estimate while open,
+        // like a day exception (PLAN-005 step 5).
+        let statuses = repository.fetchStatuses(overlapping: interval).compactMap { status -> PlanningBlock? in
+            guard let busy = status.busyInterval(now: clock.now) else { return nil }
+            return PlanningBlock(
+                id: status.id,
+                title: status.title,
+                startAt: busy.start,
+                endAt: busy.end,
+                isLocked: true,
+                kind: .commitment,
+                priority: .urgent,
+                changedAt: status.updatedAt
+            )
+        }
+        return DayInputs(blocks: blocks, exceptions: exceptions, constraints: constraints, statuses: statuses)
     }
 
     func apply(_ proposal: PlanProposal) throws -> PlanProposal {

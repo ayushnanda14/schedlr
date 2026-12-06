@@ -17,6 +17,8 @@ protocol ScheduleRepository: AnyObject {
     func sleepPlan() -> SleepPlan
     /// When the live sleep schedule last changed, if there is one.
     func sleepScheduleChangedAt() -> Date?
+    /// Reported statuses overlapping the interval (PLAN-005); see `StatusRepository`.
+    func fetchStatuses(overlapping interval: DateInterval) -> [StatusEvent]
 
     @discardableResult func createActivity(_ draft: ActivityDraft) throws -> Activity
     @discardableResult func createPlanTask(_ draft: PlanTaskDraft) throws -> PlanTask
