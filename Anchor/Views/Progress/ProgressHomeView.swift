@@ -4,7 +4,7 @@ import SwiftUI
 /// tap away (PLAN-004 navigation map).
 struct ProgressHomeView: View {
     var body: some View {
-        HistoryView(title: "Progress")
+        HistoryView(title: "Progress", showsGoals: true)
             .anchorTabRoot()
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {

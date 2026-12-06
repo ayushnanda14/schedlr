@@ -1,6 +1,6 @@
 # Persistence and SwiftData
 
-**Status:** Verified baseline. Last verified 2026-12-06 at commit `8da4ee3`. Updated by PLAN-002 (Phase 0) on branch `phase-0-safety-net`, and for schema V2 by PLAN-005 (Phase 3) on `phase-3-status-sleep`.
+**Status:** Verified baseline. Last verified 2026-12-06 at commit `8da4ee3`. Updated by PLAN-002 (Phase 0) on branch `phase-0-safety-net`, and for schema V2 by PLAN-005 (Phase 3) on `phase-3-status-sleep`, and for schema V3 by PLAN-006 (Phase 4) on `phase-4-goals`.
 Labels: V = Verified · D = Documented · P = Proposed · U = Unknown.
 
 ## Container (V)
@@ -16,20 +16,26 @@ Labels: V = Verified · D = Documented · P = Proposed · U = Unknown.
 ## Schema and migration (V)
 
 - **Schema (ADR-001, Accepted):** `Models/AnchorSchema.swift`.
-  - `AnchorSchema.make()` returns `Schema(versionedSchema: AnchorSchema.Current.self)`, and `Current = AnchorSchemaV2` (PLAN-005).
+  - `AnchorSchema.make()` returns `Schema(versionedSchema: AnchorSchema.Current.self)`, and `Current = AnchorSchemaV3` (PLAN-006).
   - `AnchorSchemaV1` (1.0.0) is **frozen**: its 27 models are nested copies in `Models/AnchorSchemaV1.swift`, taken at `9ef35f3`. Don't edit them.
-  - `AnchorSchemaV2` (2.0.0) lists the 29 live top-level types. It adds `StatusEvent` and `SleepSchedule`, plus `NotificationPreferences.blockRemindersEnabled` (default `true`).
-  - `AnchorMigrationPlan` has `schemas: [V1, V2]` and one stage, `v1ToV2 = .lightweight`.
+  - `AnchorSchemaV2` (2.0.0) is **frozen** as nested copies in `Models/AnchorSchemaV2.swift`, taken at `825dbb3` (29 models). It added `StatusEvent` and `SleepSchedule`, plus `NotificationPreferences.blockRemindersEnabled` (default `true`).
+  - `AnchorSchemaV3` (3.0.0) lists the 32 live top-level types. It adds `Goal`, `GoalTopic` and `GoalMilestone` (Goal.swift), the optional `TimeBlock.goalID`, `goalTopicID` and `goalSessionKindRaw`, and the optional `ActivityCompletionEvent.note`.
+  - `AnchorMigrationPlan` has `schemas: [V1, V2, V3]` and two stages, `v1ToV2` and `v2ToV3`, both `.lightweight`.
+  - **V1 bridge guard (PLAN-006):** `AnchorStoreOpener.mayUseV1Bridge(storeURL:)` reads the store's metadata and allows the bridge only when every entity in it is a V1 entity. Any other open failure throws, and the app shows `StoreUnavailableView`. Without the guard, a failing V2 or V3 store would have been bridged down to V1's shape, dropping statuses, the sleep schedule and goals.
 - **Every schema change** needs a new version, a fixture from the previous version and a migration test (ADR-001).
 - **Fixtures** in `AnchorTests/Fixtures/`:
   - `AnchorStore-v0.store`: written by the pre-versioning schema at `8da4ee3`.
   - `AnchorStore-v0-init.store`: from the first build (`92a465f`, 20 models).
   - `AnchorStore-v1.store`: written by V1 before any model changed for V2.
-- **`SchemaMigrationTests`** (7) prove:
-  - v0 and V1 stores open as V2 with their records, the `WorkoutSession`/`SetLog` relationship and the UUID links intact.
+  - `AnchorStore-v2.store`: written by V2 at `825dbb3`, before any model changed for V3.
+- **`SchemaMigrationTests`** (11) prove:
+  - v0, V1 and V2 stores open as V3 with their records, the `WorkoutSession`/`SetLog` relationship and the UUID links intact (`testEveryOlderFixtureOpensAsV3`, `testV2StoreMigratesToV3`).
+  - Only stores holding nothing but V1 entities may use the bridge (`testOnlyPreV2StoresMayUseTheV1Bridge`).
   - The init-commit store opens through the bridge.
   - A migrated store reopens and accepts writes.
 - **Rollback:** a Phase 0–2 build (V1-only plan) still opens a store that V2 has opened, and keeps every V1 record. Records only V2 knows about (statuses, the sleep schedule) don't survive that round trip (`testRollbackToV1BuildKeepsV1RecordsAndDropsV2OnlyRecords`).
+- **Rollback from V3 to a Phase 3 build:** that build has no bridge guard. It fails to open a V3 store through its V1+V2 plan and then bridges it down to V1, so V2 and V3 records (statuses, the sleep schedule, goals) are lost (`testRollbackToPhase3BuildAfterV3`). Back up before the first V3 launch.
+- **Draft schemas on a development simulator:** a store opened by an uncommitted draft of a version has a model hash no committed version knows. It fails with "Cannot use staged migration with an unknown model version", the guard keeps it off the bridge, and the app shows the error screen with the store untouched. This happened to the development simulator during PLAN-006 (see the plan's progress log). Devices only ever get committed versions.
 - **Entity names:** the bare class names, for example `UserProfile` and `WorkoutSession`, as seen in the fixture's `Z_PRIMARYKEY` table.
 - **Sign of an earlier migration:** the comment in `SeedData.swift:35` says SwiftData "applies one default UUID to every migrated row".
   - `uniquifyAllRecordIDs` (`SeedData.swift:36-58`) repairs that on every launch for 21 model types.
@@ -73,6 +79,8 @@ All of these live in `Anchor/Models/`. In the table, "events" are records that o
 | Suggestions | `RoutineSuggestionRecord`, `SuggestionResponseEvent`, `LearnedPreference`, `SuggestionPreferences` (SuggestionModels.swift) | `rollbackJSON` stored for reversibility |
 | Status (V2) | `StatusEvent` (StatusEvent.swift) | Kind, custom title, `startedAt`, optional `expectedEndAt` and `endedAt`, optional `timeBlockID`. Open when `endedAt == nil`; at most one is open. |
 | Sleep (V2) | `SleepSchedule` (SleepSchedule.swift) | One live row: bedtime, wake, minimum sleep, wind-down, max late shift. `plan` gives the pure `SleepPlan`. |
+| Goals (V3) | `Goal`, `GoalTopic`, `GoalMilestone` (Goal.swift) | A goal has a kind, weekly target (sessions × minutes), preferred time, optional start minute, fixed weekdays, optional target date, its own `Activity` (`activityID`), pause and Today-offer flags, and an optional `seedKey` (the fitness goal). Topics and milestones link by `goalID`. When a topic was studied is derived from completed sessions, not stored. |
+| Goal sessions (V3) | `TimeBlock.goalID`, `goalTopicID`, `goalSessionKindRaw`; `ActivityCompletionEvent.note` | A goal session is a `.task` block owned by the goal's activity, with no plan task. The note holds what you wrote after a mock interview. |
 
 The full list of fields with their types and defaults is in the source. This table is kept short on purpose so it does not drift out of date.
 
@@ -88,6 +96,8 @@ The full list of fields with their types and defaults is in the source. This tab
 | `StatusRepository` ext. (PLAN-005) | StatusEvent; ActivityCompletionEvent when Exercising is set against an exercise block |
 | `NowActions` (PLAN-005) | TimeBlock (extend, done for now, a new block for the rest), ActivityCompletionEvent, StatusEvent (pause/resume), ScheduleChangeEvent (via `updateTimeBlock`) |
 | `SleepSettingsView` | SleepSchedule (through `store.persist`) |
+| `GoalRepository` ext. (PLAN-006) | Goal, GoalTopic, GoalMilestone, Activity (the goal's own), TimeBlock (soft-deletes future sessions when a goal is deleted), ActivityCompletionEvent (`note`) |
+| `GoalCoordinator` (PLAN-006) | TimeBlock (accepted sessions, through `createTimeBlock`; undo soft-deletes them) |
 | `NotificationScheduler` | NotificationPreferences (ensures the row exists, backfills `reminderKey`) |
 | `SeedData` | Exercise, GymScheduleDay, PeriodicTask, DailyChecklistItem, preference rows, backfilled events |
 | Views (direct) | `RootView.createProfile` (UserProfile insert); `TodayView`/`TodayBottomBar` (late-night flag, then `modelContext.save()`) |
@@ -107,13 +117,15 @@ The full list of fields with their types and defaults is in the source. This tab
   - runs `ensureRoutineCatalog`
   - runs `backfillRoutineCompletions`
   - runs `ensureSleepSchedule` (PLAN-005): creates the one `SleepSchedule` if none exists, taking bedtime from `NotificationPreferences.bedtimeHour/Minute`. After that, the preference's bedtime fields are no longer read (TD-016).
+  - runs `ensureFitnessGoal` (PLAN-006, P4-F): creates the Fitness goal once (`seedKey`) from the gym schedule's training weekdays and `gymHour`, and keeps its weekdays in step. A deleted fitness goal is not recreated. Settings calls it again when the gym split changes.
 - The onboarding gate is separate. It checks whether a non-deleted `UserProfile` exists, and seeding never creates a profile.
 
 ## Non-SwiftData state (V)
 
 - **UserDefaults:** only `DayScopedFlag` keys (`anchor.dayflag.<key>.<startOfDay epoch>`).
   - These are legacy. Their only remaining reader is `RoutineRepository.backfillRoutineCompletions`, and nothing clears them.
-- **Not used:** `@AppStorage`, `@SceneStorage`, Keychain, and direct file I/O.
+- **`@AppStorage("goalOffer.dismissed")`** (PLAN-006, `TodayView`): the goals whose Today offer you dismissed with "Not now", as `yyyy-MM-dd|uuid,uuid`. Only entries for today count, so it resets itself the next day. It holds goal IDs only, stays on the device, and losing it only brings an offer back.
+- **Not used:** `@SceneStorage`, Keychain, and direct file I/O.
 - **Pending notification requests:** state managed by the OS, not app data.
 
 ## Migration risks (V facts → risk assessment)

@@ -11,6 +11,8 @@ struct UndoToken: Identifiable, Equatable {
         case learnedPreference(UUID)
         case status(StatusChange)
         case nowAction(NowActionChange)
+        /// Goal sessions a plan created (PLAN-006).
+        case goalSessions([UUID])
     }
 
     var id: UUID

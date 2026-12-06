@@ -132,7 +132,14 @@ struct SettingsView: View {
             ForEach(sortedSchedule, id: \.persistentModelID) { day in
                 Picker(weekdayName(day.weekday), selection: Binding(
                     get: { day.splitDay },
-                    set: { day.splitDay = $0; save(day); refreshNotifications() }
+                    set: {
+                        day.splitDay = $0
+                        save(day)
+                        // The fitness goal's days follow the gym schedule (PLAN-006, P4-F).
+                        store.ensureFitnessGoal()
+                        store.save()
+                        refreshNotifications()
+                    }
                 )) {
                     ForEach(SplitDay.allCases) { split in
                         Text(split.displayName).tag(split)

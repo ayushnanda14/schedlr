@@ -226,6 +226,49 @@ final class GoalCoordinatorTests: XCTestCase {
         XCTAssertEqual(plan.sessions.first?.topicID, store.fetchTopics(goalID: goal.id)[4].id, "The fifth topic, not the first again")
     }
 
+    // MARK: - Today offer (P4-C, P4-D)
+
+    func testTodayOfferIsOneSessionTodayForAGoalThatIsBehind() throws {
+        let store = store(at(9, 6))
+        let goal = try store.createGoal(GoalDraft(title: "Read", kind: .learning, weeklySessions: 3, sessionMinutes: 30))
+
+        let offer = try XCTUnwrap(GoalCoordinator(store: store).todayOffer(now: at(9, 6)))
+
+        XCTAssertEqual(offer.goalID, goal.id)
+        XCTAssertEqual(GoalDomainTests.mondayFirst.startOfDay(for: offer.startAt), at(9, 0))
+        XCTAssertGreaterThanOrEqual(offer.startAt, at(9, 6))
+    }
+
+    func testNoTodayOfferWhenDismissedDisabledOrAlreadyPlannedToday() throws {
+        let store = store(at(9, 6))
+        let goal = try store.createGoal(GoalDraft(title: "Read", kind: .learning, weeklySessions: 3, sessionMinutes: 30))
+        let coordinator = GoalCoordinator(store: store)
+
+        XCTAssertNil(coordinator.todayOffer(now: at(9, 6), excluding: [goal.id]), "Not now")
+
+        store.setGoalTodayOffers(goal, false)
+        XCTAssertNil(coordinator.todayOffer(now: at(9, 6)), "Offers turned off")
+        store.setGoalTodayOffers(goal, true)
+
+        let offer = try XCTUnwrap(coordinator.todayOffer(now: at(9, 6)))
+        _ = try coordinator.apply(GoalWeekPlan(sessions: [offer], unfit: [:]))
+        XCTAssertNil(coordinator.todayOffer(now: at(9, 6)), "One session a day is enough")
+    }
+
+    func testNoTodayOfferForAGoalOnTrackOrPaused() throws {
+        let store = store(at(7, 6))
+        let goal = try store.createGoal(GoalDraft(title: "Read", kind: .learning, weeklySessions: 2, sessionMinutes: 30))
+        let coordinator = GoalCoordinator(store: store)
+        _ = try coordinator.apply(coordinator.weekPlan(now: at(7, 6)))
+        let tomorrow = store.goalBlocks(goalID: goal.id).first { $0.startAt > at(8, 0) }
+        XCTAssertNotNil(tomorrow)
+        XCTAssertNil(coordinator.todayOffer(now: at(7, 6)), "Enough planned for the week")
+
+        coordinator.undo(createdBlockIDs: store.goalBlocks(goalID: goal.id).map(\.id))
+        store.setGoalArchived(goal, true)
+        XCTAssertNil(coordinator.todayOffer(now: at(7, 6)), "Paused")
+    }
+
     // MARK: - Helpers
 
     private func store(_ now: Date) -> LocalSwiftDataStore {

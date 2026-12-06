@@ -51,7 +51,7 @@ Results are in QUALITY.md.
 
 ## App shell and navigation (V)
 
-The structure below was verified against source after PLAN-004. The four tabs follow PLAN-001 D-06.
+The structure below was verified against source after PLAN-004, and the Goals tab after PLAN-006. The five tabs follow PLAN-001 D-06 and its amendment 1.
 
 ```text
 AnchorApp (@main)
@@ -75,7 +75,9 @@ AnchorApp (@main)
             │   ├─ Today    TodayView (own NavigationStack; capture, editor, proposal and suggestion sheets)
             │   ├─ Plan     NavigationStack(path: [PlanRoute]) → PlanHomeView
             │   │            → Workout · Nutrition · Skincare · House tasks (PlanRouteDestination)
-            │   ├─ Progress NavigationStack → ProgressHomeView = HistoryView("Progress") → Insights
+            │   ├─ Goals    NavigationStack → GoalsHomeView → GoalDetailView (GoalRoute; fitness → WorkoutView)
+            │   │            sheets: GoalEditorView, GoalWeekPlanSheet (PLAN-006)
+            │   ├─ Progress NavigationStack → ProgressHomeView = HistoryView("Progress", showsGoals) → Insights
             │   └─ Settings SettingsView (own NavigationStack) → NotificationSettingsView
             │                (DEBUG: → ComponentGallery)
             └─ tabViewBottomAccessory(TodayBottomBar), shown only on Today
@@ -108,7 +110,7 @@ See `MODULES.md` for each component, `PERSISTENCE.md` for the model graph and `D
 
 ## Product scope actually implemented (V) vs README (D)
 
-The README describes "Phase 1 (current)": placeholder tabs and a Settings stub. The code is beyond that. The original five areas (Today, Workout, Tasks, Nutrition, Skincare) are implemented. Since PLAN-004 they sit under four tabs: Today, Plan, Progress and Settings. The app also has:
+The README describes "Phase 1 (current)": placeholder tabs and a Settings stub. The code is beyond that. The original five areas (Today, Workout, Tasks, Nutrition, Skincare) are implemented. Since PLAN-004 they sit under four tabs: Today, Plan, Progress and Settings; PLAN-006 adds Goals between Plan and Progress. The app also has:
 - quick capture
 - schedule timeline with replan proposals and undo
 - evidence-based suggestions and the Insights view
@@ -116,6 +118,7 @@ The README describes "Phase 1 (current)": placeholder tabs and a Settings stub. 
 - notification settings
 - skincare routines
 - workout logging with progression
+- goals with weekly targets, proposed sessions, interview-preparation topics and revision, and a fitness goal from the gym schedule (PLAN-006)
 
 The git log's latest feature commit is "Finalization of Phase 2.2". See TD-002.
 

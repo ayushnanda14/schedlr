@@ -116,6 +116,12 @@ extension LocalSwiftDataStore {
         saveGoalChanges()
     }
 
+    func setGoalTodayOffers(_ goal: Goal, _ enabled: Bool) {
+        goal.todayOffersEnabled = enabled
+        touch(goal)
+        context.saveLogged()
+    }
+
     func setGoalArchived(_ goal: Goal, _ archived: Bool) {
         goal.isArchived = archived
         touch(goal)
@@ -182,6 +188,34 @@ extension LocalSwiftDataStore {
                 isConfident: topic.isConfident
             )
         }
+    }
+
+    /// Every live topic's title, for showing goal sessions in Today.
+    func goalTopicTitles() -> [UUID: String] {
+        Dictionary(
+            fetch(GoalTopic.self).filter { $0.syncStatus != .pendingDelete }.map { ($0.id, $0.title) },
+            uniquingKeysWith: { first, _ in first }
+        )
+    }
+
+    /// Saves what you noted after a session, e.g. how a mock interview went (P4-E).
+    func setCompletionNote(eventID: UUID, note: String) {
+        guard let event = activeActivityEvents().first(where: { $0.id == eventID }) else { return }
+        let trimmed = note.trimmingCharacters(in: .whitespacesAndNewlines)
+        event.note = trimmed.isEmpty ? nil : trimmed
+        event.updatedAt = clock.now
+        context.saveLogged()
+    }
+
+    /// Notes left after this goal's sessions, newest first.
+    func sessionNotes(goalID: UUID) -> [(date: Date, kind: GoalSessionKind?, note: String)] {
+        let blocks = Dictionary(goalBlocks(goalID: goalID).map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        return activeActivityEvents()
+            .compactMap { event in
+                guard let id = event.timeBlockID, let block = blocks[id], let note = event.note else { return nil }
+                return (event.occurredAt, block.goalSessionKind, note)
+            }
+            .sorted { $0.date > $1.date }
     }
 
     func fetchMilestones(goalID: UUID) -> [GoalMilestone] {

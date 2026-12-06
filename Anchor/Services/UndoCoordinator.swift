@@ -37,6 +37,8 @@ final class UndoCoordinator {
             store.undoStatusChange(change)
         case .nowAction(let change):
             NowActions(store: store).undo(change)
+        case .goalSessions(let ids):
+            GoalCoordinator(store: store).undo(createdBlockIDs: ids)
         }
         self.token = nil
     }

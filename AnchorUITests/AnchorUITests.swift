@@ -134,6 +134,93 @@ final class AnchorUITests: XCTestCase {
         XCTAssertFalse(added.waitForExistence(timeout: 2))
     }
 
+    // MARK: - Goals (PLAN-006 step 9)
+
+    func testCreateAnInterviewGoalAndAcceptItsWeek() {
+        let goalsTab = app.tabBars.buttons["Goals"]
+        XCTAssertTrue(goalsTab.waitForExistence(timeout: 10))
+        goalsTab.tap()
+
+        let add = app.buttons["goals.add"]
+        XCTAssertTrue(add.waitForExistence(timeout: 5))
+        add.tap()
+        let preset = app.buttons["Interview preparation"]
+        XCTAssertTrue(preset.waitForExistence(timeout: 5))
+        preset.tap()
+        let save = app.buttons["goalEditor.save"]
+        XCTAssertTrue(save.waitForExistence(timeout: 5))
+        save.tap()
+
+        let goal = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Interview preparation")).firstMatch
+        XCTAssertTrue(goal.waitForExistence(timeout: 5), "The new goal should be listed")
+        goal.tap()
+
+        let planWeek = app.buttons["goal.planWeek"]
+        XCTAssertTrue(planWeek.waitForExistence(timeout: 5))
+        planWeek.tap()
+        let accept = app.buttons["goalPlan.accept"]
+        guard accept.waitForExistence(timeout: 5) else {
+            // Late on a Sunday nothing fits; the sheet says so instead.
+            XCTAssertTrue(app.staticTexts["No free time left this week"].exists)
+            return
+        }
+        accept.tap()
+        XCTAssertTrue(app.descendants(matching: .any)["goal.undo"].waitForExistence(timeout: 5), "Accepting confirms with Undo")
+        XCTAssertTrue(app.staticTexts["Coming up"].waitForExistence(timeout: 5))
+    }
+
+    func testFinishAMockInterviewAndLeaveANote() {
+        app.terminate()
+        app.launchArguments = ["-ui-testing", "-ui-testing-goal-session", "mockInterview"]
+        app.launch()
+        finishOnboardingIfShown()
+
+        let context = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "Mock interview")).firstMatch
+        XCTAssertTrue(context.waitForExistence(timeout: 10), "Now should say what kind of session it is")
+        let done = app.buttons["today.completeCurrent"]
+        XCTAssertTrue(done.waitForExistence(timeout: 5))
+        done.tap()
+
+        let note = app.descendants(matching: .any)["sessionNote.text"]
+        XCTAssertTrue(note.waitForExistence(timeout: 5), "A mock interview asks how it went")
+        note.tap()
+        note.typeText("Explain trade-offs sooner")
+        app.buttons["Save"].tap()
+        XCTAssertFalse(note.waitForExistence(timeout: 2))
+
+        app.tabBars.buttons["Goals"].tap()
+        let goal = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Interview preparation")).firstMatch
+        XCTAssertTrue(goal.waitForExistence(timeout: 5))
+        goal.tap()
+        let saved = app.staticTexts["Explain trade-offs sooner"]
+        for _ in 0..<4 where !saved.exists { app.swipeUp() }
+        XCTAssertTrue(saved.exists, "The note should be in the goal's Notes")
+    }
+
+    func testFinishATopicSessionRecordsTheTopic() {
+        app.terminate()
+        app.launchArguments = ["-ui-testing", "-ui-testing-goal-session", "study"]
+        app.launch()
+        finishOnboardingIfShown()
+
+        let context = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "Study · Arrays and strings")).firstMatch
+        XCTAssertTrue(context.waitForExistence(timeout: 10), "Now should name the topic")
+        let done = app.buttons["today.completeCurrent"]
+        XCTAssertTrue(done.waitForExistence(timeout: 5))
+        done.tap()
+        XCTAssertFalse(app.descendants(matching: .any)["sessionNote.text"].waitForExistence(timeout: 2), "Only mock interviews ask for a note")
+
+        app.tabBars.buttons["Goals"].tap()
+        let goal = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Interview preparation")).firstMatch
+        XCTAssertTrue(goal.waitForExistence(timeout: 5))
+        goal.tap()
+        let topic = app.descendants(matching: .any)["goal.topic.Arrays and strings"]
+        for _ in 0..<4 where !topic.exists { app.swipeUp() }
+        XCTAssertTrue(topic.exists)
+        let learning = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", "Learning")).firstMatch
+        XCTAssertTrue(learning.waitForExistence(timeout: 5), "The studied topic should be in Learning")
+    }
+
     // MARK: - Helpers
 
     private func finishOnboardingIfShown() {

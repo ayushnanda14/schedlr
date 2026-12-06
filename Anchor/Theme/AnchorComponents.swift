@@ -18,6 +18,8 @@ struct AnchorButtonStyle: ButtonStyle {
 
     var kind: Kind = .primary
     var fullWidth = false
+    /// Overrides the label colour, e.g. a quieter "Not now" or a destructive "Delete" (PLAN-006).
+    var tint: Color?
 
     @Environment(\.isEnabled) private var isEnabled
 
@@ -43,6 +45,7 @@ struct AnchorButtonStyle: ButtonStyle {
     }
 
     private var foreground: Color {
+        if let tint { return tint }
         switch kind {
         case .primary: return AnchorColor.onInk
         case .secondary: return AnchorColor.textPrimary
@@ -379,11 +382,20 @@ struct AnchorNotice: View {
     var systemImage: String
     var message: String
     var tone: Tone = .neutral
+    /// A second, quieter choice, such as "Not now" (PLAN-006). Declared before `action` so a
+    /// trailing closure at existing call sites still binds to the primary action.
+    var secondaryActionTitle: String?
+    var secondaryAction: (() -> Void)?
     var actionTitle: String?
     var action: (() -> Void)?
     var showsDisclosure = false
 
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+
     var body: some View {
+        // Two actions beside the message leave it one word per line at accessibility sizes,
+        // so there they go on their own row (PLAN-006 review).
+        let stacksActions = secondaryActionTitle != nil && dynamicTypeSize.isAccessibilitySize
         VStack(spacing: 0) {
             AnchorHairline()
             HStack(alignment: .center, spacing: AnchorSpacing.md) {
@@ -398,9 +410,8 @@ struct AnchorNotice: View {
                     .multilineTextAlignment(.leading)
                     .fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: 0)
-                if let actionTitle, let action {
-                    Button(actionTitle, action: action)
-                        .buttonStyle(.anchorQuiet)
+                if !stacksActions {
+                    actions
                 }
                 if showsDisclosure {
                     AnchorDisclosure()
@@ -408,11 +419,30 @@ struct AnchorNotice: View {
             }
             .padding(.vertical, AnchorSpacing.sm)
             .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading)
+            if stacksActions {
+                HStack(spacing: AnchorSpacing.md) {
+                    actions
+                }
+                .frame(maxWidth: .infinity, alignment: .trailing)
+                .padding(.bottom, AnchorSpacing.sm)
+            }
             AnchorHairline()
         }
         // With an action, keep the button separately reachable (VoiceOver, UI tests);
         // without one, read the notice as a single element.
         .accessibilityElement(children: actionTitle == nil ? .combine : .contain)
+    }
+
+    @ViewBuilder
+    private var actions: some View {
+        if let secondaryActionTitle, let secondaryAction {
+            Button(secondaryActionTitle, action: secondaryAction)
+                .buttonStyle(AnchorButtonStyle(kind: .quiet, tint: AnchorColor.textSecondary))
+        }
+        if let actionTitle, let action {
+            Button(actionTitle, action: action)
+                .buttonStyle(.anchorQuiet)
+        }
     }
 
     private var iconColor: Color {

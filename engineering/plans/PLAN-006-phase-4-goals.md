@@ -1,6 +1,6 @@
 # PLAN-006: Phase 4 — Goals and interview preparation
 
-- **Status:** In progress (M1)
+- **Status:** Implemented (M1, M2) on `phase-4-goals`, not merged. Three questions from the M2 review are open (see Progress log). Device check pending.
 - **Created:** 2026-12-06
 - **Approved:** 2026-12-06, by you: "Approve, start M1" (P4-A, P4-B, P4-G, P4-H as recommended; P4-C…P4-F chosen in the discussion). Branch `phase-4-goals` from local `main`.
 - **Related:**
@@ -22,22 +22,22 @@ Long-term goals become part of the day instead of a list you have to remember:
 
 ## Acceptance criteria
 
-- [ ] **Schema V3** under ADR-001: V2 frozen first, lightweight changes only, a V2 fixture, and migration tests from every fixture (v0, v0-init, v1, v2). Existing data opens unchanged.
-- [ ] **Goals tab** between Plan and Progress. It has an empty state and a create flow, with an interview-preparation preset whose topics you can edit.
-- [ ] **A goal has** a title, kind, weekly target (sessions × minutes), preferred time of day, optional fixed weekdays, optional end date, topics and milestones.
-- [ ] **Goal planning is deterministic and tested** with a fixed clock (`GoalPlanner` tests):
+- [x] **Schema V3** under ADR-001: V2 frozen first, lightweight changes only, a V2 fixture, and migration tests from every fixture (v0, v0-init, v1, v2). Existing data opens unchanged.
+- [x] **Goals tab** between Plan and Progress. It has an empty state and a create flow, with an interview-preparation preset whose topics you can edit.
+- [x] **A goal has** a title, kind, weekly target (sessions × minutes), preferred time of day, optional fixed weekdays, optional end date, topics and milestones.
+- [x] **Goal planning is deterministic and tested** with a fixed clock (`GoalPlanner` tests):
   - It spreads sessions across the week's remaining days, at most one session per goal per day unless the target needs more.
   - It respects the preferred time of day, falling back to any free time.
   - It never plans inside protected sleep, a commitment or an existing block.
   - It reports what doesn't fit this week instead of overfilling a day.
   - A missed session creates no backlog. The remaining target is spread over the days left.
-- [ ] **Proposals only:** goal sessions reach the day through an offer you accept ("Plan this week" on a goal, and a row in Today when a session fits today and the week is behind). Accepting creates time blocks linked to the goal. Undo removes them.
-- [ ] **Interview preparation:** a study session can target a topic. Finishing it records when the topic was studied. Topics studied 3, 7 and 21 days ago are offered for revision. A mock interview is a session kind with a short note afterwards.
-- [ ] **Progress:** this week's sessions against the target, total time, topics by state and milestones, on the goal screen and in the Progress tab. No missed counts and no red.
-- [ ] **Workout as a fitness goal:** created once on update from `GymScheduleDay` (non-rest weekdays) and `gymHour`. The Workout screen, `WorkoutSession`, `SetLog` and the gym reminder keep working unchanged.
-- [ ] **Unit tests** for the goal domain, planner, repository and migration. **UI tests:** create a goal from the preset and accept its proposed week; finish a topic session.
-- [ ] **Accessibility QA** of the new screens: AX5, dark mode, VoiceOver labels.
-- [ ] Unit tests stay green apart from TD-012.
+- [x] **Proposals only:** goal sessions reach the day through an offer you accept ("Plan this week" on a goal, and a row in Today when a session fits today and the week is behind). Accepting creates time blocks linked to the goal. Undo removes them.
+- [x] **Interview preparation:** a study session can target a topic. Finishing it records when the topic was studied. Topics studied 3, 7 and 21 days ago are offered for revision. A mock interview is a session kind with a short note afterwards.
+- [ ] **Progress:** this week's sessions against the target, total time, topics by state and milestones, on the goal screen and in the Progress tab. No missed counts and no red. *(M2: milestones are on the goal screen only, not in Progress's Goals section.)*
+- [x] **Workout as a fitness goal:** created once on update from `GymScheduleDay` (non-rest weekdays) and `gymHour`. The Workout screen, `WorkoutSession`, `SetLog` and the gym reminder keep working unchanged.
+- [x] **Unit tests** for the goal domain, planner, repository and migration. **UI tests:** create a goal from the preset and accept its proposed week; finish a topic session.
+- [ ] **Accessibility QA** of the new screens: AX5, dark mode, VoiceOver labels. *(M2: AX5 and dark mode checked on the goal screens; labels set in code; no end-to-end VoiceOver run; the Today suggestion at AX5 not seen on screen.)*
+- [x] Unit tests stay green apart from TD-012.
 - [ ] **Device check by you.**
 
 ## Current state (evidence, verified 2026-12-06 at `a5d25fe`)
@@ -168,8 +168,29 @@ Two milestones. **M1** (steps 1–4) has no UI change and can be reviewed on its
   - **Reviewer agent:** two high findings (planning the rest of a goal session failed; removing a goal's only session deleted the goal's activity) and five medium ones (rollback wording, workouts not counting, the gym reminder moving, topics repeating, V1 test coverage removed) are fixed, with tests. Also fixed: all-or-nothing apply, daylight-saving hours, a wind-down past midnight. Left for M2: editing a goal session's title in Today renames the goal's activity but not the goal (step 6 handles goal blocks in Today); the last day of the week can take several sessions when the target needs them (product check at M2 QA); an all-rest gym schedule leaves the fitness goal on its old weekdays.
   - **Found: `isDeleted` reads are unreliable in Swift code** (TD-019). The goal code reads the sync status, as the schedule repository does.
   - **Validation:** full `xcodebuild test` (iPhone 17, iOS 26.5): 311 tests (304 unit, 7 UI); 308 passed, 1 skipped (fixture generator), 2 failed (TD-012 `CaptureInterpreterTests`, known). One earlier full run had `testSwitchingTabs` time out opening Plan; it passed alone twice and in the final run (flaky, no screen changed in M1).
-  - **Simulator store:** the test host opened your simulator store, so it is now V3 (goal tables exist). Checked read-only: no goals, the same 3 activities and 3 blocks, so your Away-mode data is unchanged.
+  - **Simulator store:** the test host opened your simulator store, so it now has goal tables. Checked read-only: no goals, the same 3 activities and 3 blocks, so your Away-mode data is unchanged. *Corrected in M2:* it was opened by an uncommitted draft of V3, not the committed one (see M2).
+
+- 2026-12-06, M2 (steps 5–9), branch `phase-4-goals`:
+  - **Step 5, Goals tab:** `Views/Goals/` (`GoalsHomeView`, `GoalDetailView`, `GoalEditorView`, `GoalWeekPlanSheet`, `GoalFormat`), between Plan and Progress (`AppTab.goals`, `tab.goals`).
+  - **Step 6, Today:** goal sessions show kind and topic (`TodayTimelineItem.goalContext`); one goal suggestion in the planning notices (`GoalCoordinator.todayOffer`), after a replan proposal and before experiments and pressure; `SessionNoteSheet` after Done on a mock interview; `UndoToken.Kind.goalSessions`.
+  - **Step 7, Progress:** `GoalsProgressSection` above History (`HistoryView(showsGoals:)`).
+  - **Step 8, Workout link:** the Fitness goal's screen links to Workout; changing the gym split in Settings calls `ensureFitnessGoal`.
+  - **Implementation decisions** (within the approved plan):
+    - "Not now" hides a goal's suggestion until tomorrow, kept in `@AppStorage("goalOffer.dismissed")` (`GoalOfferDismissals`, tested). Goal IDs only, on the device.
+    - `AnchorNotice` gets a second, quieter action; `AnchorButtonStyle` gets a `tint`.
+    - A goal session's title is the goal's: the schedule editor shows it read-only and a session edit never renames the goal's activity (fixes M1 L1).
+    - Adding a suggestion plans it again first; if the slot changed, nothing is added and the new suggestion shows.
+    - Goals list and detail call the store in `body`, as `HistoryView` does, with `@Query` only to observe changes.
+  - **Found and fixed during validation:** the new closure property on `AnchorNotice` captured every trailing closure, so no notice action (Undo included) rendered. The existing UI tests caught it; the secondary properties now come before `action`.
+  - **Reviewer agent:** no high findings. Fixed: stale suggestion (re-planned on Add, refreshed on return to the app), M1 L1, a possible crash deleting a topic in the editor, two actions at AX5, button tints ("Not now" quieter, "Delete" red), "Plan this week" after the target date, the empty "This week" header, the note UI-test race, a UI test for a topic session.
+  - **Open questions (need your decision):**
+    1. **All gym days set to Rest** (M1 L6): the Fitness goal keeps its old weekdays. Pause it until a gym day returns, or leave it?
+    2. **Seeded Fitness goal and suggestions:** on gym days with nothing planned it suggests a workout, alongside the gym reminder, and a suggestion currently shows before a schedule-pressure notice. Turn Today suggestions off for the seeded Fitness goal by default, and/or put pressure first?
+    3. **"Offers a later slot once" (P4-D):** today the suggestion returns on each refresh until you tap Not now or Add. Should it instead show once a day and go away when ignored?
+  - **Also left:** L5 (the last day can take several sessions when the target needs them) for your device check; the note sheet only follows Done (not Done for now or a notification action), and undoing a completion removes its note.
+  - **Development simulator store:** it was migrated at 18:19 by an uncommitted draft of V3 (topics then stored study counts; no start minute). The committed V3 (18:44) has a different model hash, so opening fails with "unknown model version"; the bridge guard refuses it and the app shows the error screen. Checked read-only: unchanged (0 goals, 3 activities, 3 blocks, 1 profile). Devices only get committed versions. Repairing it needs your OK.
+  - **Validation:** full `xcodebuild test` (iPhone 17, iOS 26.5): 321 tests (311 unit, 10 UI); 317 passed, 1 skipped, 3 failed (2 TD-012; `testSwitchingTabs`, which passed alone twice). Simulator in-memory launch: gallery 01–04 (Today with a goal session, Goals list and goal screen in dark; goal screen in light at AX5). Your simulator's appearance and text size were restored (dark, large).
 
 ## Outcome
 
-_(Filled at Done.)_
+_(Filled at Done, after the open questions and your device check.)_

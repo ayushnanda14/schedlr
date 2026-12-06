@@ -1,6 +1,6 @@
 # Module and Component Inventory
 
-**Status:** Verified baseline. Last verified 2026-12-06 at `8da4ee3`. Views, theme and tests re-verified for PLAN-004 (Phase 2) on `phase-2-ui-foundation`.
+**Status:** Verified baseline. Last verified 2026-12-06 at `8da4ee3`. Views, theme and tests re-verified for PLAN-004 (Phase 2) on `phase-2-ui-foundation`. Goal components added for PLAN-006 (Phase 4) on `phase-4-goals`.
 Labels: V = Verified · D = Documented · P = Proposed · U = Unknown. Paths are relative to `Anchor/`.
 
 ## App shell
@@ -25,7 +25,9 @@ Labels: V = Verified · D = Documented · P = Proposed · U = Unknown. Paths are
 | `NotificationPlanner` (+ `NotificationPlanning.swift`) | `Domain/NotificationPlanner.swift` | Builds one-shot reminders over a rolling 7-day horizon (movement: 2 days) from preferences, gym days, tasks, timeline blocks and gym-suppressed days. Handles quiet hours, batching and the cap of 48, and `reconcile` diffs against pending requests. `NotificationPlanning.swift` holds kinds, actions, categories, outcomes, `NotificationPayload`, `ScheduledNotification` and `TimelineBlockReminder`. | NotificationPlannerTests | V |
 | `HistoryInsightQuery` (+ `HistoryInsights.swift`) | `Domain/HistoryInsightQuery.swift` | Builds the history insight snapshot. | HistoryInsightQueryTests | V |
 | Schedule / routine enums | `Domain/ScheduleDomain.swift`, `Domain/RoutineDomain.swift` | Enums plus `RoutineCatalog` (6 skincare steps). | — | V |
-| `TodaySnapshot`, `UndoToken`, `DurationFormatting` | `Domain/` | Value types and formatting. | — | V |
+| Goal domain | `Domain/GoalDomain.swift` | `GoalKind`, `GoalPreferredTime` (wall-clock windows), `GoalSessionKind`, `WeeklyTarget`, `GoalWeek` (weeks from the calendar's first weekday), topic states and `RevisionSchedule` (3, 7, 21 days), `GoalWeekProgress` (lapsed sessions don't count and leave no backlog). PLAN-006. | GoalDomainTests | V |
+| `GoalPlanner` | `Domain/GoalPlanner.swift` | Proposes a week's goal sessions on free time: spread across days, preferred time then any time, gaps around taken time, starts rounded to 5 min, topics in time order, `unfit` reported. PLAN-006. | GoalPlannerTests | V |
+| `TodaySnapshot`, `UndoToken`, `DurationFormatting` | `Domain/` | Value types and formatting. `TodayTimelineItem.goalContext` and `goalSessionKind` (PLAN-006) carry a goal session's kind and topic. | — | V |
 
 ## Persistence services
 
@@ -38,6 +40,7 @@ Labels: V = Verified · D = Documented · P = Proposed · U = Unknown. Paths are
 | `ActivityEventRepository` | `Services/ActivityEventRepository.swift` | Extension: ActivityCompletionEvent, current-activity corrections. | V |
 | `SeedData` | `Services/SeedData.swift` | Seeds on first launch and runs idempotent backfills on every launch (including `ensureSleepSchedule`). | V |
 | `StatusRepository` | `Services/StatusRepository.swift` | Extension: current status, start (ends the previous one), end, "still going", undo. `StatusChange` describes one action for undo. PLAN-005. | V (StatusRepositoryTests) |
+| `GoalRepository` | `Services/GoalRepository.swift` | Extension: goals (`GoalDraft`, interview-preparation preset), topics, milestones, goal sessions and week progress, topic study derived from completions, session notes, the fitness goal from the gym schedule (`ensureFitnessGoal`). PLAN-006. | V (GoalRepositoryTests) |
 
 ## Coordinators and composers
 
@@ -46,6 +49,7 @@ Labels: V = Verified · D = Documented · P = Proposed · U = Unknown. Paths are
 | `CaptureCoordinator` | `Services/CaptureCoordinator.swift` | struct, created per call | Confirms, updates, removes and shifts timeline items. | V |
 | `ProposalCoordinator` | `Services/ProposalCoordinator.swift` | struct | Makes, applies and undoes plan proposals. Reports current pressure. Since PLAN-005: open statuses and an extended in-progress block count as taken time, `tonight(now:)` gives the sleep window, `slotForRemainder` plans the rest of a partly done item. | V (ProposalCoordinatorTests, ReplanningScenarioTests) |
 | `NowActions` | `Services/NowActions.swift` | `@MainActor` struct over the store | Extend, pause/resume, done for now, schedule the rest, undo (`NowActionChange`). `NowOffer` is the follow-up Today offers. PLAN-005. | V (NowActionsTests) |
+| `GoalCoordinator` | `Services/GoalCoordinator.swift` | `@MainActor` struct over the store | Builds a week plan from real occupancy (blocks, exceptions, constraints, statuses, tonight's sleep), applies it all-or-nothing, undoes it, and picks Today's one offer (`todayOffer`). PLAN-006. | V (GoalCoordinatorTests) |
 | `SuggestionCoordinator` | `Services/SuggestionCoordinator.swift` | struct over the store | Evaluates, accepts, dismisses and undoes suggestions. Learned preferences. | V |
 | `UndoCoordinator` | `Services/UndoCoordinator.swift` | `@Observable` class, owned by RootView | Holds one `UndoToken` and undoes through the coordinators. | V |
 | `TodayComposer` | `Services/TodayComposer.swift` | enum/static | Builds `TodaySnapshot` from schedule models. | V |
@@ -71,7 +75,8 @@ Labels: V = Verified · D = Documented · P = Proposed · U = Unknown. Paths are
 | Shell | `ContentView.swift` (`AppTab`, `PlanRoute`, `PlanRouteDestination`), `RootView.swift`, `StoreUnavailableView.swift` | DeepLinkInbox, capture presentation | V |
 | Today | `TodayView.swift` (+ `TodayBottomBar`), `SmartTodayList.swift`, `Components/*`, `Capture/*`; snapshot logic in `Domain/TodaySnapshot.swift` (`TodayGlance`, `TodayFormat`) | `@Query`, store, UndoCoordinator, capture presentation. Also calls `modelContext.save()` directly for late-night mode. | V |
 | Plan | `Plan/PlanHomeView.swift` → Workout (`Workout/WorkoutView.swift`, `ExerciseLogCard.swift`, `ExerciseHistoryView.swift`, `Components/CompactGymLogger.swift`), `NutritionView.swift`, `SkincareView.swift`, House tasks (`TasksView.swift`, `PeriodicTaskRow.swift`) | `@Query` plus store | V |
-| Progress | `Progress/ProgressHomeView.swift` → `HistoryView.swift` (glance, weight detail sheet with a Chart, heatmap, history) → `InsightsView.swift`; weight math in `Domain/WeightTrend.swift` | store; `@Query` for weigh-ins in History and for Insights | V |
+| Goals (PLAN-006) | `Goals/GoalsHomeView.swift` (`GoalRoute`) → `GoalDetailView.swift`, `GoalEditorView.swift`, `GoalWeekPlanSheet.swift`; `GoalFormat.swift`; `SessionNoteSheet.swift` (from Today) | store and `GoalCoordinator`; `@Query` only to observe changes | V |
+| Progress | `Progress/ProgressHomeView.swift` → `HistoryView.swift` (goals section `Goals/GoalsProgressSection.swift` when `showsGoals`, glance, weight detail sheet with a Chart, heatmap, history) → `InsightsView.swift`; weight math in `Domain/WeightTrend.swift` | store; `@Query` for weigh-ins in History and for Insights | V |
 | Status (PLAN-005) | `StatusSheet.swift` (`StatusLine`, `StatusSheet`) | values and callbacks from `TodayView` | V |
 | Settings | `SettingsView.swift`, `NotificationSettingsView.swift`, `SleepSettingsView.swift` | `@Query`, modelContext, store | V |
 | Onboarding | `OnboardingView.swift` | none; sends results back through a callback | V |
@@ -87,8 +92,8 @@ Labels: V = Verified · D = Documented · P = Proposed · U = Unknown. Paths are
 | `AnchorFont` | `Theme/AnchorFont.swift` | Lato that scales with Dynamic Type (`relativeTo:`). Falls back to the system font. | V |
 | `AnchorChrome` / `AnchorTheme` | `Theme/AnchorChrome.swift` | Hairlines, fields, compact actions, view modifiers (`anchorTabRoot`, `anchorSegmentedPicker`), UIKit appearance. | V |
 | `AnchorComponents` | `Theme/AnchorComponents.swift` | The editorial kit: buttons, section headers, rows, time blocks, Now, notices, metrics, detail sheet, empty state, page header, forms. See `docs/design-system.md`. | V |
-| `LaunchMode` | `Utilities/LaunchMode.swift` | `isUITesting`: true only in DEBUG builds launched with `-ui-testing`. `seedsCurrentBlock`: also needs `-ui-testing-current-block`. | V |
-| `UITestFixtures` | `Utilities/UITestFixtures.swift` | DEBUG only. Adds a "Focus block" in progress to the in-memory UI-test store (precondition: `isUITesting`). | V |
+| `LaunchMode` | `Utilities/LaunchMode.swift` | `isUITesting`: true only in DEBUG builds launched with `-ui-testing`. `seedsCurrentBlock`: also needs `-ui-testing-current-block`. `seedsGoalSession`: also needs `-ui-testing-goal-session` (PLAN-006). | V |
+| `UITestFixtures` | `Utilities/UITestFixtures.swift` | DEBUG only. Adds a "Focus block" in progress, or an interview-preparation goal with a mock interview in progress (PLAN-006), to the in-memory UI-test store (precondition: `isUITesting`). | V |
 | `Calendar+Day`, `GymDay`, `TodayGrouping`/`DayPeriod` | `Utilities/` | Day helpers, weekday → split, grouping by morning, day and evening. | V |
 | `DayScopedFlag` | `Utilities/DayScopedFlag.swift` | Legacy day-scoped UserDefaults flags. Only read by the backfill now. | V |
 | `PreviewContainer`, `Haptics` | `Utilities/` | In-memory preview data and haptic feedback. | V |

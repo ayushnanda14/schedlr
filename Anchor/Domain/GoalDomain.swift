@@ -236,3 +236,23 @@ struct GoalWeekProgress: Equatable, Sendable {
         lapsedBlockIDs = sessions.filter { !$0.isCompleted && $0.endAt <= now }.map(\.blockID)
     }
 }
+
+/// Goals whose Today offer you dismissed with "Not now" (P4-D). Stored as
+/// "yyyy-MM-dd|uuid,uuid"; only today's entry counts, so it clears itself the next day.
+enum GoalOfferDismissals {
+    static func dayKey(_ date: Date, calendar: Calendar) -> String {
+        let parts = calendar.dateComponents([.year, .month, .day], from: date)
+        return String(format: "%04d-%02d-%02d", parts.year ?? 0, parts.month ?? 0, parts.day ?? 0)
+    }
+
+    static func dismissed(in stored: String, on date: Date, calendar: Calendar) -> Set<UUID> {
+        let parts = stored.split(separator: "|", maxSplits: 1).map(String.init)
+        guard parts.count == 2, parts[0] == dayKey(date, calendar: calendar) else { return [] }
+        return Set(parts[1].split(separator: ",").compactMap { UUID(uuidString: String($0)) })
+    }
+
+    static func adding(_ goalID: UUID, to stored: String, on date: Date, calendar: Calendar) -> String {
+        let ids = dismissed(in: stored, on: date, calendar: calendar).union([goalID])
+        return dayKey(date, calendar: calendar) + "|" + ids.map(\.uuidString).sorted().joined(separator: ",")
+    }
+}

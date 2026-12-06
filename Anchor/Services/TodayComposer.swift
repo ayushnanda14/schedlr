@@ -14,7 +14,8 @@ struct TodayComposer {
         timeBlocks: [TimeBlock],
         exceptions: [DayException] = [],
         completedTimeBlockIDs: Set<UUID> = [],
-        currentOverride: CurrentActivityOverride? = nil
+        currentOverride: CurrentActivityOverride? = nil,
+        goalTopicTitles: [UUID: String] = [:]
     ) -> TodaySnapshot {
         let activityByID = Dictionary(activities.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         let taskByID = Dictionary(planTasks.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
@@ -23,7 +24,7 @@ struct TodayComposer {
             timeBlocks
                 .filter { $0.startAt < $0.endAt && !completedTimeBlockIDs.contains($0.id) }
                 .map { block in
-                    mapTimelineItem(block: block, activityByID: activityByID, taskByID: taskByID)
+                    mapTimelineItem(block: block, activityByID: activityByID, taskByID: taskByID, topicTitles: goalTopicTitles)
                 }
             + exceptions.filter { $0.startAt < $0.endAt }.map(mapException)
         ).sorted { lhs, rhs in
@@ -75,7 +76,8 @@ struct TodayComposer {
     private func mapTimelineItem(
         block: TimeBlock,
         activityByID: [UUID: Activity],
-        taskByID: [UUID: PlanTask]
+        taskByID: [UUID: PlanTask],
+        topicTitles: [UUID: String] = [:]
     ) -> TodayTimelineItem {
         let itemKind: TodayTimelineItem.Kind
         let title: String
@@ -113,8 +115,19 @@ struct TodayComposer {
             isLocked: block.isLocked,
             timeBlockID: block.id,
             activityID: block.activityID,
-            planTaskID: block.planTaskID
+            planTaskID: block.planTaskID,
+            goalContext: goalContext(block, topicTitles: topicTitles),
+            goalSessionKind: block.goalID == nil ? nil : block.goalSessionKind,
+            goalID: block.goalID
         )
+    }
+
+    /// "Study · Trees and graphs", "Mock interview", or nil for a block that isn't a goal session.
+    private func goalContext(_ block: TimeBlock, topicTitles: [UUID: String]) -> String? {
+        guard block.goalID != nil else { return nil }
+        let parts = [block.goalSessionKind?.displayName, block.goalTopicID.flatMap { topicTitles[$0] }]
+        let text = parts.compactMap { $0 }.joined(separator: " · ")
+        return text.isEmpty ? nil : text
     }
 
     private func mapException(_ exception: DayException) -> TodayTimelineItem {

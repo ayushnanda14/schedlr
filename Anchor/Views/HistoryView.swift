@@ -4,6 +4,8 @@ import Charts
 
 struct HistoryView: View {
     var title = "History"
+    /// Progress shows each goal's week above the history (PLAN-006 step 7).
+    var showsGoals = false
     @Environment(LocalSwiftDataStore.self) private var store
     @State private var range: HistoryRange = .fourWeeks
     @State private var filter: HistoryFilter = .all
@@ -23,6 +25,9 @@ struct HistoryView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: AnchorSpacing.section) {
                 AnchorPageHeader(title: title)
+                if showsGoals {
+                    GoalsProgressSection()
+                }
                 glance(counts: counts)
                 rangePicker
                 heatmap(counts: counts)

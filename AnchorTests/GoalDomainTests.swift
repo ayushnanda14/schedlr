@@ -134,6 +134,22 @@ final class GoalDomainTests: XCTestCase {
         XCTAssertEqual(morning?.end, london.date(from: DateComponents(year: 2026, month: 3, day: 29, hour: 12)))
     }
 
+    func testNotNowLastsUntilTheEndOfTheDay() {
+        let calendar = Self.mondayFirst
+        let morning = calendar.date(from: DateComponents(year: 2026, month: 9, day: 7, hour: 8))!
+        let night = calendar.date(from: DateComponents(year: 2026, month: 9, day: 7, hour: 23, minute: 59))!
+        let tomorrow = calendar.date(from: DateComponents(year: 2026, month: 9, day: 8, hour: 0, minute: 1))!
+        let first = UUID(), second = UUID()
+
+        var stored = GoalOfferDismissals.adding(first, to: "", on: morning, calendar: calendar)
+        stored = GoalOfferDismissals.adding(second, to: stored, on: night, calendar: calendar)
+
+        XCTAssertEqual(GoalOfferDismissals.dismissed(in: stored, on: night, calendar: calendar), [first, second])
+        XCTAssertEqual(GoalOfferDismissals.dismissed(in: stored, on: tomorrow, calendar: calendar), [])
+        XCTAssertEqual(GoalOfferDismissals.adding(first, to: stored, on: tomorrow, calendar: calendar).hasPrefix("2026-09-08|"), true, "Yesterday's entries are dropped")
+        XCTAssertEqual(GoalOfferDismissals.dismissed(in: "garbage", on: night, calendar: calendar), [])
+    }
+
     func testFitnessGoalsAreExercise() {
         XCTAssertEqual(GoalKind.fitness.activityKind, .exercise)
         XCTAssertEqual(GoalKind.interviewPrep.activityKind, .personal)

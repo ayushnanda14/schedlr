@@ -192,6 +192,59 @@ final class GoalRepositoryTests: XCTestCase {
         XCTAssertEqual(LocalSwiftDataStore.preferredTime(forHour: 13), .afternoon)
     }
 
+    // MARK: - Notes and Today (P4-E)
+
+    func testANoteAfterAMockInterviewShowsInTheGoal() throws {
+        let setup = store(at(7, 6))
+        let goal = try setup.createGoal(.interviewPreparation())
+        let block = try session(goal, at(7, 9), in: setup)
+        block.goalSessionKind = .mockInterview
+
+        let later = store(at(7, 11))
+        _ = later.logActivityCompletion(item: item(block))
+        let event = try XCTUnwrap(later.latestActivityEvent(kind: .completed, matching: item(block)))
+        later.setCompletionNote(eventID: event.id, note: "  Explain trade-offs sooner \n")
+
+        let notes = later.sessionNotes(goalID: goal.id)
+        XCTAssertEqual(notes.map(\.note), ["Explain trade-offs sooner"])
+        XCTAssertEqual(notes.first?.kind, .mockInterview)
+
+        later.setCompletionNote(eventID: event.id, note: " ")
+        XCTAssertTrue(later.sessionNotes(goalID: goal.id).isEmpty, "An empty note clears it")
+    }
+
+    func testTodayShowsTheSessionKindAndTopic() throws {
+        let store = store(at(7, 6))
+        let goal = try store.createGoal(.interviewPreparation())
+        let graphs = try XCTUnwrap(store.fetchTopics(goalID: goal.id).first { $0.title == "Trees and graphs" })
+        try session(goal, at(7, 9), topic: graphs.id, in: store)
+        let day = Self.calendar.dateInterval(of: .day, for: at(7, 6))!
+
+        let snapshot = TodayComposer(calendar: Self.calendar).compose(
+            now: at(7, 6),
+            activities: store.fetchActivities(),
+            planTasks: [],
+            timeBlocks: store.fetchTimeBlocks(overlapping: day),
+            goalTopicTitles: store.goalTopicTitles()
+        )
+
+        XCTAssertEqual(snapshot.next?.goalContext, "Study · Trees and graphs")
+        XCTAssertEqual(snapshot.next?.goalSessionKind, .study)
+        XCTAssertEqual(snapshot.next?.title, goal.title)
+    }
+
+    func testMovingAGoalSessionInTodayDoesntRenameTheGoal() throws {
+        let store = store(at(7, 6))
+        let goal = try store.createGoal(GoalDraft(title: "Reading", kind: .learning, weeklySessions: 2, sessionMinutes: 30))
+        let block = try session(goal, at(7, 9), in: store)
+        let coordinator = CaptureCoordinator(repository: store, clock: store.clock)
+
+        _ = try coordinator.update(item: item(block), title: "Trees", day: at(7, 0), startHour: 10, startMinute: 0, durationMinutes: 30)
+
+        XCTAssertEqual(store.activity(id: try XCTUnwrap(goal.activityID))?.title, "Reading")
+        XCTAssertEqual(block.startAt, at(7, 10), "The time still changes")
+    }
+
     // MARK: - Helpers
 
     static var calendar: Calendar { GoalDomainTests.mondayFirst }

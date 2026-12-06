@@ -47,9 +47,15 @@ struct ScheduleItemEditor: View {
         NavigationStack {
             AnchorForm {
                 Section {
-                    TextField("Title", text: $title)
-                        .focused($titleFocused)
-                        .accessibilityIdentifier("schedule.edit.title")
+                    if item.goalID != nil {
+                        // A goal session takes its title from the goal (PLAN-006 review, M1 L1).
+                        LabeledContent("Title", value: title)
+                            .accessibilityHint("Rename the goal in Goals")
+                    } else {
+                        TextField("Title", text: $title)
+                            .focused($titleFocused)
+                            .accessibilityIdentifier("schedule.edit.title")
+                    }
                     DatePicker("Day", selection: $day, displayedComponents: .date)
                         .onChange(of: day) { _, _ in titleFocused = false }
                     if !isException {

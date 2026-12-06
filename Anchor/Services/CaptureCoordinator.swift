@@ -219,7 +219,10 @@ struct CaptureCoordinator {
 
         let warning = conflictMessage(startAt: startAt, endAt: endAt, ignoring: item.timeBlockID)
 
-        if let activityID = item.activityID, let activity = repository.activity(id: activityID) {
+        // A goal session's activity is the goal's own and carries the goal's title, so a
+        // session edit never renames it (PLAN-006 review, M1 L1).
+        let isGoalSession = item.timeBlockID.flatMap { repository.timeBlock(id: $0) }?.goalID != nil
+        if !isGoalSession, let activityID = item.activityID, let activity = repository.activity(id: activityID) {
             repository.updateActivity(activity, title: title)
         }
         if let taskID = item.planTaskID, let task = repository.planTask(id: taskID) {

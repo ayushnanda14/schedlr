@@ -32,6 +32,11 @@ struct TodayTimelineItem: Identifiable, Sendable, Equatable {
         var exceptionID: UUID? = nil
         var isCorrected: Bool = false
         var plannedTitle: String? = nil
+        /// For a goal session (PLAN-006): its kind and topic, e.g. "Revision · Trees and graphs".
+        var goalContext: String? = nil
+        var goalSessionKind: GoalSessionKind? = nil
+        /// The goal a session belongs to. Its title is the goal's, edited in Goals (PLAN-006).
+        var goalID: UUID? = nil
 }
 
 extension TodayTimelineItem {

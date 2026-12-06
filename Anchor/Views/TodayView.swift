@@ -49,6 +49,11 @@ struct TodayView: View {
     @State private var statusItem: TodayTimelineItem?
     /// A follow-up offer after a Now action: add the paused time, or plan what's left.
     @State private var nowOffer: NowOffer?
+    /// A goal session that fits today (PLAN-006, P4-C/P4-D), and the note sheet after a mock interview.
+    @State private var goalOffer: ProposedGoalSession?
+    @State private var noteTarget: SessionNoteTarget?
+    /// Goals whose Today offer you dismissed, as "yyyy-MM-dd|id,id"; only today's entries count.
+    @AppStorage("goalOffer.dismissed") private var dismissedGoalOffers = ""
     private let todayComposer = TodayComposer()
 
     private var profile: UserProfile? { profiles.first }
@@ -132,6 +137,9 @@ struct TodayView: View {
                     onDismiss: { activeProposal = nil }
                 )
             }
+            .sheet(item: $noteTarget) { target in
+                SessionNoteSheet(eventID: target.id, title: target.title)
+            }
             .sheet(item: $editingSuggestion) { suggestion in
                 let coordinator = SuggestionCoordinator(store: store)
                 let prefs = coordinator.notificationPreferences()
@@ -183,6 +191,8 @@ struct TodayView: View {
                 if phase == .active {
                     resetLateNightIfNeeded()
                     refreshNotifications()
+                    // Only the goal offer: the replan proposal keeps its PLAN-005 refresh points.
+                    refreshGoalOffer()
                     refreshSuggestion()
                     // Permission may have changed in iOS Settings.
                     loadNotificationStatus()
@@ -373,6 +383,17 @@ struct TodayView: View {
                 previewProposal = activeProposal
             }
             .accessibilityIdentifier("proposal.notice")
+        } else if let goalOffer {
+            AnchorNotice(
+                systemImage: "target",
+                message: goalOfferMessage(goalOffer),
+                tone: .accent,
+                secondaryActionTitle: "Not now",
+                secondaryAction: { dismissGoalOffer(goalOffer) },
+                actionTitle: "Add",
+                action: { acceptGoalOffer(goalOffer) }
+            )
+            .accessibilityIdentifier("today.goalOffer")
         } else if let evidenceSuggestion {
             AnchorNotice(systemImage: "lightbulb", message: evidenceSuggestion.title, tone: .accent, actionTitle: "Review") {
                 showEvidenceDetail = true
@@ -444,7 +465,7 @@ struct TodayView: View {
     private func nowItem(_ item: TodayTimelineItem, now: Date) -> some View {
         AnchorNowCard(
             title: item.title,
-            timeRange: [timeRangeText(item) ?? item.detail, remainingCopy(for: item)].compactMap { $0 }.joined(separator: " · "),
+            timeRange: [item.goalContext, timeRangeText(item) ?? item.detail, remainingCopy(for: item)].compactMap { $0 }.joined(separator: " · "),
             progress: item.progress(at: now)
         ) {
             if item.timeBlockID != nil, item.kind != .buffer {
@@ -507,7 +528,8 @@ struct TodayView: View {
             AnchorTimeBlockRow(
                 time: item.startAt?.formatted(date: .omitted, time: .shortened) ?? "Any time",
                 title: item.title,
-                detail: item.durationMinutes.map(TodayFormat.duration(minutes:)) ?? item.detail,
+                detail: [item.durationMinutes.map(TodayFormat.duration(minutes:)) ?? item.detail, item.goalContext]
+                    .compactMap { $0 }.joined(separator: " · "),
                 state: state
             ) {
                 if item.kind == .dayException {
@@ -597,7 +619,8 @@ struct TodayView: View {
             timeBlocks: blocks,
             exceptions: exceptions,
             completedTimeBlockIDs: store.completedTimeBlockIDs(on: now),
-            currentOverride: store.currentActivityOverride(for: nil)
+            currentOverride: store.currentActivityOverride(for: nil),
+            goalTopicTitles: store.goalTopicTitles()
         )
     }
 
@@ -638,7 +661,11 @@ struct TodayView: View {
         captureNotice = nil
         if result == .completed, let event = store.latestActivityEvent(kind: .completed, matching: item) {
             undoCoordinator.register(UndoToken(message: "Marked complete", kind: .activityEvent(event.id)))
+            if item.goalSessionKind == .mockInterview {
+                noteTarget = SessionNoteTarget(id: event.id, title: item.title)
+            }
         }
+        refreshGoalOffer()
     }
 
     private func correctCurrent(_ item: TodayTimelineItem, _ actual: CurrentActivityKind) {
@@ -782,7 +809,58 @@ struct TodayView: View {
         Haptics.light()
     }
 
+    // MARK: - Goal offer (PLAN-006)
+
+    private func refreshGoalOffer() {
+        guard let profile, profile.currentMode != .away else {
+            goalOffer = nil
+            return
+        }
+        goalOffer = GoalCoordinator(store: store).todayOffer(now: store.clock.now, excluding: dismissedGoalIDsToday)
+    }
+
+    private func goalOfferMessage(_ offer: ProposedGoalSession) -> String {
+        let minutes = Int(offer.endAt.timeIntervalSince(offer.startAt) / 60)
+        let time = offer.startAt.formatted(date: .omitted, time: .shortened)
+        return "\(TodayFormat.duration(minutes: minutes)) of \(offer.title) fits at \(time). Add it?"
+    }
+
+    private func acceptGoalOffer(_ shown: ProposedGoalSession) {
+        // The offer may have been on screen for hours; plan it again from now and only add it
+        // if the same goal still has a slot today (PLAN-006 review).
+        let coordinator = GoalCoordinator(store: store)
+        guard let offer = coordinator.todayOffer(now: store.clock.now, excluding: dismissedGoalIDsToday),
+              offer.goalID == shown.goalID, offer.startAt == shown.startAt else {
+            refreshGoalOffer()
+            captureNotice = "Your day changed, so nothing was added. Check the new suggestion."
+            return
+        }
+        goalOffer = nil
+        do {
+            let created = try coordinator.apply(GoalWeekPlan(sessions: [offer], unfit: [:]))
+            undoCoordinator.register(UndoToken(message: "Added \(offer.title) at \(offer.startAt.formatted(date: .omitted, time: .shortened))", kind: .goalSessions(created)))
+            captureNotice = nil
+            Haptics.light()
+        } catch {
+            captureNotice = "Couldn't add the session. Nothing was changed."
+        }
+        refreshProposal()
+    }
+
+    /// "Not now" hides this goal's offer until tomorrow; ignoring it is fine too.
+    private func dismissGoalOffer(_ offer: ProposedGoalSession) {
+        dismissedGoalOffers = GoalOfferDismissals.adding(
+            offer.goalID, to: dismissedGoalOffers, on: store.clock.now, calendar: store.clock.calendar
+        )
+        refreshGoalOffer()
+    }
+
+    private var dismissedGoalIDsToday: Set<UUID> {
+        GoalOfferDismissals.dismissed(in: dismissedGoalOffers, on: store.clock.now, calendar: store.clock.calendar)
+    }
+
     private func refreshProposal() {
+        refreshGoalOffer()
         guard let profile, profile.currentMode != .away else {
             activeProposal = nil
             return
@@ -919,4 +997,10 @@ struct TodayBottomBar: View {
 #Preview {
     TodayView()
         .anchorPreview()
+}
+
+/// The completion a session note is written against (PLAN-006, P4-E).
+struct SessionNoteTarget: Identifiable {
+    var id: UUID
+    var title: String
 }

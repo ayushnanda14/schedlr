@@ -52,6 +52,26 @@ struct GoalCoordinator {
         return created
     }
 
+    /// One session Today can offer (P4-C/P4-D): for the first goal, in your order, that is
+    /// behind this week, has no session today yet, allows Today offers and isn't in `excluded`
+    /// (dismissed today), the first free slot today. A session missed earlier in the week is
+    /// recovered this way, once a day at most; nothing piles up.
+    func todayOffer(now: Date, excluding excluded: Set<UUID> = []) -> ProposedGoalSession? {
+        let calendar = store.clock.calendar
+        let today = calendar.startOfDay(for: now)
+        guard let day = days(from: now).first(where: { $0.day == today }) else { return nil }
+        for goal in store.fetchGoals() where goal.todayOffersEnabled && !excluded.contains(goal.id) {
+            if let target = goal.targetDate, calendar.startOfDay(for: target) < today { continue }
+            var request = request(for: goal, now: now)
+            guard request.sessionsToPlan > 0, !request.daysWithSession.contains(today) else { continue }
+            request.sessionsToPlan = 1
+            if let session = planner.plan(goals: [request], days: [day]).sessions.first {
+                return session
+            }
+        }
+        return nil
+    }
+
     /// Removes the blocks `apply` created.
     func undo(createdBlockIDs: [UUID]) {
         for id in createdBlockIDs {

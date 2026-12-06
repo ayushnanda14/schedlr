@@ -40,6 +40,9 @@ struct RootView: View {
                 if LaunchMode.seedsCurrentBlock, let store {
                     UITestFixtures.addCurrentBlock(store: store)
                 }
+                if let kind = LaunchMode.seededGoalSessionKind, let store {
+                    UITestFixtures.addCurrentGoalSession(store: store, kind: kind)
+                }
                 #endif
             }
             showOnboarding = profiles.isEmpty

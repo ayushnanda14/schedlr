@@ -1,10 +1,11 @@
 import SwiftUI
 import SwiftData
 
-/// The four tabs (PLAN-001 D-06): Today · Plan · Progress · Settings.
+/// The tabs (PLAN-001 D-06, PLAN-006 step 5): Today · Plan · Goals · Progress · Settings.
 enum AppTab: Hashable {
     case today
     case plan
+    case goals
     case progress
     case settings
 }
@@ -55,6 +56,13 @@ struct ContentView: View {
                 }
             }
             .accessibilityIdentifier(AnchorAID.tabPlan)
+
+            Tab("Goals", systemImage: "target", value: AppTab.goals) {
+                NavigationStack {
+                    GoalsHomeView()
+                }
+            }
+            .accessibilityIdentifier(AnchorAID.tabGoals)
 
             Tab("Progress", systemImage: "chart.line.uptrend.xyaxis", value: AppTab.progress) {
                 NavigationStack {

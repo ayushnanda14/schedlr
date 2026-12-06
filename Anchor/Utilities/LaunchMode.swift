@@ -23,4 +23,18 @@ enum LaunchMode {
         false
         #endif
     }
+
+    /// `-ui-testing-goal-session <study|mockInterview>` (with `-ui-testing`): adds an
+    /// interview-preparation goal with that kind of session in progress now (PLAN-006).
+    /// In-memory store only.
+    static var seededGoalSessionKind: GoalSessionKind? {
+        #if DEBUG
+        let arguments = ProcessInfo.processInfo.arguments
+        guard isUITesting, let index = arguments.firstIndex(of: "-ui-testing-goal-session"),
+              arguments.indices.contains(index + 1) else { return nil }
+        return GoalSessionKind(rawValue: arguments[index + 1])
+        #else
+        nil
+        #endif
+    }
 }

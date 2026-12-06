@@ -115,6 +115,7 @@ enum AnchorAID {
     static let todayAdd = "today.add"
     static let tabToday = "tab.today"
     static let tabPlan = "tab.plan"
+    static let tabGoals = "tab.goals"
     static let tabProgress = "tab.progress"
     static let tabSettings = "tab.settings"
     static let planWorkout = "plan.workout"
