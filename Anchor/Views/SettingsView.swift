@@ -20,7 +20,7 @@ struct SettingsView: View {
 
     var body: some View {
         NavigationStack {
-            Form {
+            AnchorForm {
                 if let profile {
                     profileSection(profile)
                     targetsSection(profile)
@@ -31,15 +31,13 @@ struct SettingsView: View {
                 cadenceSection
                 notificationsSection
                 #if DEBUG
-                Section("Debug") {
+                AnchorFormSection("Debug") {
                     NavigationLink("Design gallery") { ComponentGallery() }
                 }
                 #endif
             }
             .navigationTitle("Settings")
             .anchorTabRoot()
-            .scrollContentBackground(.hidden)
-            .background(AnchorScreenBackground())
             .toolbarBackground(AnchorColor.background, for: .navigationBar)
             .onAppear {
                 NotificationScheduler.ensurePreferences(in: modelContext)
@@ -49,7 +47,7 @@ struct SettingsView: View {
     }
 
     private func profileSection(_ profile: UserProfile) -> some View {
-        Section("Profile") {
+        AnchorFormSection("Profile") {
             numberRow("Weight (kg)", value: Binding(
                 get: { profile.weightKg },
                 set: { profile.weightKg = $0; save(profile) }
@@ -82,14 +80,14 @@ struct SettingsView: View {
     }
 
     private func targetsSection(_ profile: UserProfile) -> some View {
-        Section("Computed targets") {
+        AnchorFormSection("Computed targets") {
             LabeledContent("Protein", value: String(format: "%.0f g", NutritionMath.proteinTargetG(weightKg: profile.weightKg)))
             LabeledContent("Calories", value: String(format: "%.0f kcal", NutritionMath.calorieTarget(profile: profile)))
         }
     }
 
     private func modeSection(_ profile: UserProfile) -> some View {
-        Section("Mode") {
+        AnchorFormSection("Mode") {
             Picker("Mode", selection: Binding(
                 get: { profile.currentMode },
                 set: { profile.currentMode = $0; save(profile); refreshNotifications() }
@@ -103,7 +101,7 @@ struct SettingsView: View {
     }
 
     private var gymScheduleSection: some View {
-        Section("Gym schedule") {
+        AnchorFormSection("Gym schedule") {
             ForEach(sortedSchedule, id: \.persistentModelID) { day in
                 Picker(weekdayName(day.weekday), selection: Binding(
                     get: { day.splitDay },
@@ -118,7 +116,7 @@ struct SettingsView: View {
     }
 
     private var cadenceSection: some View {
-        Section("Periodic tasks") {
+        AnchorFormSection("Periodic tasks") {
             ForEach(periodicTasks, id: \.persistentModelID) { task in
                 VStack(alignment: .leading, spacing: 8) {
                     TextField("Title", text: Binding(
@@ -143,7 +141,7 @@ struct SettingsView: View {
     }
 
     private var notificationsSection: some View {
-        Section("Notifications") {
+        AnchorFormSection("Notifications") {
             NavigationLink {
                 NotificationSettingsView()
             } label: {
@@ -151,8 +149,8 @@ struct SettingsView: View {
                     Text("Quiet hours and reminder types")
                     if let prefs {
                         Text(notificationSummary(prefs))
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
+                            .font(AnchorFont.footnote)
+                            .foregroundStyle(AnchorColor.textSecondary)
                     }
                 }
             }

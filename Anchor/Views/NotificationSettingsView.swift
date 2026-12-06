@@ -12,22 +12,20 @@ struct NotificationSettingsView: View {
     private var prefs: NotificationPreferences? { preferences.first }
 
     var body: some View {
-        Form {
+        AnchorForm {
             statusSection
             if let prefs {
                 quietHoursSection(prefs)
                 remindersSection(prefs)
             }
-            Section {
+            AnchorFormSection {
                 Text("Local reminders only. Gym, movement, and task pings pause in Away mode. Bedtime still fires. Quiet hours delay other reminders instead of stacking them.")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .font(AnchorFont.footnote)
+                    .foregroundStyle(AnchorColor.textSecondary)
             }
         }
         .navigationTitle("Notifications")
         .navigationBarTitleDisplayMode(.inline)
-        .scrollContentBackground(.hidden)
-        .background(AnchorScreenBackground())
         .toolbarBackground(AnchorColor.background, for: .navigationBar)
         .onAppear {
             NotificationScheduler.ensurePreferences(in: modelContext)
@@ -43,13 +41,13 @@ struct NotificationSettingsView: View {
 
     @ViewBuilder
     private var statusSection: some View {
-        Section("Status") {
+        AnchorFormSection("Status") {
             if let status {
                 VStack(alignment: .leading, spacing: AnchorSpacing.xs) {
                     Text(statusTitle(status.state))
                     Text(statusDetail(status))
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
+                        .font(AnchorFont.footnote)
+                        .foregroundStyle(AnchorColor.textSecondary)
                 }
                 .accessibilityElement(children: .combine)
                 switch status.state {
@@ -71,7 +69,7 @@ struct NotificationSettingsView: View {
                 }
             } else {
                 Text("Checking…")
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(AnchorColor.textSecondary)
             }
         }
     }
@@ -104,7 +102,7 @@ struct NotificationSettingsView: View {
     }
 
     private func quietHoursSection(_ prefs: NotificationPreferences) -> some View {
-        Section("Quiet hours") {
+        AnchorFormSection("Quiet hours") {
             Toggle("Pause gym, movement, and task pings", isOn: boolBinding(\.quietHoursEnabled, on: prefs))
             if prefs.quietHoursEnabled {
                 DatePicker(
@@ -128,7 +126,7 @@ struct NotificationSettingsView: View {
     }
 
     private func remindersSection(_ prefs: NotificationPreferences) -> some View {
-        Section("Reminder types") {
+        AnchorFormSection("Reminder types") {
             Toggle("Gym day", isOn: boolBinding(\.gymEnabled, on: prefs))
             if prefs.gymEnabled {
                 DatePicker(

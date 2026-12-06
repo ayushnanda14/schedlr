@@ -321,6 +321,18 @@ This phase changes **appearance, layout and navigation only**. Data and behavior
     - Dark mode and large text for these screens (step 8 QA).
   - **Seen, not changed:** Nutrition's field shows the profile weight (85.0), but Progress shows "–" until a weigh-in is logged. Profile weight isn't a weigh-in, so the glance doesn't invent one.
 
+- 2026-12-06, step 6, area 3 (Settings, Notifications, Insights):
+  - **Kit:**
+    - New `AnchorForm`: a native `Form` whose rows sit on the page background with hairline separators, with no white inset cards.
+    - New `AnchorFormSection`: a tracked section label and a quiet footer.
+  - **Screens:** Settings, Notifications and Insights use them. Leftover system caption styles now use the Lato tokens.
+  - **Controls:** steppers, pickers, toggles and the segmented mode control are unchanged and native.
+  - **Logic:** none changed.
+  - **Validation:**
+    - Tests: 177, 1 skipped, 2 failures (TD-012 only).
+    - Settings checked in the simulator, light mode.
+    - Notifications and Insights not checked by screenshot (step 8 QA).
+
 ## Outcome
 
 _(filled at Done)_

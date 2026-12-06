@@ -559,6 +559,54 @@ extension AnchorPageHeader where Accessory == EmptyView {
     }
 }
 
+// MARK: - Settings-style forms
+
+/// A native `Form` in the editorial style: rows sit on the page background (no white cards)
+/// with hairline separators. Controls stay native for accessibility and familiarity.
+struct AnchorForm<Content: View>: View {
+    @ViewBuilder var content: () -> Content
+
+    var body: some View {
+        Form {
+            Group { content() }
+                .listRowBackground(AnchorColor.background)
+                .listRowSeparatorTint(AnchorColor.border)
+        }
+        .scrollContentBackground(.hidden)
+        .background(AnchorScreenBackground())
+        .listSectionSpacing(AnchorSpacing.lg)
+    }
+}
+
+/// A form section with the tracked section label and an optional quiet footer.
+struct AnchorFormSection<Content: View>: View {
+    var title: String?
+    var footer: String?
+    @ViewBuilder var content: () -> Content
+
+    init(_ title: String? = nil, footer: String? = nil, @ViewBuilder content: @escaping () -> Content) {
+        self.title = title
+        self.footer = footer
+        self.content = content
+    }
+
+    var body: some View {
+        Section {
+            content()
+        } header: {
+            if let title {
+                AnchorSectionHeader(title: title)
+            }
+        } footer: {
+            if let footer {
+                Text(footer)
+                    .font(AnchorFont.footnote)
+                    .foregroundStyle(AnchorColor.textSecondary)
+            }
+        }
+    }
+}
+
 // MARK: - Empty state
 
 /// What a screen or section shows when it has nothing yet: a short title, one sentence on

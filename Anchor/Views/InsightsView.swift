@@ -21,13 +21,11 @@ struct InsightsView: View {
     }
 
     var body: some View {
-        Form {
+        AnchorForm {
             observationsSection
             preferencesSection
             typesSection
         }
-        .scrollContentBackground(.hidden)
-        .background(AnchorScreenBackground())
         .navigationTitle("Insights")
         .navigationBarTitleDisplayMode(.inline)
         .onAppear {
@@ -50,12 +48,13 @@ struct InsightsView: View {
         Section {
             if observations.isEmpty {
                 Text("No repeating patterns yet. Anchor only suggests after enough local evidence.")
-                    .foregroundStyle(.secondary)
+                    .font(AnchorFont.subheadline)
+                    .foregroundStyle(AnchorColor.textSecondary)
             } else {
                 ForEach(observations) { observation in
                     VStack(alignment: .leading, spacing: 4) {
                         Text(observation.kind.displayName)
-                            .font(AnchorFont.bodyEmphasized)
+                            .font(AnchorFont.body)
                             .foregroundStyle(AnchorColor.textPrimary)
                         Text(observation.reason)
                             .font(AnchorFont.subheadline)
@@ -68,9 +67,11 @@ struct InsightsView: View {
                 }
             }
         } header: {
-            Text("Current evidence")
+            AnchorSectionHeader(title: "Current evidence")
         } footer: {
             Text("These are facts from your local history, not labels about who you are.")
+                .font(AnchorFont.footnote)
+                .foregroundStyle(AnchorColor.textSecondary)
         }
     }
 
@@ -79,12 +80,13 @@ struct InsightsView: View {
         Section {
             if preferences.isEmpty {
                 Text("No accepted experiments yet.")
-                    .foregroundStyle(.secondary)
+                    .font(AnchorFont.subheadline)
+                    .foregroundStyle(AnchorColor.textSecondary)
             } else {
                 ForEach(preferences, id: \.persistentModelID) { preference in
                     VStack(alignment: .leading, spacing: 8) {
                         Text(preference.key.displayName)
-                            .font(AnchorFont.bodyEmphasized)
+                            .font(AnchorFont.body)
                             .foregroundStyle(AnchorColor.textPrimary)
                         if !preference.explanation.isEmpty {
                             Text(preference.explanation)
@@ -107,9 +109,11 @@ struct InsightsView: View {
                 .accessibilityIdentifier("insights.resetAll")
             }
         } header: {
-            Text("Learned assumptions")
+            AnchorSectionHeader(title: "Learned assumptions")
         } footer: {
             Text("Manual settings always win. Resetting forgets an experiment without changing the rest of your day.")
+                .font(AnchorFont.footnote)
+                .foregroundStyle(AnchorColor.textSecondary)
         }
     }
 
@@ -128,9 +132,11 @@ struct InsightsView: View {
                 set: { typePrefs.repeatedSnoozeEnabled = $0; coordinator.persistSuggestionPreferences() }
             ))
         } header: {
-            Text("Suggestion types")
+            AnchorSectionHeader(title: "Suggestion types")
         } footer: {
             Text("Turn a type off to stop that experiment from appearing on Today.")
+                .font(AnchorFont.footnote)
+                .foregroundStyle(AnchorColor.textSecondary)
         }
     }
 }
