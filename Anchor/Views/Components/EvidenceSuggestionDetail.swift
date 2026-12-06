@@ -48,6 +48,5 @@ struct EvidenceSuggestionDetail: View {
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .accessibilityIdentifier("evidence.card")
     }
 }

@@ -43,6 +43,9 @@ struct RootView: View {
                 if let kind = LaunchMode.seededGoalSessionKind, let store {
                     UITestFixtures.addCurrentGoalSession(store: store, kind: kind)
                 }
+                if LaunchMode.seedsOverrunningGoal, let store {
+                    UITestFixtures.addOverrunningGoal(store: store)
+                }
                 #endif
             }
             showOnboarding = profiles.isEmpty

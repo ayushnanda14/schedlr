@@ -39,5 +39,36 @@ enum UITestFixtures {
             goalSessionKind: kind
         ))
     }
+
+    static let overrunGoalTitle = "Study"
+
+    /// A 60-minute Study goal whose sessions on the last five mornings each needed 30 more
+    /// minutes (Add time, then Done), so the sessions-running-over pattern applies (PLAN-008).
+    /// Today offers are off, so the goal offer doesn't take the suggestion's place.
+    static func addOverrunningGoal(store: LocalSwiftDataStore) {
+        precondition(LaunchMode.isUITesting, "Fixtures are only for the in-memory UI test store")
+        let calendar = store.clock.calendar
+        let today = calendar.startOfDay(for: store.clock.now)
+        let goal = Goal(title: overrunGoalTitle, kind: .learning, weeklySessions: 5, sessionMinutes: 60, preferredTime: .morning)
+        goal.todayOffersEnabled = false
+        store.context.insert(goal)
+        for daysAgo in 1...5 {
+            guard let day = calendar.date(byAdding: .day, value: -daysAgo, to: today),
+                  let start = calendar.date(bySettingHour: 9, minute: 0, second: 0, of: day) else { continue }
+            let plannedEnd = start.addingTimeInterval(60 * 60)
+            let end = plannedEnd.addingTimeInterval(30 * 60)
+            let block = TimeBlock(startAt: start, endAt: end, kind: .task, goalID: goal.id, createdAt: start)
+            store.context.insert(block)
+            store.context.insert(ScheduleChangeEvent(
+                timeBlockID: block.id, kind: .resized, beforeStartAt: start, beforeEndAt: plannedEnd,
+                afterStartAt: start, afterEndAt: end, reason: NowActions.extendedReason, createdAt: plannedEnd
+            ))
+            store.context.insert(ActivityCompletionEvent(
+                kind: .completed, timeBlockID: block.id, plannedTitle: overrunGoalTitle,
+                actualTitle: overrunGoalTitle, occurredAt: end
+            ))
+        }
+        store.context.saveLogged()
+    }
 }
 #endif

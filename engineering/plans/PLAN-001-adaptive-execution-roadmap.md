@@ -145,6 +145,7 @@ Depends on spikes S-1 to S-3 and on D-01 to D-03.
   - which reminders lead to action
 - Suggestions stay **proposals with evidence**. That fits `docs/smart-scheduling.md` autonomy levels 1–2.
 - Optional LLM only behind an interface and off by default (D-07).
+- **Status (2026-12-07):** implemented by PLAN-008 (four local patterns, schema V5, no LLM); on branch `phase-6-execution-intelligence`, not merged.
 
 ### Spikes (research only, no app code; can start immediately)
 - **S-1 Teams access:**

@@ -248,6 +248,21 @@ final class ExecutionIntelligenceTests: XCTestCase {
         XCTAssertEqual(fitness.preferredTime, .morning)
     }
 
+    func testAnEditedValueIsAppliedButNeverAnotherGoal() throws {
+        let (store, context) = try makeStore()
+        let goal = insertOverrunningGoal(context)
+        let coordinator = SuggestionCoordinator(store: store)
+        let suggestion = try XCTUnwrap(coordinator.evaluate())
+        let otherGoal = SuggestionCoordinator.sameTarget(
+            .goalSessionMinutes(goalID: UUID(), goalTitle: "Other", from: 60, to: 120), suggestion.subject)
+        XCTAssertFalse(otherGoal)
+        let token = coordinator.accept(suggestion, editedSubject:
+            .goalSessionMinutes(goalID: goal.id, goalTitle: "Study", from: 60, to: 75))
+        XCTAssertEqual(goal.sessionMinutes, 75)
+        coordinator.undoAccept(suggestionID: learnedID(token))
+        XCTAssertEqual(goal.sessionMinutes, 60)
+    }
+
     func testUndoKeepsAChangeYouMadeYourselfSince() throws {
         let (store, context) = try makeStore()
         let goal = insertOverrunningGoal(context)

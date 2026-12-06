@@ -255,6 +255,61 @@ final class AnchorUITests: XCTestCase {
         XCTAssertEqual(toggle.value as? String, "0")
     }
 
+    /// PLAN-008: a goal whose sessions keep running over gets one suggestion; Edit changes the
+    /// proposed length, and Undo puts the goal back.
+    func testEditAndUndoASuggestionForLongerSessions() {
+        app.terminate()
+        app.launchArguments = ["-ui-testing", "-ui-testing-overrun"]
+        app.launch()
+        finishOnboardingIfShown()
+
+        let before = studyTarget()
+        XCTAssertTrue(before.contains("a week"), "Reads the goal's target line")
+
+        app.tabBars.buttons["Today"].tap()
+        // A goal offer outranks a suggestion; early in the day the seeded Fitness goal makes one.
+        let offer = app.otherElements["today.goalOffer"]
+        if offer.waitForExistence(timeout: 3) { offer.buttons["Not now"].tap() }
+        let notice = app.staticTexts["Plan longer Study sessions?"]
+        XCTAssertTrue(notice.waitForExistence(timeout: 10), "Today should suggest longer Study sessions")
+        app.buttons["Review"].tap()
+        let edit = app.buttons["evidence.edit"]
+        XCTAssertTrue(edit.waitForExistence(timeout: 5))
+        edit.tap()
+        let shorter = app.buttons["evidence.edit.sessionMinutes-Decrement"]
+        XCTAssertTrue(shorter.waitForExistence(timeout: 5))
+        XCTAssertTrue(shorter.label.contains("90 min"), "Proposes 90 min")
+        shorter.tap()
+        XCTAssertTrue(shorter.label.contains("75 min"))
+        app.buttons["evidence.edit.save"].tap()
+        let banner = app.descendants(matching: .any)["undo.banner"]
+        XCTAssertTrue(banner.waitForExistence(timeout: 5))
+
+        let edited = studyTarget()
+        XCTAssertNotEqual(edited, before, "The goal's session length changed")
+        XCTAssertFalse(edited.contains("1 h 30"), "Your edited length, not the proposed one")
+
+        app.tabBars.buttons["Today"].tap()
+        XCTAssertTrue(banner.waitForExistence(timeout: 5))
+        banner.buttons["Undo"].tap()
+        XCTAssertEqual(studyTarget(), before, "Undo put it back")
+    }
+
+    /// The Study goal's "5 × 1 h a week · Mornings" line, read from its detail screen.
+    private func studyTarget() -> String {
+        let goalsTab = app.tabBars.buttons["Goals"]
+        XCTAssertTrue(goalsTab.waitForExistence(timeout: 10))
+        goalsTab.tap()
+        let row = app.buttons["goals.row.Study"]
+        XCTAssertTrue(row.waitForExistence(timeout: 5))
+        row.tap()
+        let target = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", " a week")).firstMatch
+        XCTAssertTrue(target.waitForExistence(timeout: 5))
+        let text = target.label
+        app.navigationBars.buttons.element(boundBy: 0).tap()
+        return text
+    }
+
     // MARK: - Helpers
 
     /// Setup's last step is the alarm offer (PLAN-007); tests answer Not now, so nothing prompts.

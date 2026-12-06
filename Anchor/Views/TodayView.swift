@@ -42,6 +42,7 @@ struct TodayView: View {
     @State private var previewProposal: PlanProposal?
     @State private var evidenceSuggestion: RoutineSuggestion?
     @State private var editingSuggestion: RoutineSuggestion?
+    @State private var showNotificationSettings = false
     @State private var notificationStatus: NotificationStatus?
     @State private var showEvidenceDetail = false
     @State private var showGlanceDetail = false
@@ -134,6 +135,9 @@ struct TodayView: View {
             .scrollDismissesKeyboard(.interactively)
             .anchorScreen()
             .toolbar(.hidden, for: .navigationBar)
+            .navigationDestination(isPresented: $showNotificationSettings) {
+                NotificationSettingsView()
+            }
             .sheet(isPresented: Bindable(capture).showCapture) {
                 QuickCaptureSheet(store: store) { confirmation in
                     handleScheduleMutation(confirmation)
@@ -176,7 +180,11 @@ struct TodayView: View {
                         )
                         editingSuggestion = nil
                     },
-                    onCancel: { editingSuggestion = nil }
+                    onCancel: { editingSuggestion = nil },
+                    onSaveSubject: { subject in
+                        acceptSuggestion(suggestion, editedSubject: subject)
+                        editingSuggestion = nil
+                    }
                 )
             }
             .anchorDetailSheet(isPresented: $showBriefing, title: "Morning briefing") {
@@ -195,7 +203,12 @@ struct TodayView: View {
                         },
                         onEdit: {
                             showEvidenceDetail = false
-                            editingSuggestion = evidenceSuggestion
+                            // Reminder types are edited where they live (PLAN-008).
+                            if case .reminderKind = evidenceSuggestion.subject {
+                                showNotificationSettings = true
+                            } else {
+                                editingSuggestion = evidenceSuggestion
+                            }
                         },
                         onDismiss: {
                             showEvidenceDetail = false
@@ -215,6 +228,8 @@ struct TodayView: View {
             }
             .onChange(of: deepLinks?.briefingRequested) { _, _ in consumeBriefingRequest() }
             .onChange(of: profiles.isEmpty) { _, _ in
+                // First launch: Today appeared before setup created the profile.
+                refreshSuggestion()
                 refreshMorning()
                 consumeBriefingRequest()
             }
@@ -999,13 +1014,21 @@ struct TodayView: View {
     private func acceptSuggestion(
         _ suggestion: RoutineSuggestion,
         editedGymHour: Int? = nil,
-        editedSnoozeMinutes: Int? = nil
+        editedSnoozeMinutes: Int? = nil,
+        editedSubject: ObservationSubject? = nil
     ) {
         let token = SuggestionCoordinator(store: store).accept(
             suggestion,
             editedGymHour: editedGymHour,
-            editedSnoozeMinutes: editedSnoozeMinutes
+            editedSnoozeMinutes: editedSnoozeMinutes,
+            editedSubject: editedSubject
         )
+        if SuggestionCoordinator.changedNothing(token) {
+            // Nothing to undo: say so instead of offering Undo.
+            evidenceSuggestion = nil
+            captureNotice = token.message
+            return
+        }
         undoCoordinator.register(token)
         captureNotice = nil
         evidenceSuggestion = nil

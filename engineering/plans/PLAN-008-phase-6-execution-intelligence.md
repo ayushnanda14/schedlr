@@ -1,6 +1,6 @@
 # PLAN-008: Phase 6 — Execution intelligence
 
-- **Status:** In progress (M1)
+- **Status:** Implemented (M1, M2); your end-of-phase review and the merge are pending
 - **Created:** 2026-12-06
 - **Approved:** 2026-12-06, by you: "Approve, start M1" (P6-A…P6-F with the recommendations; to revisit before merge). Branch `phase-6-execution-intelligence` from local `main`.
 - **Related:**
@@ -124,6 +124,17 @@ Two milestones, as in PLAN-007. Lean working mode: targeted tests per step, one 
     4. Only deliveries the app saw are recorded, so reminders cleared before the app ran are missing: the ignored-reminders pattern can only under-count.
   - Targeted tests: `ExecutionIntelligenceTests` (24), `ObservationEngineTests`, `SuggestionCoordinatorTests`, `SchemaMigrationTests` (15) pass. Full suite after the fixes: 391 tests (387 passed, 2 skipped: the fixture generator and `testQuickCaptureAddsABlock`, which skips itself late in the evening; 2 failed: the known TD-012 `CaptureInterpreterTests`).
   - M1 adds no screens beyond what existed: the new suggestions use today's suggestion card and sheet, which shows the proposed change as is. M2 brings Edit into the goal or Notifications and the four switches in Insights.
+- 2026-12-07, M2 steps 4–7 implemented (you said: "Start M2"):
+  - **Today:** for a goal suggestion, Edit adjusts the value in the sheet (session length: stepper in 15-minute steps up to 4 h; best time: part of day). `SuggestionCoordinator.accept(_:editedSubject:)` applies it only to the same goal or reminder type, and logs the response as Edited. For a reminder suggestion, Edit opens Notifications. A no-op Accept shows "Already set that way. Nothing changed." instead of Undo.
+  - **Insights:** four switches (Sessions running over, Best time of day, Workouts after late work, Ignored reminders); the reset-all warning now says goal times and reminder settings go back too, unless you've changed them since.
+  - **UI test** `testEditAndUndoASuggestionForLongerSessions` with seeded data (`-ui-testing-overrun`: a 60-min Study goal whose last 5 sessions each got 30 min more). It edits 90 → 75 min, checks the goal's line changed, then Undo restores it. It found that the detail sheet's Try it / Edit / Dismiss buttons had lost their identifiers to the card's own: fixed (the card identifier was unused). Early in the day a goal offer outranks the suggestion (existing order), so the test answers Not now to it first.
+  - **Reviewer agent (sonnet):** no high or medium findings. Fixed: the length stepper could start outside its range when a goal's length wasn't a quarter hour, or go past 4 h; it now runs from the proposal (or current + 15) to 4 h.
+  - Simulator, dark mode: suggestion, detail, length editor and the Insights switches look right. AX5 and VoiceOver not checked (left for the device pass).
+  - Full suite: 393 tests (390 passed, 1 skipped: the fixture generator; 2 failed: the known TD-012 `CaptureInterpreterTests`). After the stepper fix, `ExecutionIntelligenceTests` (25) and the UI test pass again.
+  - **Also for your review at the end:**
+    5. Edit adjusts the value in the sheet rather than opening the goal editor (the plan said "opens the goal editor"): one place, and Undo stays exact. Reminder suggestions do open Notifications.
+    6. The suggestion sheet is titled "Experiment" / "Edit experiment" for every kind, including these patterns (existing copy since PLAN-004). A neutral "Suggestion" may read better.
+    7. If you change a goal's length yourself while a suggestion is showing, its "Now X min" line is stale until Today refreshes; Accept still sets the proposed value.
 
 ## Outcome
 

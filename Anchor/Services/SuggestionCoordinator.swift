@@ -39,11 +39,15 @@ struct SuggestionCoordinator {
         _ suggestion: RoutineSuggestion,
         editedGymHour: Int? = nil,
         editedGymMinute: Int? = nil,
-        editedSnoozeMinutes: Int? = nil
+        editedSnoozeMinutes: Int? = nil,
+        editedSubject: ObservationSubject? = nil
     ) -> UndoToken {
         let observations = currentObservations()
         let record = upsertPending(suggestion, observations: observations)
-        let subject = suggestion.subject ?? observations.first { $0.kind == suggestion.observationKind }?.subject
+        let proposed = suggestion.subject ?? observations.first { $0.kind == suggestion.observationKind }?.subject
+        // An edit may change the value, never which goal or reminder type it is about.
+        let edited = editedSubject.flatMap { Self.sameTarget($0, proposed) ? $0 : nil }
+        let subject = edited ?? proposed
         guard let stored = suggestionRecord(id: record.id) else {
             return UndoToken(message: "Saved.", kind: .learnedPreference(record.id))
         }
@@ -97,7 +101,8 @@ struct SuggestionCoordinator {
             rollbackJSON: rollback.json,
             sourceSuggestionID: stored.id
         )
-        logResponse(suggestionID: stored.id, kind: editedGymHour != nil || editedSnoozeMinutes != nil ? .edited : .accepted)
+        let wasEdited = editedGymHour != nil || editedSnoozeMinutes != nil || (edited != nil && edited != proposed)
+        logResponse(suggestionID: stored.id, kind: wasEdited ? .edited : .accepted)
         store.save()
         NotificationScheduler.refreshSoon(context: store.context)
 
@@ -416,6 +421,20 @@ struct SuggestionCoordinator {
             break
         }
         return rollback
+    }
+
+    static func sameTarget(_ lhs: ObservationSubject, _ rhs: ObservationSubject?) -> Bool {
+        switch (lhs, rhs) {
+        case let (.goalSessionMinutes(a, _, _, _), .goalSessionMinutes(b, _, _, _)?): return a == b
+        case let (.goalPreferredTime(a, _, _, _), .goalPreferredTime(b, _, _, _)?): return a == b
+        case let (.reminderKind(a), .reminderKind(b)?): return a == b
+        default: return false
+        }
+    }
+
+    /// The token `accept` returns when nothing changed: Today shows it as a note, without Undo.
+    static func changedNothing(_ token: UndoToken) -> Bool {
+        token.message == SuggestionCopy.nothingToChange
     }
 
     private func activeGoal(_ id: UUID) -> Goal? {

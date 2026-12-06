@@ -39,7 +39,7 @@ struct InsightsView: View {
             }
             Button("Cancel", role: .cancel) {}
         } message: {
-            Text("Experiments you accepted will be forgotten. Notification times go back to what they were before those experiments.")
+            Text("Experiments you accepted will be forgotten. Reminder settings and goal times go back to what they were before, unless you've changed them yourself since.")
         }
     }
 
@@ -131,6 +131,27 @@ struct InsightsView: View {
                 get: { typePrefs.repeatedSnoozeEnabled },
                 set: { typePrefs.repeatedSnoozeEnabled = $0; coordinator.persistSuggestionPreferences() }
             ))
+            // PLAN-008 execution patterns.
+            Toggle(ObservationKind.sessionOverrun.displayName, isOn: Binding(
+                get: { typePrefs.sessionOverrunEnabled },
+                set: { typePrefs.sessionOverrunEnabled = $0; coordinator.persistSuggestionPreferences() }
+            ))
+            .accessibilityIdentifier("insights.type.sessionOverrun")
+            Toggle(ObservationKind.timeOfDayFit.displayName, isOn: Binding(
+                get: { typePrefs.timeOfDayFitEnabled },
+                set: { typePrefs.timeOfDayFitEnabled = $0; coordinator.persistSuggestionPreferences() }
+            ))
+            .accessibilityIdentifier("insights.type.timeOfDayFit")
+            Toggle(ObservationKind.workoutAfterLateWork.displayName, isOn: Binding(
+                get: { typePrefs.workoutAfterLateWorkEnabled },
+                set: { typePrefs.workoutAfterLateWorkEnabled = $0; coordinator.persistSuggestionPreferences() }
+            ))
+            .accessibilityIdentifier("insights.type.workoutAfterLateWork")
+            Toggle(ObservationKind.ignoredReminders.displayName, isOn: Binding(
+                get: { typePrefs.ignoredRemindersEnabled },
+                set: { typePrefs.ignoredRemindersEnabled = $0; coordinator.persistSuggestionPreferences() }
+            ))
+            .accessibilityIdentifier("insights.type.ignoredReminders")
         } header: {
             AnchorSectionHeader(title: "Suggestion types")
         } footer: {
