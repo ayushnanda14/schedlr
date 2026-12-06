@@ -352,8 +352,10 @@ enum NotificationScheduler {
                 }
             case .task:
                 let task = block.planTaskID.flatMap { store.planTask(id: $0) }
-                title = task?.title ?? "Scheduled task"
-                role = .busy
+                // A goal session is owned by its goal's activity; a fitness goal's is exercise (PLAN-006).
+                let goalActivity = task == nil ? block.activityID.flatMap { store.activity(id: $0) } : nil
+                title = task?.title ?? goalActivity?.title ?? "Scheduled task"
+                role = goalActivity?.kind == .exercise ? .exercise : .busy
                 taskClosed = task.map { $0.status != .open } ?? false
             case .buffer:
                 title = "Buffer"

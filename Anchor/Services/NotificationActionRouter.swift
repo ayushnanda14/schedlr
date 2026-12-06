@@ -119,7 +119,9 @@ struct NotificationActionRouter {
             title = block.activityID.flatMap { store.activity(id: $0)?.title } ?? "Commitment"
         case .task:
             kind = .taskBlock
-            title = block.planTaskID.flatMap { store.planTask(id: $0)?.title } ?? "Scheduled task"
+            title = block.planTaskID.flatMap { store.planTask(id: $0)?.title }
+                ?? block.activityID.flatMap { store.activity(id: $0)?.title }
+                ?? "Scheduled task"
         case .buffer:
             kind = .buffer
             title = "Buffer"

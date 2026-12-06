@@ -144,6 +144,10 @@ struct TimeBlockDraft: Sendable, Equatable {
     var planTaskID: UUID?
     var isLocked: Bool
     var provenance: TimeBlockProvenance
+    /// A goal session (PLAN-006): a `.task` block owned by the goal's activity.
+    var goalID: UUID?
+    var goalTopicID: UUID?
+    var goalSessionKind: GoalSessionKind?
 
     init(
         startAt: Date,
@@ -152,7 +156,10 @@ struct TimeBlockDraft: Sendable, Equatable {
         activityID: UUID? = nil,
         planTaskID: UUID? = nil,
         isLocked: Bool = false,
-        provenance: TimeBlockProvenance = .manual
+        provenance: TimeBlockProvenance = .manual,
+        goalID: UUID? = nil,
+        goalTopicID: UUID? = nil,
+        goalSessionKind: GoalSessionKind? = nil
     ) {
         self.startAt = startAt
         self.endAt = endAt
@@ -161,6 +168,9 @@ struct TimeBlockDraft: Sendable, Equatable {
         self.planTaskID = planTaskID
         self.isLocked = isLocked
         self.provenance = provenance
+        self.goalID = goalID
+        self.goalTopicID = goalTopicID
+        self.goalSessionKind = goalSessionKind
     }
 }
 

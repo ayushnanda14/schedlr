@@ -1,8 +1,8 @@
 # PLAN-006: Phase 4 — Goals and interview preparation
 
-- **Status:** Draft
+- **Status:** In progress (M1)
 - **Created:** 2026-12-06
-- **Approved:** _(empty until you approve)_
+- **Approved:** 2026-12-06, by you: "Approve, start M1" (P4-A, P4-B, P4-G, P4-H as recommended; P4-C…P4-F chosen in the discussion). Branch `phase-4-goals` from local `main`.
 - **Related:**
   - PLAN-001 Phase 4 and amendment 1, which adds the Goals tab: Today · Plan · Goals · Progress · Settings.
   - Brief §3D (interview preparation and personal development), §9 navigation, §10 data model, and success criterion 6 in `design_conversation.txt`.
@@ -73,7 +73,7 @@ Long-term goals become part of the day instead of a list you have to remember:
   - Completion (Done, Done for now): when the block has a topic, the topic's last-studied date is updated.
 - **Persistence:**
   - Three new models and three optional `TimeBlock` fields: lightweight.
-  - Rollback to a Phase 3 build: V2 can't open a V3 store unless the build has the V3 schema. **Back up before the first launch**, as with V2.
+  - Rollback to a Phase 3 build (corrected in step 1, verified by `testRollbackToPhase3BuildAfterV3`): its first open fails, then its opener's V1 bridge opens the store by migrating it down to V1's shape, **silently dropping statuses, the sleep schedule, goals, topics, milestones and the new block fields**. V1 records survive. **Back up before the first launch**; the backup is the only way back with that data.
   - The fitness goal is created once and records that it did, so it is never duplicated. It reads `GymScheduleDay` and doesn't change it.
   - Nothing is deleted or rewritten.
 - **Dates/time:**
@@ -102,16 +102,16 @@ Long-term goals become part of the day instead of a list you have to remember:
 
 | Decision | Recommendation | Status |
 |---|---|---|
-| **P4-A Scope of goal kinds** | One generic `Goal` with kinds: interview preparation, fitness, learning/reading, other. Interview prep adds topics, revision and mock interviews; the others use the same weekly target and milestones. | Awaiting approval |
-| **P4-B Cadence model** | A weekly target (sessions × minutes), a preferred time of day (morning, afternoon, evening, any) and optional fixed weekdays. No RRULE (Option A). Weeks start on the locale's first weekday. | Awaiting approval |
+| **P4-A Scope of goal kinds** | One generic `Goal` with kinds: interview preparation, fitness, learning/reading, other. Interview prep adds topics, revision and mock interviews; the others use the same weekly target and milestones. | Approved 2026-12-06 |
+| **P4-B Cadence model** | A weekly target (sessions × minutes), a preferred time of day (morning, afternoon, evening, any) and optional fixed weekdays. No RRULE (Option A). Weeks start on the locale's first weekday. | Approved 2026-12-06 |
 | **P4-C How sessions reach the day** | Proposals only (D-04 level 2): "Plan this week" on a goal previews the sessions and adds them on Accept; Today shows one row "A 60 min DSA session fits at 7:30. Add it?" when the goal is behind for the week. Both undoable. Nothing is added automatically. | Chosen by you 2026-12-06 (recommended option) |
 | **P4-D Missed sessions** | No backlog and no "missed" counts. A session whose time passed without completion simply doesn't count; the week's remaining target is re-spread over the days left. If you missed one, Today offers a later slot once; if you ignore it, it goes away. A new week starts clean. | Chosen by you 2026-12-06 (recommended option) |
 | **P4-E Topics and revision** | Topic states: not started, learning, revise, confident (you set "confident"). Finishing a session on a topic records it. A topic is offered for revision 3, 7 and 21 days after it was studied, unless confident. Mock interview is a session kind with an optional note afterwards (how it went, what to work on). | Chosen by you 2026-12-06 (recommended option) |
 | **P4-F Workout migration** | A "Fitness" goal is created once from your gym weekdays (fixed weekdays) and `gymHour` (preferred time). Its sessions are exercise blocks, so the existing gym reminder ("10 min before the first exercise block") applies. `GymScheduleDay` stays the split source and the Workout screen is unchanged. Changing gym weekdays in Settings updates the goal's fixed weekdays. Nothing is deleted. | Chosen by you 2026-12-06 (recommended option) |
-| **P4-G Navigation and Progress** | Goals tab between Plan and Progress (already decided in amendment 1). The Plan tab keeps the Workout row for logging. Progress gains a "Goals" section above History with each goal's week. | Awaiting approval |
-| **P4-H Dead fields** | Leave TD-013 and TD-016 fields alone in V3, to keep this migration purely additive. | Awaiting approval |
+| **P4-G Navigation and Progress** | Goals tab between Plan and Progress (already decided in amendment 1). The Plan tab keeps the Workout row for logging. Progress gains a "Goals" section above History with each goal's week. | Approved 2026-12-06 |
+| **P4-H Dead fields** | Leave TD-013 and TD-016 fields alone in V3, to keep this migration purely additive. | Approved 2026-12-06 |
 
-**Discussion 2026-12-06:** you chose the recommended option for P4-C (goal button + Today row), P4-D (no backlog, offer once), P4-E (fixed 3, 7, 21 days) and P4-F (fitness goal from gym days). P4-A, P4-B, P4-G and P4-H still need your approval with the plan. The plan as a whole isn't approved yet.
+**Discussion 2026-12-06:** you chose the recommended option for P4-C (goal button + Today row), P4-D (no backlog, offer once), P4-E (fixed 3, 7, 21 days) and P4-F (fitness goal from gym days). P4-A, P4-B, P4-G and P4-H still need your approval with the plan. The plan was approved later the same day (see Approved).
 
 The interview-preparation preset's topic list is **Proposed**: arrays and strings, linked lists, trees and graphs, dynamic programming, system design basics, system design practice, behavioural stories, and mock interviews. You can edit or remove any of them. I don't know your actual interview timeline or focus (Unknown); the preset asks for an optional target date.
 
@@ -140,12 +140,35 @@ Two milestones. **M1** (steps 1–4) has no UI change and can be reviewed on its
 
 ## Risks and rollback
 
-- **Schema change on your device.** Additive only, tested from all fixtures. Back up before the first launch. A Phase 3 build cannot open the migrated store.
+- **Schema change on your device.** Additive only, tested from all fixtures. Back up before the first launch. A Phase 3 build would open the migrated store only by dropping V2 and V3 records (see Persistence). This build's opener no longer takes the V1 bridge for V2-or-later stores.
 - **Too much proposing.** One offer at a time in Today; planning a week is your tap. If it still feels noisy, the Today row can be turned off per goal.
 - **Fitness goal and gym weekdays drift apart.** The goal reads them; Settings writes both. A test covers it.
 - **Planner placement feels wrong** (e.g. a study session right after a meeting). The preferred-time rule and the 15-minute gap after commitments (`BufferPolicy.minimumGapMinutes`) apply; any bad placement is still only a proposal.
 - **Scope.** If M2 grows, the Progress section (step 7) can move to a follow-up without breaking the rest.
 - **Rollback:** the branch is merged only after your approval. Code rollback before merge is a branch delete; after the first device launch, data rollback needs the backup.
+
+## Progress log
+
+- 2026-12-06, M1 (steps 1–4), branch `phase-4-goals`:
+  - **Step 1, schema V3:**
+    - The v2 fixture (`AnchorTests/Fixtures/AnchorStore-v2.store`) was generated from a clean checkout of `main` (825dbb3) before any model changed.
+    - V2 is frozen as nested copies in `Models/AnchorSchemaV2.swift` (29 models; the reviewer diffed them against 825dbb3: identical).
+    - V3 adds `Goal`, `GoalTopic`, `GoalMilestone`, the optional `TimeBlock.goalID` / `goalTopicID` / `goalSessionKindRaw` and the optional `ActivityCompletionEvent.note` (for the mock-interview note, P4-E), with a lightweight V2→V3 stage.
+    - **Found and fixed: the V1 bridge could drop newer data.** The bridge infers a lightweight migration down to V1's shape. Any open failure on a V2 or V3 store would have sent it there and lost statuses, the sleep schedule and goals. `AnchorStoreOpener.mayUseV1Bridge` now allows the bridge only for stores whose entities are all V1's (store metadata), so other failures show the error screen as before. A Phase 3 build has no such guard (see Persistence).
+    - Tests: `testV2StoreMigratesToV3`, `testEveryOlderFixtureOpensAsV3`, `testOnlyPreV2StoresMayUseTheV1Bridge`, `testRollbackToPhase3BuildAfterV3`; the V1→V2 test is kept and now runs through to V3.
+  - **Step 2, goal domain** (`Domain/GoalDomain.swift`): kinds, preferred times (wall-clock hours, so daylight-saving days don't shift them), weeks from the calendar's first weekday, revision at 3/7/21 days, topic states, and `GoalWeekProgress` (lapsed sessions don't count and leave no backlog).
+  - **Step 3, `GoalPlanner`:** spreads sessions to the days farthest from the goal's other sessions, one per day until the target needs more, preferred time then any time, the 15-minute gap around taken time, starts rounded to 5 minutes, unfit reported. Topics go to sessions in time order.
+  - **Step 4, store:** `GoalRepository` (goals, topics, milestones, progress, the fitness goal) and `GoalCoordinator` (week plan from real data, apply all-or-nothing, undo).
+  - **Implementation decisions** (within the approved plan):
+    - A goal session is a `.task` block owned by the goal's `Activity` (`activityID`, no plan task), so Today, the replanner, reminders, Now actions and completion treat it like other planned work. `createTimeBlock`, `TodayComposer`, `NotificationScheduler` and `NotificationActionRouter` accept that owner; a fitness goal's activity is exercise, so the gym reminder follows its sessions.
+    - When a topic was studied is **derived** from completed sessions that target it, not stored, so undoing a completion undoes the study (one source of truth).
+    - `Goal.preferredStartMinute` (optional): the fitness goal uses your gym hour, so accepting its week keeps the gym reminder at that time.
+    - For the fitness goal, a workout logged in the Workout screen (at least one set) marks that day's session done; an unplanned training day counts as a session of its own (P4-F, matching how the gym reminder counts training).
+    - The fitness goal is also created on a fresh install, since seeding creates the gym schedule.
+  - **Reviewer agent:** two high findings (planning the rest of a goal session failed; removing a goal's only session deleted the goal's activity) and five medium ones (rollback wording, workouts not counting, the gym reminder moving, topics repeating, V1 test coverage removed) are fixed, with tests. Also fixed: all-or-nothing apply, daylight-saving hours, a wind-down past midnight. Left for M2: editing a goal session's title in Today renames the goal's activity but not the goal (step 6 handles goal blocks in Today); the last day of the week can take several sessions when the target needs them (product check at M2 QA); an all-rest gym schedule leaves the fitness goal on its old weekdays.
+  - **Found: `isDeleted` reads are unreliable in Swift code** (TD-019). The goal code reads the sync status, as the schedule repository does.
+  - **Validation:** full `xcodebuild test` (iPhone 17, iOS 26.5): 311 tests (304 unit, 7 UI); 308 passed, 1 skipped (fixture generator), 2 failed (TD-012 `CaptureInterpreterTests`, known). One earlier full run had `testSwitchingTabs` time out opening Plan; it passed alone twice and in the final run (flaky, no screen changed in M1).
+  - **Simulator store:** the test host opened your simulator store, so it is now V3 (goal tables exist). Checked read-only: no goals, the same 3 activities and 3 blocks, so your Away-mode data is unchanged.
 
 ## Outcome
 

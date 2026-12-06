@@ -13,6 +13,8 @@ final class ActivityCompletionEvent {
     var actualKindRaw: String = ""
     var occurredAt: Date = Date()
     var idempotencyKey: String = ""
+    /// What you noted afterwards, e.g. how a mock interview went (PLAN-006, P4-E).
+    var note: String?
     var id: UUID = UUID()
     var createdAt: Date = Date()
     var updatedAt: Date = Date()

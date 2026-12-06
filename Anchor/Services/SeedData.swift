@@ -25,6 +25,8 @@ enum SeedData {
         let store = LocalSwiftDataStore(context: context)
         store.ensureRoutineCatalog()
         store.backfillRoutineCompletions()
+        // Workout as a goal (PLAN-006, P4-F): made once from the gym schedule, then kept in step.
+        store.ensureFitnessGoal()
         try context.save()
     }
 

@@ -89,7 +89,10 @@ struct TodayComposer {
         case .task:
             itemKind = .taskBlock
             typeLabel = "Task"
-            title = taskByID[block.planTaskID ?? UUID()]?.title ?? "Scheduled task"
+            // A goal session is owned by its goal's activity rather than a plan task (PLAN-006).
+            title = taskByID[block.planTaskID ?? UUID()]?.title
+                ?? activityByID[block.activityID ?? UUID()]?.title
+                ?? "Scheduled task"
         case .buffer:
             itemKind = .buffer
             typeLabel = "Buffer"

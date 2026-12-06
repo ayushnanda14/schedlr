@@ -112,6 +112,10 @@ final class TimeBlock {
     var planTaskID: UUID?
     var isLocked: Bool
     var provenanceRaw: String
+    /// A goal session (PLAN-006): the goal, the topic it targets and the session kind.
+    var goalID: UUID?
+    var goalTopicID: UUID?
+    var goalSessionKindRaw: String?
     var id: UUID
     var createdAt: Date
     var updatedAt: Date
@@ -128,6 +132,11 @@ final class TimeBlock {
         set { provenanceRaw = newValue.rawValue }
     }
 
+    var goalSessionKind: GoalSessionKind? {
+        get { goalSessionKindRaw.flatMap(GoalSessionKind.init(rawValue:)) }
+        set { goalSessionKindRaw = newValue?.rawValue }
+    }
+
     init(
         startAt: Date,
         endAt: Date,
@@ -136,6 +145,9 @@ final class TimeBlock {
         planTaskID: UUID? = nil,
         isLocked: Bool = false,
         provenance: TimeBlockProvenance = .manual,
+        goalID: UUID? = nil,
+        goalTopicID: UUID? = nil,
+        goalSessionKind: GoalSessionKind? = nil,
         createdAt: Date = Date()
     ) {
         self.startAt = startAt
@@ -145,6 +157,9 @@ final class TimeBlock {
         self.planTaskID = planTaskID
         self.isLocked = isLocked
         self.provenanceRaw = provenance.rawValue
+        self.goalID = goalID
+        self.goalTopicID = goalTopicID
+        self.goalSessionKindRaw = goalSessionKind?.rawValue
         self.id = UUID()
         self.createdAt = createdAt
         self.updatedAt = createdAt

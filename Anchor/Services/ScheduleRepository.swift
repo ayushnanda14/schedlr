@@ -155,6 +155,13 @@ extension LocalSwiftDataStore: ScheduleRepository {
                 throw ScheduleRepositoryError.missingReferencedRecord
             }
         case .task:
+            if draft.goalID != nil, let activityID = draft.activityID {
+                // A goal session: movable planned work owned by the goal's activity (PLAN-006).
+                guard fetchActivities().contains(where: { $0.id == activityID }) else {
+                    throw ScheduleRepositoryError.missingReferencedRecord
+                }
+                break
+            }
             guard let taskID = draft.planTaskID else { throw ScheduleRepositoryError.missingPlanTask }
             guard fetchPlanTasks(includeClosed: true).contains(where: { $0.id == taskID }) else {
                 throw ScheduleRepositoryError.missingReferencedRecord
@@ -173,6 +180,9 @@ extension LocalSwiftDataStore: ScheduleRepository {
             planTaskID: draft.planTaskID,
             isLocked: draft.isLocked,
             provenance: draft.provenance,
+            goalID: draft.goalID,
+            goalTopicID: draft.goalTopicID,
+            goalSessionKind: draft.goalSessionKind,
             createdAt: clock.now
         )
         context.insert(block)
@@ -309,7 +319,7 @@ extension LocalSwiftDataStore: ScheduleRepository {
                 )
             }
             if remaining.isEmpty {
-                if let activityID = block.activityID, let activity = activity(id: activityID) {
+                if let activityID = block.activityID, !isGoalActivity(activityID), let activity = activity(id: activityID) {
                     markDeleted(activity)
                 }
                 if let taskID = block.planTaskID, let task = planTask(id: taskID) {
@@ -317,7 +327,7 @@ extension LocalSwiftDataStore: ScheduleRepository {
                 }
             }
         } else {
-            if let activityID, let activity = activity(id: activityID) {
+            if let activityID, !isGoalActivity(activityID), let activity = activity(id: activityID) {
                 markDeleted(activity)
             }
             if let planTaskID, let task = planTask(id: planTaskID) {
@@ -391,6 +401,11 @@ extension LocalSwiftDataStore: ScheduleRepository {
         context.saveLogged(operation)
         // Block and gym reminders follow the timeline (PLAN-003 step 4).
         NotificationScheduler.refreshSoon(context: context)
+    }
+
+    /// A goal's activity owns all its sessions and outlives any one of them (PLAN-006).
+    private func isGoalActivity(_ activityID: UUID) -> Bool {
+        fetch(Goal.self).contains { $0.activityID == activityID && $0.syncStatus != .pendingDelete }
     }
 
     private func isSoftDeleted(_ record: any SyncableRecord) -> Bool {

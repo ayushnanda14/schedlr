@@ -37,6 +37,7 @@ The items below were observed during baseline initialization on 2026-12-06, at c
 | TD-016 | `NotificationPreferences` bedtime fields stored but unused since the sleep schedule | Open | Low |
 | TD-017 | Undo notice and onboarding title squeeze or truncate at the largest text sizes | Open | Low |
 | TD-018 | A forgotten open status keeps pushing tonight's bedtime later | Open | Low |
+| TD-019 | Reading a model's `isDeleted` in Swift code doesn't reflect the stored soft-delete flag | Open | Low |
 
 ### TD-001: Build artifacts and ignored docs tracked in git
 - **Resolution:** PLAN-002 step 2 (`d359caf`). `.derivedData/` untracked; `AGENTS.md` and `docs/` kept tracked.
@@ -147,3 +148,9 @@ The items below were observed during baseline initialization on 2026-12-06, at c
 - **Evidence:** `StatusEvent.busyInterval(now:)` keeps an open occupying status busy until now once its estimate has passed. `PlannerEngine.busyUntil` then counts it as late work, so the sleep window and the wind-down row move later as the clock runs. The "Still going?" check-in on Today is the only safeguard.
 - **Impact:** a status left open into the evening (forgot to end "Working") makes tonight's protected sleep start later than it should, until you answer the check-in.
 - **Remediation (P):** stop counting an open status past its estimate as late work after a grace period (e.g. 30 min), or end it automatically at wind-down with an undoable notice. Product decision.
+
+### TD-019: Reading a model's `isDeleted` in Swift code doesn't reflect the stored soft-delete flag
+- **Observed:** PLAN-006 step 4, 2026-12-06.
+- **Evidence:** goal tests that set `isDeleted = true` and then filtered with `!$0.isDeleted` still found the record; filtering on `syncStatus != .pendingDelete` worked (`GoalRepositoryTests`). The likely cause (U) is that the read resolves to SwiftData's `PersistentModel.isDeleted`, which is only true after `context.delete`. The schedule repository already reads the sync status (`isSoftDeleted`). `SeedData` still reads `isDeleted` for `SleepSchedule`, `NotificationPreferences`, checklist items and events.
+- **Impact:** none today, because those records are never soft-deleted. Any future soft delete of them would be ignored by those reads.
+- **Remediation (P):** read the sync status in `SeedData` too, or rename the stored flag in a later schema version. `@Query` predicates on `isDeleted` (views) work on the stored attribute and are unaffected (U, not tested).

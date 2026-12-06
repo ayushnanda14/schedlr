@@ -100,7 +100,11 @@ struct NowActions {
             kind: block.kind,
             activityID: block.activityID,
             planTaskID: block.planTaskID,
-            isLocked: false
+            isLocked: false,
+            // The rest of a goal session is still that goal's work, on the same topic (PLAN-006).
+            goalID: block.goalID,
+            goalTopicID: block.goalTopicID,
+            goalSessionKind: block.goalSessionKind
         ))
         NotificationScheduler.refreshSoon(context: store.context)
         return (NowActionChange(createdBlockID: created.id), start)

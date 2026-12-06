@@ -1,9 +1,10 @@
+import CoreData
 import SwiftData
 
 /// Single entry point for the persisted schema. See ADR-001.
 enum AnchorSchema {
     /// The schema version the app currently reads and writes.
-    typealias Current = AnchorSchemaV2
+    typealias Current = AnchorSchemaV3
 
     static func make() -> Schema {
         Schema(versionedSchema: Current.self)
@@ -50,8 +51,11 @@ enum AnchorSchemaV1: VersionedSchema {
     }
 }
 
-/// Version 2 (PLAN-005): the live top-level models. Adds `StatusEvent` and `SleepSchedule`, and
+/// Version 2 (PLAN-005): adds `StatusEvent` and `SleepSchedule`, and
 /// `NotificationPreferences.blockRemindersEnabled` (default true). All lightweight (ADR-001 rule 5).
+///
+/// Frozen in PLAN-006 step 1: its model definitions are the nested copies in
+/// `AnchorSchemaV2.swift`, not the live top-level types (ADR-001 rule 2).
 enum AnchorSchemaV2: VersionedSchema {
     static let versionIdentifier = Schema.Version(2, 0, 0)
 
@@ -90,18 +94,65 @@ enum AnchorSchemaV2: VersionedSchema {
     }
 }
 
+/// Version 3 (PLAN-006): the live top-level models. Adds `Goal`, `GoalTopic` and `GoalMilestone`,
+/// the optional `TimeBlock.goalID`, `goalTopicID` and `goalSessionKindRaw`, and the optional
+/// `ActivityCompletionEvent.note`. All lightweight (ADR-001 rule 5).
+enum AnchorSchemaV3: VersionedSchema {
+    static let versionIdentifier = Schema.Version(3, 0, 0)
+
+    static var models: [any PersistentModel.Type] {
+        [
+            UserProfile.self,
+            WeightEntry.self,
+            Exercise.self,
+            WorkoutSession.self,
+            SetLog.self,
+            PeriodicTask.self,
+            DailyChecklistItem.self,
+            SkincareNightLog.self,
+            GymScheduleDay.self,
+            NotificationPreferences.self,
+            ChecklistCompletionEvent.self,
+            PeriodicTaskCompletionEvent.self,
+            Activity.self,
+            PlanTask.self,
+            TimeBlock.self,
+            ScheduleConstraint.self,
+            ScheduleChangeEvent.self,
+            DayException.self,
+            NotificationEvent.self,
+            ActionEvent.self,
+            RoutineStep.self,
+            RoutineCompletionEvent.self,
+            ActivityCompletionEvent.self,
+            RoutineSuggestionRecord.self,
+            SuggestionResponseEvent.self,
+            LearnedPreference.self,
+            SuggestionPreferences.self,
+            StatusEvent.self,
+            SleepSchedule.self,
+            Goal.self,
+            GoalTopic.self,
+            GoalMilestone.self,
+        ]
+    }
+}
+
 /// Ordered schema history and migration stages. Stores created before versioning open as V1.
 enum AnchorMigrationPlan: SchemaMigrationPlan {
     static var schemas: [any VersionedSchema.Type] {
-        [AnchorSchemaV1.self, AnchorSchemaV2.self]
+        [AnchorSchemaV1.self, AnchorSchemaV2.self, AnchorSchemaV3.self]
     }
 
     static var stages: [MigrationStage] {
-        [v1ToV2]
+        [v1ToV2, v2ToV3]
     }
 
     /// New entities and a defaulted property only, so SwiftData can infer the mapping.
     static let v1ToV2 = MigrationStage.lightweight(fromVersion: AnchorSchemaV1.self, toVersion: AnchorSchemaV2.self)
+
+    /// New entities and optional properties only.
+    static let v2ToV3 = MigrationStage.lightweight(fromVersion: AnchorSchemaV2.self, toVersion: AnchorSchemaV3.self)
 }
 
 /// The plan builds up to PLAN-005 used: V1 only, no stages. With a single version SwiftData infers a
@@ -130,6 +181,7 @@ enum AnchorStoreOpener {
                 configurations: [configuration(schema)]
             )
         } catch {
+            guard mayUseV1Bridge(storeURL: configuration(schema).url) else { throw error }
             AnchorLog.persistenceFailure("open ModelContainer; retrying through the V1 bridge", error)
             let v1 = Schema(versionedSchema: AnchorSchemaV1.self)
             do {
@@ -147,5 +199,18 @@ enum AnchorStoreOpener {
                 configurations: [configuration(schema)]
             )
         }
+    }
+
+    /// The bridge is only for stores from before V1's shape was fixed. It infers a lightweight
+    /// migration down to V1, so a store that already has models V1 doesn't know (written by V2 or
+    /// later) would lose those records. Such a store never takes the bridge (PLAN-006 step 1).
+    static func mayUseV1Bridge(storeURL: URL) -> Bool {
+        guard let metadata = try? NSPersistentStoreCoordinator.metadataForPersistentStore(
+                type: .sqlite,
+                at: storeURL
+              ),
+              let hashes = metadata[NSStoreModelVersionHashesKey] as? [String: Any] else { return false }
+        let v1Entities = Set(Schema(versionedSchema: AnchorSchemaV1.self).entities.map(\.name))
+        return Set(hashes.keys).isSubset(of: v1Entities)
     }
 }

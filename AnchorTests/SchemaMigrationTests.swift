@@ -21,11 +21,115 @@ final class SchemaMigrationTests: XCTestCase {
     func testSchemaVersionsRegisterTheirModels() {
         XCTAssertEqual(AnchorSchemaV1.models.count, 27)
         XCTAssertEqual(AnchorSchemaV2.models.count, 29)
-        XCTAssertEqual(AnchorSchema.make().entities.count, 29)
-        XCTAssertEqual(AnchorMigrationPlan.schemas.count, 2)
+        XCTAssertEqual(AnchorSchemaV3.models.count, 32)
+        XCTAssertEqual(AnchorSchema.make().entities.count, 32)
+        XCTAssertEqual(AnchorMigrationPlan.schemas.count, 3)
+        XCTAssertEqual(AnchorMigrationPlan.stages.count, 2)
     }
 
-    /// PLAN-005: a store written by V1 (fixture generated before V2 existed) migrates to V2,
+    /// PLAN-006: a store written by V2 (fixture generated from the Phase 3 build) migrates to V3,
+    /// keeps its records including V2's sleep schedule, and accepts goals and goal sessions.
+    func testV2StoreMigratesToV3() throws {
+        let url = try copyFixture(named: "AnchorStore-v2")
+        let goalID: UUID
+        do {
+            let container = try makeContainer(url: url)
+            let context = container.mainContext
+            XCTAssertEqual(try context.fetch(FetchDescriptor<UserProfile>()).first?.age, MigrationFixture.profileAge)
+            let sessions = try context.fetch(FetchDescriptor<WorkoutSession>())
+            XCTAssertEqual(sessions.first?.setLogs.count, MigrationFixture.setLogCount)
+            XCTAssertEqual(try context.fetchCount(FetchDescriptor<SleepSchedule>()), 1)
+            XCTAssertEqual(try context.fetchCount(FetchDescriptor<GymScheduleDay>()), 7)
+            let planTask = try XCTUnwrap(try context.fetch(FetchDescriptor<PlanTask>()).first)
+            let block = try XCTUnwrap(try context.fetch(FetchDescriptor<TimeBlock>()).first)
+            XCTAssertEqual(block.planTaskID, planTask.id)
+            XCTAssertNil(block.goalID, "New optional property must be empty")
+            XCTAssertNil(block.goalSessionKind)
+            XCTAssertEqual(try context.fetchCount(FetchDescriptor<Goal>()), 0)
+
+            let goal = Goal(title: "Interview prep", kind: .interviewPrep, weeklySessions: 4, sessionMinutes: 60)
+            goalID = goal.id
+            context.insert(goal)
+            context.insert(GoalTopic(goalID: goal.id, title: "Graphs"))
+            context.insert(GoalMilestone(goalID: goal.id, title: "First mock"))
+            block.goalID = goal.id
+            block.goalSessionKind = .study
+            try context.save()
+        }
+        let reopenedContainer = try makeContainer(url: url)
+        let reopened = reopenedContainer.mainContext
+        let goal = try XCTUnwrap(try reopened.fetch(FetchDescriptor<Goal>()).first)
+        XCTAssertEqual(goal.id, goalID)
+        XCTAssertEqual(goal.kind, .interviewPrep)
+        XCTAssertEqual(goal.fixedWeekdays, [])
+        XCTAssertEqual(try reopened.fetchCount(FetchDescriptor<GoalTopic>()), 1)
+        XCTAssertEqual(try reopened.fetchCount(FetchDescriptor<GoalMilestone>()), 1)
+        XCTAssertEqual(try reopened.fetch(FetchDescriptor<TimeBlock>()).first?.goalSessionKind, .study)
+    }
+
+    /// Only stores with nothing beyond V1's models may take the V1 bridge; a V2 or later store
+    /// would lose its newer records there (found in PLAN-006 step 1).
+    func testOnlyPreV2StoresMayUseTheV1Bridge() throws {
+        XCTAssertTrue(AnchorStoreOpener.mayUseV1Bridge(storeURL: try copyFixture(named: "AnchorStore-v0-init")))
+        XCTAssertTrue(AnchorStoreOpener.mayUseV1Bridge(storeURL: try copyFixture(named: "AnchorStore-v1")))
+        XCTAssertFalse(AnchorStoreOpener.mayUseV1Bridge(storeURL: try copyFixture(named: "AnchorStore-v2")))
+        let missing = workDir.appendingPathComponent("missing.store")
+        XCTAssertFalse(AnchorStoreOpener.mayUseV1Bridge(storeURL: missing))
+    }
+
+    /// Every older fixture reaches V3 through the whole chain.
+    func testEveryOlderFixtureOpensAsV3() throws {
+        for name in ["AnchorStore-v0", "AnchorStore-v0-init", "AnchorStore-v1", "AnchorStore-v2"] {
+            let container = try makeContainer(url: copyFixture(named: name))
+            XCTAssertEqual(try container.mainContext.fetchCount(FetchDescriptor<UserProfile>()), 1, name)
+            XCTAssertEqual(try container.mainContext.fetchCount(FetchDescriptor<Goal>()), 0, name)
+        }
+    }
+
+    /// Rollback to a Phase 3 build after V3 has opened the store. That build's plan (V1 → V2)
+    /// doesn't know V3, so its first open fails; its opener then retries through the V1 bridge.
+    /// Records what survives that path (ADR-001 rollback trade-off for V3).
+    func testRollbackToPhase3BuildAfterV3() throws {
+        let url = try copyFixture(named: "AnchorStore-v2")
+        do {
+            let v3 = try makeContainer(url: url)
+            v3.mainContext.insert(Goal(title: "Fitness", kind: .fitness, weeklySessions: 3, sessionMinutes: 60))
+            v3.mainContext.insert(WeightEntry(date: MigrationFixture.referenceDate, weightKg: 80))
+            try v3.mainContext.save()
+        }
+        let v2 = Schema(versionedSchema: AnchorSchemaV2.self)
+        XCTAssertThrowsError(try ModelContainer(
+            for: v2,
+            migrationPlan: Phase3MigrationPlan.self,
+            configurations: [ModelConfiguration(schema: v2, url: url)]
+        ))
+        // The Phase 3 opener's fallback: the V1 bridge, then the V1 → V2 plan again. The bridge
+        // infers a lightweight migration down to V1's shape, so records of models V1 doesn't
+        // have (statuses, the sleep schedule, goals) are dropped. V1 records survive.
+        let v1 = Schema(versionedSchema: AnchorSchemaV1.self)
+        _ = try ModelContainer(
+            for: v1,
+            migrationPlan: AnchorV1BridgePlan.self,
+            configurations: [ModelConfiguration(schema: v1, url: url)]
+        )
+        do {
+            let older = try ModelContainer(
+                for: v2,
+                migrationPlan: Phase3MigrationPlan.self,
+                configurations: [ModelConfiguration(schema: v2, url: url)]
+            )
+            let context = older.mainContext
+            XCTAssertEqual(try context.fetchCount(FetchDescriptor<AnchorSchemaV2.UserProfile>()), 1)
+            XCTAssertEqual(try context.fetchCount(FetchDescriptor<AnchorSchemaV2.WeightEntry>()), 1)
+            XCTAssertEqual(try context.fetchCount(FetchDescriptor<AnchorSchemaV2.SetLog>()), MigrationFixture.setLogCount)
+            XCTAssertEqual(try context.fetchCount(FetchDescriptor<AnchorSchemaV2.SleepSchedule>()), 0)
+        }
+        let back = try makeContainer(url: url)
+        XCTAssertEqual(try back.mainContext.fetchCount(FetchDescriptor<UserProfile>()), 1)
+        XCTAssertEqual(try back.mainContext.fetchCount(FetchDescriptor<Goal>()), 0)
+    }
+
+    /// PLAN-005: a store written by V1 (fixture generated before V2 existed) migrates (now through to V3),
     /// keeps its records, gets the new defaults, and accepts the new models.
     func testV1StoreMigratesToV2() throws {
         let url = try copyFixture(named: "AnchorStore-v1")
@@ -175,4 +279,10 @@ final class SchemaMigrationTests: XCTestCase {
             ModelConfiguration(schema: schema, url: url)
         }
     }
+}
+
+/// The migration plan Phase 3 builds shipped: V1 and V2 with one lightweight stage.
+private enum Phase3MigrationPlan: SchemaMigrationPlan {
+    static var schemas: [any VersionedSchema.Type] { [AnchorSchemaV1.self, AnchorSchemaV2.self] }
+    static var stages: [MigrationStage] { [AnchorMigrationPlan.v1ToV2] }
 }
