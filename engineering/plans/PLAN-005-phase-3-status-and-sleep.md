@@ -23,22 +23,22 @@ When the day doesn't go to plan, Anchor should say what to do now, and protect s
 
 ## Acceptance criteria
 
-- [ ] **Schema V2**, as ADR-001 requires:
+- [x] **Schema V2**, as ADR-001 requires (step 1):
   - V1 frozen first.
   - Lightweight changes only.
   - A migration test from the V1 fixture and the older fixtures.
   - Existing data opens unchanged.
-- [ ] **Sleep schedule in Settings** (bedtime, wake time, minimum sleep, wind-down):
+- [x] **Sleep schedule in Settings** (step 2) (bedtime, wake time, minimum sleep, wind-down):
   - Defaults come from today's bedtime reminder setting on first launch after the update.
   - The bedtime reminder follows it, with one source of truth.
-- [ ] **The planner uses the sleep window** instead of the fixed 6:00–23:00 day, and never proposes anything inside it.
+- [x] **The planner uses the sleep window** (step 3) instead of the fixed 6:00–23:00 day, and never proposes anything inside it.
 - [ ] **Now has a status control.** One tap opens it, a second sets the status. Occupying statuses ask "until about?" with chips (30 min, 1 h, 2 h, Not sure).
 - [ ] **Now has Extend (+15, +30), Pause / Resume and Done for now.** Each is undoable and recorded with actual times.
 - [ ] **Each of these can produce a proposal:** setting an occupying status, extending, resuming after a long pause, or a partial completion with time left.
   - The proposal lists moves and anything that doesn't fit.
   - Deferred items go to a free slot tomorrow after wake time, not to the same clock time.
-- [ ] **Stability:** no proposal for shifts under 15 minutes, and items already moved today aren't moved again without a new trigger.
-- [ ] **Brief scenarios 1–6 and 14 pass as deterministic engine tests** with a fixed clock: early finish, overrun, meeting extends, still working, competing activities, deadline at risk, sleep schedule changed.
+- [x] **Stability** (step 4): no proposal for shifts under 15 minutes, and items already moved today aren't moved again without a new trigger.
+- [x] **Brief scenarios 1–6 and 14 pass as deterministic engine tests** (step 4; overrun and "still working" use exception occupancy until M2's status and Extend produce it) with a fixed clock: early finish, overrun, meeting extends, still working, competing activities, deadline at risk, sleep schedule changed.
 - [ ] **UI tests:** set a status, then undo it; extend Now.
 - [ ] **Accessibility QA** of the new controls at AX5, in dark mode and with VoiceOver labels.
 - [ ] Unit tests stay green apart from TD-012. **Device check by you.**
@@ -262,6 +262,21 @@ When the day doesn't go to plan, Anchor should say what to do now, and protect s
   - **Refactor:** `ProposalCoordinator` builds today's and tomorrow's inputs through one helper. `ScheduleRepository.sleepPlan()` reads the live schedule, or the defaults.
   - **Tests:** 12 new. `PlannerEngineTests` +9 (sleep item moved earlier, nothing lands in sleep, tomorrow's first free slot, late evening moves tomorrow's start, early flight ignored, unfit, deferred items don't stack, later bedtime keeps an item, combined wording). `AvailabilityCalculatorTests` +1 (window is wake to wind-down). `ProposalCoordinatorTests` +2 (stored schedule sets the limit; deferral avoids tomorrow's stored commitment). Existing planner, availability and capture tests pass unchanged.
   - **Validation:** unit tests 206, 1 skipped, 2 failures (TD-012 only).
+- 2026-12-06, step 4 (stability and scenarios), **M1 complete**:
+  - **Threshold (P3-E):** `PlanningPolicy.minimumShiftMinutes` = 15. A move shorter than that is dropped and the item stays put. Deferrals are never "small".
+  - **Once per trigger (P3-E):** `PlanningHistory.movedAt` holds when each block was last moved by an accepted proposal today (from `ScheduleChangeEvent`s with the proposal reasons). Such an item is only moved again if something it overlaps changed after that move. `PlanningBlock.changedAt` carries the `updatedAt` of the block, exception or constraint behind it, and tonight's sleep carries the sleep schedule's `updatedAt`. `AvailabilityCalculator.occupancyBlocks` now keeps the source's id and change time when clipping. A side effect: after Undo, the item is not proposed again until something changes.
+  - **Deadlines (needed for scenario 6):** the engine never places a task so that it ends after its deadline. If the first slot after the conflict is too late, it tries before the conflict. If nothing works today or tomorrow, the item is unfit, worded "X no longer fits before its deadline." Ties in priority now go to the earlier deadline.
+  - **Scenarios:** `ReplanningScenarioTests` (11 tests, coordinator and store with a fixed clock):
+    - 1, finishing early: nothing is proposed.
+    - 2, overrun: the next item moves; a 10-minute overrun is ignored.
+    - 3, meeting extends: Gym moves; after Undo it isn't proposed again; a second extension moves it again.
+    - 4, still working: the 19:00 workout goes to tomorrow 07:00, or to 08:00 after work until 23:30 with an 8 h minimum.
+    - 5, competing: the high-priority task gets the remaining slot and the other is deferred.
+    - 6, deadline: the item moves before the call; with no room before the deadline it is reported.
+    - 14, sleep changed: an earlier bedtime moves the evening item out of wind-down, and a second change moves it again; a later bedtime proposes nothing.
+    - Overrun and "still working" are written as day exceptions, which is the occupancy M2's status and Extend will create.
+  - **Tests:** 13 new (11 scenarios, 2 engine stability tests).
+  - **Validation:** full suite. Unit tests **219, 1 skipped, 2 failures** (TD-012 `CaptureInterpreterTests` only). UI tests **5 passed**.
 
 ## Outcome
 

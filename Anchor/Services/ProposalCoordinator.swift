@@ -39,8 +39,27 @@ struct ProposalCoordinator {
             blocks: today.blocks,
             extraOccupancy: occupancy,
             tomorrow: tomorrowOccupancy,
-            tonightBusyUntil: tonightBusyUntil
+            tonightBusyUntil: tonightBusyUntil,
+            history: history(for: today.blocks.filter { !$0.isImmovable }, since: start)
         )
+    }
+
+    /// Reasons `apply` records; a change event with one of them is a move by an accepted proposal.
+    static let acceptedReason = "Accepted proposal"
+    static let deferredReason = "Deferred by proposal"
+    private static let proposalReasons: Set<String> = [acceptedReason, deferredReason]
+
+    private func history(for movable: [PlanningBlock], since dayStart: Date) -> PlanningHistory {
+        var movedAt: [UUID: Date] = [:]
+        for block in movable {
+            let moves = repository.fetchScheduleChanges(for: block.id).filter {
+                $0.createdAt >= dayStart && Self.proposalReasons.contains($0.reason ?? "")
+            }
+            if let last = moves.map(\.createdAt).max() {
+                movedAt[block.id] = last
+            }
+        }
+        return PlanningHistory(movedAt: movedAt, sleepChangedAt: repository.sleepScheduleChangedAt())
     }
 
     func currentPressure(now: Date) -> SchedulePressure {
@@ -81,12 +100,14 @@ struct ProposalCoordinator {
         let blocks = repository.fetchTimeBlocks(overlapping: interval).map { block in
             let title: String
             let priority: PlanTaskPriority
+            var deadline: Date?
             if let activityID = block.activityID, let activity = activities[activityID] {
                 title = activity.title
                 priority = .normal
             } else if let taskID = block.planTaskID, let task = tasks[taskID] {
                 title = task.title
                 priority = task.priority
+                deadline = task.deadline
             } else {
                 title = block.kind == .commitment ? "Commitment" : "Task"
                 priority = .normal
@@ -98,14 +119,16 @@ struct ProposalCoordinator {
                 endAt: block.endAt,
                 isLocked: block.isLocked || block.kind == .commitment,
                 kind: block.kind,
-                priority: priority
+                priority: priority,
+                changedAt: block.updatedAt,
+                deadline: deadline
             )
         }
         let exceptions = repository.fetchExceptions(overlapping: interval).map {
-            PlanningBlock(id: $0.id, title: $0.title, startAt: $0.startAt, endAt: $0.endAt, isLocked: true, kind: .commitment, priority: .urgent)
+            PlanningBlock(id: $0.id, title: $0.title, startAt: $0.startAt, endAt: $0.endAt, isLocked: true, kind: .commitment, priority: .urgent, changedAt: $0.updatedAt)
         }
         let constraints = repository.fetchConstraints(overlapping: interval).filter(\.isHard).map {
-            PlanningBlock(id: $0.id, title: $0.title, startAt: $0.startAt, endAt: $0.endAt, isLocked: true, kind: .commitment, priority: .urgent)
+            PlanningBlock(id: $0.id, title: $0.title, startAt: $0.startAt, endAt: $0.endAt, isLocked: true, kind: .commitment, priority: .urgent, changedAt: $0.updatedAt)
         }
         return DayInputs(blocks: blocks, exceptions: exceptions, constraints: constraints)
     }
@@ -119,7 +142,7 @@ struct ProposalCoordinator {
                 block,
                 startAt: start,
                 endAt: end,
-                reason: change.kind == .deferred ? "Deferred by proposal" : "Accepted proposal",
+                reason: change.kind == .deferred ? Self.deferredReason : Self.acceptedReason,
                 provenance: .acceptedProposal
             )
         }

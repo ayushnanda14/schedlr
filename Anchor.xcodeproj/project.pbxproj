@@ -72,6 +72,7 @@
 		65ECBC83F4C22C4D60446108 /* Lato-Bold.ttf in Resources */ = {isa = PBXBuildFile; fileRef = 982550444199ADA0AC3CD7BC /* Lato-Bold.ttf */; };
 		66E7215B4C9F34E23C595FBB /* BackgroundRefresh.swift in Sources */ = {isa = PBXBuildFile; fileRef = 98246312C2D2AC4648350C14 /* BackgroundRefresh.swift */; };
 		66FE561B4069329C3B4F33B0 /* ScheduleRepository.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6DDCA588F066667441C1754E /* ScheduleRepository.swift */; };
+		682C7DC8E00118546DFE500F /* ReplanningScenarioTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D1205321F1CB70E9D4939729 /* ReplanningScenarioTests.swift */; };
 		6A2DC6437CFE01534280C7F8 /* AnchorApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 866055A5F4531363938F3758 /* AnchorApp.swift */; };
 		6A398DADA1D3FC65A58CB2EF /* PreviewContainer.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7EB5D6F9BCED2FB609688144 /* PreviewContainer.swift */; };
 		6ADE1B2E0A96C10D02092930 /* RoutineHistoryTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8D7F8828A1372897C63A4644 /* RoutineHistoryTests.swift */; };
@@ -284,6 +285,7 @@
 		CD673E32D54A0E913DBFB4F9 /* PlannerEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PlannerEngine.swift; sourceTree = "<group>"; };
 		CDC92F31333DC20E762B3243 /* CompletionEvents.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CompletionEvents.swift; sourceTree = "<group>"; };
 		CE93F91B637D5C48C2B0BE15 /* SleepSchedule.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SleepSchedule.swift; sourceTree = "<group>"; };
+		D1205321F1CB70E9D4939729 /* ReplanningScenarioTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReplanningScenarioTests.swift; sourceTree = "<group>"; };
 		D17752F7DC90C2F15E0A4DF3 /* TodaySnapshot.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TodaySnapshot.swift; sourceTree = "<group>"; };
 		D555CB185FB9F503C0CF0125 /* CompactGymLogger.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CompactGymLogger.swift; sourceTree = "<group>"; };
 		D63EA1F3F3F83A3860628F72 /* SkincareView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SkincareView.swift; sourceTree = "<group>"; };
@@ -357,6 +359,7 @@
 				F4C7FF77B4520FEDF9A60EA4 /* PeriodicTaskDueTests.swift */,
 				8AB25B7845D40884D5785CDD /* PlannerEngineTests.swift */,
 				E2A6C0E125E81AD9A0CB87DB /* ProposalCoordinatorTests.swift */,
+				D1205321F1CB70E9D4939729 /* ReplanningScenarioTests.swift */,
 				8D7F8828A1372897C63A4644 /* RoutineHistoryTests.swift */,
 				634BE360C917AFE10A7C6736 /* ScheduleRepositoryTests.swift */,
 				86F20F87DB582E9FBA622EBF /* SchemaMigrationTests.swift */,
@@ -750,6 +753,7 @@
 				33E03C8135048426DB0313A8 /* PeriodicTaskDueTests.swift in Sources */,
 				E30858906E46C4F783811512 /* PlannerEngineTests.swift in Sources */,
 				908C539D36EC161B75A9C35F /* ProposalCoordinatorTests.swift in Sources */,
+				682C7DC8E00118546DFE500F /* ReplanningScenarioTests.swift in Sources */,
 				6ADE1B2E0A96C10D02092930 /* RoutineHistoryTests.swift in Sources */,
 				60FFC2AB0739812B5D258CEF /* ScheduleRepositoryTests.swift in Sources */,
 				9843C6CBD47865A55933E762 /* SchemaMigrationTests.swift in Sources */,

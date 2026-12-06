@@ -20,15 +20,28 @@ enum PlanChangeKind: String, Equatable {
 struct PlanningPolicy: Equatable, Sendable {
     var sleep: SleepPlan
     var buffer: BufferPolicy
+    /// P3-E: a move shorter than this is not proposed; the item stays where it is.
+    var minimumShiftMinutes: Int
 
     var gapMinutes: Int { buffer.minimumGapMinutes }
 
-    static let `default` = PlanningPolicy(sleep: .default, buffer: .default)
+    static let `default` = PlanningPolicy()
 
-    init(sleep: SleepPlan = .default, buffer: BufferPolicy = .default) {
+    init(sleep: SleepPlan = .default, buffer: BufferPolicy = .default, minimumShiftMinutes: Int = 15) {
         self.sleep = sleep
         self.buffer = buffer
+        self.minimumShiftMinutes = minimumShiftMinutes
     }
+}
+
+/// What already happened today, for the stability rules (P3-E).
+struct PlanningHistory: Equatable, Sendable {
+    /// When each block was last moved by an accepted proposal today.
+    var movedAt: [UUID: Date] = [:]
+    /// When the sleep schedule last changed; tonight's sleep counts as a new trigger after it.
+    var sleepChangedAt: Date?
+
+    static let none = PlanningHistory()
 }
 
 struct BufferPolicy: Equatable, Sendable {
@@ -132,6 +145,11 @@ struct PlanningBlock: Identifiable, Equatable, Sendable {
     var isLocked: Bool
     var kind: TimeBlockKind
     var priority: PlanTaskPriority
+    /// When this block (or the exception or constraint behind it) last changed. A move is only
+    /// repeated for a trigger that changed after it (P3-E).
+    var changedAt: Date? = nil
+    /// The task's deadline, if any. Moves never end after it.
+    var deadline: Date? = nil
 
     var isImmovable: Bool { isLocked || kind == .commitment }
     var duration: TimeInterval { endAt.timeIntervalSince(startAt) }
@@ -145,6 +163,7 @@ struct PlanChange: Identifiable, Equatable, Sendable {
     var beforeEndAt: Date
     var afterStartAt: Date?
     var afterEndAt: Date?
+    var deadline: Date? = nil
 
     /// A move to an earlier time, e.g. out of tonight's sleep window.
     var isEarlier: Bool { afterStartAt.map { $0 < beforeStartAt } ?? false }
@@ -165,9 +184,14 @@ enum ExplanationFormatter {
     static func reason(triggerTitle: String?, changes: [PlanChange], unfit: [PlanChange]) -> String {
         let base = changes.isEmpty ? nil : reason(triggerTitle: triggerTitle, changes: changes)
         guard !unfit.isEmpty else { return base ?? "The remaining day is tight." }
-        let doesNotFit = unfit.count == 1
-            ? "\(unfit[0].title) doesn't fit today or tomorrow."
-            : "\(unfit.count) items don't fit today or tomorrow."
+        let doesNotFit: String
+        if unfit.count == 1 {
+            doesNotFit = unfit[0].deadline == nil
+                ? "\(unfit[0].title) doesn't fit today or tomorrow."
+                : "\(unfit[0].title) no longer fits before its deadline."
+        } else {
+            doesNotFit = "\(unfit.count) items don't fit today or tomorrow."
+        }
         guard let base else { return doesNotFit }
         return "\(base) \(doesNotFit)"
     }

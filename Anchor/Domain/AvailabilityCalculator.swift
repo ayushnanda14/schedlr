@@ -21,22 +21,23 @@ struct AvailabilityCalculator {
         constraints: [PlanningBlock]
     ) -> [PlanningBlock] {
         let window = window(on: now)
-        var intervals: [(title: String, interval: DateInterval)] = []
-        intervals.append(contentsOf: exceptions.map { ("Exception · \($0.title)", DateInterval(start: $0.startAt, end: $0.endAt)) })
-        intervals.append(contentsOf: constraints.map { ($0.title, DateInterval(start: $0.startAt, end: $0.endAt)) })
-
-        return intervals.compactMap { item in
-            let clipped = clip(item.interval, to: window)
+        let sources = exceptions.map { block -> PlanningBlock in
+            var titled = block
+            titled.title = "Exception · \(block.title)"
+            return titled
+        } + constraints
+        // Clipped copies keep the source's id and change time, so the stability rules can tell
+        // whether this trigger changed since an item last moved.
+        return sources.compactMap { block in
+            let clipped = clip(DateInterval(start: block.startAt, end: block.endAt), to: window)
             guard clipped.duration > 0 else { return nil }
-            return PlanningBlock(
-                id: UUID(),
-                title: item.title,
-                startAt: clipped.start,
-                endAt: clipped.end,
-                isLocked: true,
-                kind: .commitment,
-                priority: .urgent
-            )
+            var copy = block
+            copy.startAt = clipped.start
+            copy.endAt = clipped.end
+            copy.isLocked = true
+            copy.kind = .commitment
+            copy.priority = .urgent
+            return copy
         }
     }
 

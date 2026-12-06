@@ -192,6 +192,31 @@ final class PlannerEngineTests: XCTestCase {
         )
     }
 
+    // MARK: - Stability (PLAN-005 step 4, P3-E)
+
+    func testShiftUnderTheThresholdIsNotProposed() {
+        let dentist = block(title: "Dentist", startHour: 14, endHour: 15, locked: true, kind: .commitment)
+        let laundry = block(title: "Laundry", startHour: 14, startMinute: 50, endHour: 15, endMinute: 20, locked: false, kind: .task)
+        XCTAssertNil(engine.propose(now: now, blocks: [dentist, laundry]), "Moving 10 min is churn")
+
+        let strict = PlannerEngine(calendar: calendar, policy: PlanningPolicy(minimumShiftMinutes: 5))
+        XCTAssertEqual(strict.propose(now: now, blocks: [dentist, laundry])?.changes.first?.afterStartAt,
+                       date(year: 2026, month: 9, day: 10, hour: 15, minute: 0))
+    }
+
+    func testItemMovedTodayWaitsForANewTrigger() {
+        var dentist = block(title: "Dentist", startHour: 14, endHour: 15, locked: true, kind: .commitment)
+        let laundry = block(title: "Laundry", startHour: 14, startMinute: 30, endHour: 15, locked: false, kind: .task)
+        let movedAt = date(year: 2026, month: 9, day: 10, hour: 10, minute: 0)
+        let history = PlanningHistory(movedAt: [laundry.id: movedAt])
+
+        dentist.changedAt = date(year: 2026, month: 9, day: 10, hour: 8, minute: 0)
+        XCTAssertNil(engine.propose(now: now, blocks: [dentist, laundry], history: history))
+
+        dentist.changedAt = date(year: 2026, month: 9, day: 10, hour: 11, minute: 0)
+        XCTAssertEqual(engine.propose(now: now, blocks: [dentist, laundry], history: history)?.changes.first?.id, laundry.id)
+    }
+
     private func block(
         title: String,
         startHour: Int,

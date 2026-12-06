@@ -15,25 +15,34 @@ struct PlannerEngine {
     ///   - tomorrow: tomorrow's blocks and occupancy; deferred items avoid them.
     ///   - tonightBusyUntil: when tonight's last commitment ends, if the caller knows it exactly.
     ///     Otherwise it is read from the immovable blocks that run into the evening.
+    ///   - history: today's accepted moves and the last sleep change, for the stability rules.
     func propose(
         now: Date,
         blocks: [PlanningBlock],
         extraOccupancy: [PlanningBlock] = [],
         tomorrow: [PlanningBlock] = [],
-        tonightBusyUntil: Date? = nil
+        tonightBusyUntil: Date? = nil,
+        history: PlanningHistory = .none
     ) -> PlanProposal? {
         let lateEnd = tonightBusyUntil ?? busyUntil(
             tonight: now,
             immovable: blocks.filter(\.isImmovable) + extraOccupancy
         )
         let window = usableWindow(on: now, lateEnd: lateEnd)
-        let immovable = blocks.filter(\.isImmovable) + extraOccupancy + sleepBlocks(now: now, lateEnd: lateEnd)
+        let immovable = blocks.filter(\.isImmovable)
+            + extraOccupancy
+            + sleepBlocks(now: now, lateEnd: lateEnd, changedAt: history.sleepChangedAt)
         let movable = blocks.filter { !$0.isImmovable }
         let conflicting = movable.filter { candidate in
-            immovable.contains { overlaps($0, candidate) }
+            let triggers = immovable.filter { overlaps($0, candidate) }
+            guard !triggers.isEmpty else { return false }
+            // P3-E: once moved today, an item moves again only for a trigger that changed since.
+            guard let movedAt = history.movedAt[candidate.id] else { return true }
+            return triggers.contains { ($0.changedAt ?? .distantPast) > movedAt }
         }
         .sorted { lhs, rhs in
             if lhs.priority != rhs.priority { return lhs.priority > rhs.priority }
+            if lhs.deadline != rhs.deadline { return (lhs.deadline ?? .distantFuture) < (rhs.deadline ?? .distantFuture) }
             return lhs.startAt < rhs.startAt
         }
 
@@ -57,8 +66,14 @@ struct PlannerEngine {
                 duration: block.duration,
                 occupying: occupying,
                 window: window,
-                notBefore: notBefore
+                notBefore: notBefore,
+                latestEnd: block.deadline
             ) {
+                // P3-E: a shift under the threshold isn't worth a proposal; leave it in place.
+                if abs(slot.timeIntervalSince(block.startAt)) < TimeInterval(policy.minimumShiftMinutes * 60) {
+                    occupying.append(block)
+                    continue
+                }
                 let end = slot.addingTimeInterval(block.duration)
                 occupying.append(moved(block, to: slot))
                 changes.append(change(block, kind: .moved, start: slot, end: end))
@@ -66,7 +81,8 @@ struct PlannerEngine {
                 duration: block.duration,
                 occupying: occupyingTomorrow,
                 window: tomorrowWindow,
-                notBefore: tomorrowWindow.start
+                notBefore: tomorrowWindow.start,
+                latestEnd: block.deadline
             ) {
                 let end = slot.addingTimeInterval(block.duration)
                 occupyingTomorrow.append(moved(block, to: slot))
@@ -103,7 +119,7 @@ struct PlannerEngine {
     }
 
     /// Protected sleep that has not passed yet: last night's (until wake) and tonight's.
-    private func sleepBlocks(now: Date, lateEnd: Date?) -> [PlanningBlock] {
+    private func sleepBlocks(now: Date, lateEnd: Date?, changedAt: Date?) -> [PlanningBlock] {
         let today = calendar.startOfDay(for: now)
         let yesterday = calendar.date(byAdding: .day, value: -1, to: today) ?? today
         let nights = [
@@ -118,7 +134,8 @@ struct PlannerEngine {
                 endAt: interval.end,
                 isLocked: true,
                 kind: .commitment,
-                priority: .urgent
+                priority: .urgent,
+                changedAt: changedAt
             )
         }
     }
@@ -150,7 +167,8 @@ struct PlannerEngine {
             beforeStartAt: block.startAt,
             beforeEndAt: block.endAt,
             afterStartAt: start,
-            afterEndAt: end
+            afterEndAt: end,
+            deadline: block.deadline
         )
     }
 
@@ -158,22 +176,30 @@ struct PlannerEngine {
         duration: TimeInterval,
         occupying: [PlanningBlock],
         window: DateInterval,
-        notBefore: Date
+        notBefore: Date,
+        latestEnd: Date? = nil
     ) -> Date? {
         let gap = TimeInterval(policy.gapMinutes * 60)
         let needed = duration + gap
         let gaps = freeIntervals(occupying: occupying, window: window)
+        let beforeDeadline = { (start: Date) in latestEnd.map { start.addingTimeInterval(duration) <= $0 } ?? true }
         let preferred = gaps.filter { $0.end > notBefore }
         for interval in preferred {
             let start = max(interval.start, notBefore)
             if interval.end.timeIntervalSince(start) >= needed {
-                return start
+                if beforeDeadline(start) { return start }
+                break  // Later slots are later still; try before the conflict instead.
             }
         }
         // Nothing fits after the conflict (e.g. the item sat in tonight's sleep): take the latest
         // slot before it, so the item stays as close as possible to where it was planned.
         for interval in gaps.reversed() where interval.duration >= needed {
-            return min(interval.end.addingTimeInterval(-needed), max(interval.start, notBefore))
+            var start = min(interval.end.addingTimeInterval(-needed), max(interval.start, notBefore))
+            if let latestEnd, !beforeDeadline(start) {
+                start = latestEnd.addingTimeInterval(-duration)
+                guard start >= interval.start else { continue }
+            }
+            return start
         }
         return nil
     }
