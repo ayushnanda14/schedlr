@@ -65,7 +65,7 @@ struct HistoryView: View {
                 Text(option.displayName).tag(option)
             }
         }
-        .pickerStyle(.segmented)
+        .anchorSegmentedPicker()
         .labelsHidden()
         .accessibilityLabel("History range")
         .accessibilityValue(range.displayName)
@@ -73,6 +73,14 @@ struct HistoryView: View {
     }
 
     /// Glance figures: weight (tap for the trend) and active days over the last 12 weeks.
+    /// Names the actual comparison weigh-in, which can be much older than four weeks when
+    /// weigh-ins are sparse (PLAN-004 review).
+    private func weightContext(_ trend: WeightTrend) -> String {
+        guard trend.latest != nil else { return "Log a weigh-in in Nutrition" }
+        guard let change = trend.changeText, let since = trend.comparedTo else { return "Trend after 4 weeks" }
+        return "\(change) since \(since.formatted(.dateTime.day().month(.abbreviated)))"
+    }
+
     private func glance(counts: [Date: Int]) -> some View {
         let activeDays = counts.values.filter { $0 > 0 }.count
         let trend = weightTrend
@@ -84,7 +92,7 @@ struct HistoryView: View {
                     label: "Weight",
                     value: trend.latest.map { String(format: "%.1f", $0.kg) } ?? "–",
                     unit: trend.latest == nil ? nil : "kg",
-                    context: trend.changeText.map { "\($0) in 4 weeks" } ?? (trend.latest == nil ? "Log a weigh-in in Nutrition" : "Trend after 4 weeks")
+                    context: weightContext(trend)
                 )
                 AnchorMetric(
                     label: "Active days",

@@ -6,48 +6,10 @@ final class AnchorCapturePresentation {
     var showCapture = false
 }
 
-enum AnchorSurfaceKind {
-    case hero
-    case raised
-    case inset
-    case flush
-}
-
 struct AnchorScreenBackground: View {
     var body: some View {
         AnchorColor.background
             .ignoresSafeArea()
-    }
-}
-
-struct AnchorSurfaceModifier: ViewModifier {
-    var kind: AnchorSurfaceKind
-
-    func body(content: Content) -> some View {
-        switch kind {
-        case .hero:
-            content
-                .background(AnchorColor.surface)
-                .overlay(
-                    RoundedRectangle(cornerRadius: AnchorRadius.hero, style: .continuous)
-                        .strokeBorder(AnchorColor.border, lineWidth: 1)
-                )
-                .clipShape(RoundedRectangle(cornerRadius: AnchorRadius.hero, style: .continuous))
-        case .raised:
-            content
-                .background(AnchorColor.surface)
-                .overlay(
-                    RoundedRectangle(cornerRadius: AnchorRadius.surface, style: .continuous)
-                        .strokeBorder(AnchorColor.border, lineWidth: 1)
-                )
-                .clipShape(RoundedRectangle(cornerRadius: AnchorRadius.surface, style: .continuous))
-        case .inset:
-            content
-                .background(AnchorColor.surfaceMuted)
-                .clipShape(RoundedRectangle(cornerRadius: AnchorRadius.control, style: .continuous))
-        case .flush:
-            content
-        }
     }
 }
 
@@ -144,10 +106,6 @@ struct AnchorCompactActionButton: View {
 }
 
 extension View {
-    func anchorSurface(_ kind: AnchorSurfaceKind = .raised) -> some View {
-        modifier(AnchorSurfaceModifier(kind: kind))
-    }
-
     func anchorScreen() -> some View {
         tint(AnchorColor.accentStrong)
             .background(AnchorScreenBackground())
@@ -165,6 +123,12 @@ extension View {
         background(selected ? AnchorColor.accentSoft : AnchorColor.surfaceMuted)
             .foregroundStyle(selected ? AnchorColor.accentStrong : AnchorColor.textPrimary)
             .clipShape(Capsule())
+    }
+
+    /// Segmented at standard text sizes; a menu at accessibility sizes, where segment
+    /// labels would truncate.
+    func anchorSegmentedPicker() -> some View {
+        modifier(AnchorSegmentedPickerStyle())
     }
 
     func anchorTabRoot() -> some View {
@@ -233,5 +197,17 @@ enum AnchorTheme {
 
         UITableView.appearance().backgroundColor = background
         UICollectionView.appearance().backgroundColor = background
+    }
+}
+
+private struct AnchorSegmentedPickerStyle: ViewModifier {
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+
+    func body(content: Content) -> some View {
+        if dynamicTypeSize.isAccessibilitySize {
+            content.pickerStyle(.menu)
+        } else {
+            content.pickerStyle(.segmented)
+        }
     }
 }

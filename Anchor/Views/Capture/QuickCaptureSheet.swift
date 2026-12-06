@@ -249,7 +249,7 @@ struct QuickCaptureSheet: View {
                     Text("Commitment").tag(CaptureIntent.commitment)
                     Text("Flexible task").tag(CaptureIntent.flexibleTask)
                 }
-                .pickerStyle(.segmented)
+                .anchorSegmentedPicker()
                 Picker("Priority", selection: priorityBinding) {
                     ForEach(PlanTaskPriority.allCases) { priority in
                         Text(priority.rawValue.capitalized).tag(priority)

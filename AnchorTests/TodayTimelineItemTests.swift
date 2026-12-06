@@ -87,6 +87,17 @@ final class WeightTrendTests: XCTestCase {
         XCTAssertEqual(trend.changeText, "\u{2212}1.2 kg")
     }
 
+    func testSparseWeighInsCompareAgainstTheOlderDate() {
+        // Weigh-ins months apart: the change spans the whole gap, so Progress words it with
+        // `comparedTo` rather than "in 4 weeks".
+        let trend = WeightTrend(points: [
+            .init(date: day(-150), kg: 90.0),
+            .init(date: day(0), kg: 85.0)
+        ], windowDays: 28, calendar: calendar)
+        XCTAssertEqual(trend.comparedTo, day(-150))
+        XCTAssertEqual(trend.changeText, "\u{2212}5.0 kg")
+    }
+
     func testNoChangeWhenEverythingIsRecent() {
         let trend = WeightTrend(points: [
             .init(date: day(-3), kg: 85.0),

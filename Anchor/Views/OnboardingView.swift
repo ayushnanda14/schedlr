@@ -27,7 +27,7 @@ struct OnboardingView: View {
                             Text(option.displayName).tag(option)
                         }
                     }
-                    .pickerStyle(.segmented)
+                    .anchorSegmentedPicker()
                     .labelsHidden()
                     .accessibilityLabel("Sex")
                     Text("Weight defaults to 85 kg and height to 179 cm. You can change these later in Settings.")

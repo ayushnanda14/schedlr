@@ -6,7 +6,6 @@ struct CompactGymLogger: View {
     let split: SplitDay
     let exercises: [Exercise]
     let sessions: [WorkoutSession]
-    var showsChrome: Bool = true
     let onEnsureSession: () -> WorkoutSession
 
     @Environment(LocalSwiftDataStore.self) private var store
@@ -82,8 +81,6 @@ struct CompactGymLogger: View {
                     .opacity(reps <= 0 ? 0.45 : 1)
                 }
             }
-            .padding(showsChrome ? 16 : 0)
-            .anchorSurface(showsChrome ? .raised : .flush)
             .onAppear { prefill(target) }
             .onChange(of: "\(target.exercise.name)-\(target.setNumber)") { _, _ in
                 if let next = nextTarget { prefill(next) }
@@ -93,8 +90,6 @@ struct CompactGymLogger: View {
                 .font(AnchorFont.subheadline)
                 .foregroundStyle(AnchorColor.textSecondary)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(showsChrome ? 16 : 0)
-                .anchorSurface(showsChrome ? .raised : .flush)
         }
     }
 

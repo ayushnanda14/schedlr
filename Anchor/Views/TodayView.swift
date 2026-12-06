@@ -309,11 +309,26 @@ struct TodayView: View {
 
     // MARK: - Notice slot
 
-    /// At most one notice shows, most important first: undo, a capture result, a proposed
-    /// change, an experiment, schedule pressure, then reminders being off.
+    /// Notices fall into three independent groups, so feedback never hides a state that needs
+    /// the user (PLAN-004 review): reminders being off; feedback on the last action (undo, or a
+    /// capture result); and one planning suggestion (a proposed change, an experiment, or
+    /// schedule pressure). Each group shows at most one notice.
     @ViewBuilder
     private func noticeSlot(profile: UserProfile, now: Date) -> some View {
         let planning = profile.currentMode != .away
+        VStack(alignment: .leading, spacing: AnchorSpacing.sm) {
+            if notificationStatus?.needsAttention == true {
+                RemindersOffBanner()
+            }
+            feedbackNotice
+            if planning {
+                planningNotice(now: now)
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var feedbackNotice: some View {
         if let token = undoCoordinator.token {
             AnchorNotice(systemImage: "arrow.uturn.backward", message: token.message, tone: .accent, actionTitle: "Undo") {
                 undoCoordinator.undo(using: store)
@@ -324,17 +339,22 @@ struct TodayView: View {
         } else if let captureNotice {
             AnchorNotice(systemImage: "checkmark", message: captureNotice)
                 .accessibilityIdentifier("today.captureNotice")
-        } else if planning, let activeProposal {
+        }
+    }
+
+    @ViewBuilder
+    private func planningNotice(now: Date) -> some View {
+        if let activeProposal {
             AnchorNotice(systemImage: "arrow.triangle.swap", message: activeProposal.reason, tone: .accent, actionTitle: "Review") {
                 previewProposal = activeProposal
             }
             .accessibilityIdentifier("proposal.notice")
-        } else if planning, let evidenceSuggestion {
+        } else if let evidenceSuggestion {
             AnchorNotice(systemImage: "lightbulb", message: evidenceSuggestion.title, tone: .accent, actionTitle: "Review") {
                 showEvidenceDetail = true
             }
             .accessibilityIdentifier("evidence.notice")
-        } else if planning, let summary = pressureSummary(at: now) {
+        } else if let summary = pressureSummary(at: now) {
             AnchorNotice(systemImage: "gauge.with.dots.needle.67percent", message: summary, tone: .attention, actionTitle: "Replan") {
                 refreshProposal()
                 if let activeProposal {
@@ -344,8 +364,6 @@ struct TodayView: View {
                 }
             }
             .accessibilityIdentifier("pressure.summary")
-        } else if notificationStatus?.needsAttention == true {
-            RemindersOffBanner()
         }
     }
 
@@ -480,7 +498,6 @@ struct TodayView: View {
                     split: todaySplit,
                     exercises: exercises,
                     sessions: sessions,
-                    showsChrome: false,
                     onEnsureSession: {
                         store.ensureWorkoutSession(splitDay: todaySplit, notes: nil)
                     }

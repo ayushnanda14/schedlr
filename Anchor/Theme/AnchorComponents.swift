@@ -194,6 +194,7 @@ struct AnchorCheckRow: View {
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(isDone ? [.isButton, .isSelected] : .isButton)
         .accessibilityValue(isDone ? "Done" : "Not done")
+        .accessibilityHint(isDone ? "Marks as not done" : "Marks as done")
     }
 }
 
@@ -215,27 +216,32 @@ struct AnchorTimeBlockRow<Trailing: View>: View {
     var state: AnchorTimeState
     @ViewBuilder var trailing: () -> Trailing
 
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+
     var body: some View {
         HStack(alignment: .top, spacing: AnchorSpacing.md) {
-            Text(time)
-                .font(AnchorFont.footnote.monospacedDigit())
-                .foregroundStyle(AnchorColor.textSecondary)
-                .frame(minWidth: 48, alignment: .leading)
-                .padding(.top, 3)
-            Rectangle()
-                .fill(rail)
-                .frame(width: state == .current ? 2 : 1)
-                .frame(minHeight: 28)
-                .accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(title)
-                    .font(AnchorFont.body)
-                    .foregroundStyle(state == .past ? AnchorColor.textSecondary : AnchorColor.textPrimary)
-                if let detail {
-                    Text(detail)
-                        .font(AnchorFont.footnote)
-                        .foregroundStyle(AnchorColor.textSecondary)
+            if dynamicTypeSize.isAccessibilitySize {
+                // At accessibility sizes the time column would squeeze the title to a word
+                // per line, so the time sits above the title instead.
+                Rectangle()
+                    .fill(rail)
+                    .frame(width: state == .current ? 2 : 1)
+                    .frame(minHeight: 28)
+                    .accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 2) {
+                    timeText
+                    titleStack
                 }
+            } else {
+                timeText
+                    .frame(minWidth: 48, alignment: .leading)
+                    .padding(.top, 3)
+                Rectangle()
+                    .fill(rail)
+                    .frame(width: state == .current ? 2 : 1)
+                    .frame(minHeight: 28)
+                    .accessibilityHidden(true)
+                titleStack
             }
             Spacer(minLength: AnchorSpacing.sm)
             trailing()
@@ -244,6 +250,25 @@ struct AnchorTimeBlockRow<Trailing: View>: View {
         .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
         .accessibilityElement(children: .combine)
         .accessibilityValue(spokenState)
+    }
+
+    private var timeText: some View {
+        Text(time)
+            .font(AnchorFont.footnote.monospacedDigit())
+            .foregroundStyle(AnchorColor.textSecondary)
+    }
+
+    private var titleStack: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(title)
+                .font(AnchorFont.body)
+                .foregroundStyle(state == .past ? AnchorColor.textSecondary : AnchorColor.textPrimary)
+            if let detail {
+                Text(detail)
+                    .font(AnchorFont.footnote)
+                    .foregroundStyle(AnchorColor.textSecondary)
+            }
+        }
     }
 
     private var rail: Color {

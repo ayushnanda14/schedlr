@@ -84,7 +84,6 @@ struct WorkoutView: View {
                         split: activeSplit,
                         exercises: todayExercises,
                         sessions: sessions,
-                        showsChrome: false,
                         onEnsureSession: ensureTodaySession
                     )
                     .padding(.horizontal, AnchorSpacing.xl)

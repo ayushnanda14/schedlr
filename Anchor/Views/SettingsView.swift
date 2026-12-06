@@ -4,6 +4,7 @@ import SwiftData
 struct SettingsView: View {
     @Environment(\.modelContext) private var modelContext
     @Environment(LocalSwiftDataStore.self) private var store
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Query(filter: #Predicate<UserProfile> { $0.isDeleted == false }) private var profiles: [UserProfile]
     @Query(filter: #Predicate<NotificationPreferences> { $0.isDeleted == false }) private var preferences: [NotificationPreferences]
     @Query(
@@ -96,7 +97,7 @@ struct SettingsView: View {
                     Text(mode.displayName).tag(mode)
                 }
             }
-            .pickerStyle(.segmented)
+            .anchorSegmentedPicker()
         }
     }
 
@@ -195,8 +196,15 @@ struct SettingsView: View {
         step: Double,
         format: String
     ) -> some View {
-        Stepper(value: value, in: range, step: step) {
-            LabeledContent(title, value: String(format: format, value.wrappedValue))
+        let formatted = String(format: format, value.wrappedValue)
+        return Stepper(value: value, in: range, step: step) {
+            // At accessibility sizes a trailing value squeezes the title until it breaks
+            // mid-word, so title and value share one wrapping line instead.
+            if dynamicTypeSize.isAccessibilitySize {
+                Text("\(title): \(formatted)")
+            } else {
+                LabeledContent(title, value: formatted)
+            }
         }
     }
 

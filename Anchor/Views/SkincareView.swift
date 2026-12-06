@@ -3,6 +3,7 @@ import SwiftData
 
 struct SkincareView: View {
     @Environment(LocalSwiftDataStore.self) private var store
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @Query(
         filter: #Predicate<SkincareNightLog> { $0.isDeleted == false },
         sort: \SkincareNightLog.date,
@@ -135,7 +136,11 @@ struct SkincareView: View {
     }
 
     private var activeRow: some View {
-        HStack(alignment: .center, spacing: AnchorSpacing.md) {
+        // At accessibility sizes the menu sits under the label so neither breaks mid-word.
+        let layout = dynamicTypeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: AnchorSpacing.sm))
+            : AnyLayout(HStackLayout(alignment: .center, spacing: AnchorSpacing.md))
+        return layout {
             VStack(alignment: .leading, spacing: 2) {
                 Text("Active")
                     .font(AnchorFont.body)
@@ -144,7 +149,9 @@ struct SkincareView: View {
                     .font(AnchorFont.footnote)
                     .foregroundStyle(AnchorColor.textSecondary)
             }
-            Spacer(minLength: AnchorSpacing.sm)
+            if !dynamicTypeSize.isAccessibilitySize {
+                Spacer(minLength: AnchorSpacing.sm)
+            }
             Menu {
                 Picker("Active", selection: activeBinding) {
                     ForEach(SkincareActive.allCases) { active in

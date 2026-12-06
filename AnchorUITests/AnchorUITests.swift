@@ -37,12 +37,23 @@ final class AnchorUITests: XCTestCase {
         XCTAssertTrue(restored.waitForExistence(timeout: 5), "Undo should restore \(title) as not done")
     }
 
-    func testQuickCaptureAddsABlock() {
+    func testQuickCaptureAddsABlock() throws {
+        // A fixed clock time would land on tomorrow when the test runs late, so use an hour
+        // from now, and skip in the last hour of the day.
+        let start = Date().addingTimeInterval(3600)
+        guard Calendar.current.isDateInToday(start), Calendar.current.component(.hour, from: start) < 23 else {
+            throw XCTSkip("Too close to midnight for a block later today.")
+        }
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.dateFormat = "h:00a"
+        let time = formatter.string(from: start).lowercased()
+
         app.buttons["today.add"].tap()
         let field = app.textViews["capture.text"].exists ? app.textViews["capture.text"] : app.textFields["capture.text"]
         XCTAssertTrue(field.waitForExistence(timeout: 5))
         field.tap()
-        field.typeText("Stretch 11:30pm 20 min")
+        field.typeText("Stretch \(time) 20 min")
 
         // Ambiguous drafts offer "Save as commitment" / "Save as task" instead of Save.
         let commitment = app.buttons["capture.saveCommitment"]
