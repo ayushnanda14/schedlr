@@ -209,6 +209,58 @@ final class BriefingAlarmTests: XCTestCase {
         XCTAssertNil(BriefingAlarmScheduler.systemClient)
     }
 
+    // MARK: - First V4 run (your decision: all reminders off keeps the briefing off)
+
+    func testAllRemindersOffTurnsTheBriefingOffOnce() throws {
+        let (context, container, defaults, suite) = try upgradeFixture()
+        defer { defaults.removePersistentDomain(forName: suite); withExtendedLifetime(container) {} }
+        let prefs = NotificationPreferences(gymEnabled: false, movementEnabled: false, bedtimeEnabled: false, periodicTasksEnabled: false)
+        prefs.blockRemindersEnabled = false
+        context.insert(prefs)
+
+        XCTAssertTrue(BriefingUpgrade.applyOnce(in: context, defaults: defaults))
+        XCTAssertFalse(prefs.briefingEnabled)
+        XCTAssertFalse(prefs.briefingAlarmEnabled)
+        XCTAssertTrue(prefs.briefingAlarmCardAnswered, "The alarm card won't ask")
+
+        // You turn it back on later: it stays on.
+        prefs.briefingEnabled = true
+        XCTAssertFalse(BriefingUpgrade.applyOnce(in: context, defaults: defaults))
+        XCTAssertTrue(prefs.briefingEnabled)
+        XCTAssertNil(BriefingUpgrade.markerDefaults, "Tests never use the app's real defaults")
+    }
+
+    func testAnyReminderOnKeepsTheBriefingOn() throws {
+        let (context, container, defaults, suite) = try upgradeFixture()
+        defer { defaults.removePersistentDomain(forName: suite); withExtendedLifetime(container) {} }
+        let prefs = NotificationPreferences(gymEnabled: false, movementEnabled: false, bedtimeEnabled: true, periodicTasksEnabled: false)
+        context.insert(prefs)
+        XCTAssertFalse(BriefingUpgrade.applyOnce(in: context, defaults: defaults))
+        XCTAssertTrue(prefs.briefingEnabled)
+        XCTAssertTrue(prefs.briefingAlarmEnabled)
+        XCTAssertTrue(defaults.bool(forKey: BriefingUpgrade.markerKey), "Decided once, even when nothing changes")
+
+        // Turning everything off afterwards doesn't touch the briefing.
+        prefs.bedtimeEnabled = false
+        prefs.blockRemindersEnabled = false
+        XCTAssertFalse(BriefingUpgrade.applyOnce(in: context, defaults: defaults))
+        XCTAssertTrue(prefs.briefingEnabled)
+    }
+
+    func testWithoutPreferencesTheRuleWaits() throws {
+        let (context, container, defaults, suite) = try upgradeFixture()
+        defer { defaults.removePersistentDomain(forName: suite); withExtendedLifetime(container) {} }
+        XCTAssertFalse(BriefingUpgrade.applyOnce(in: context, defaults: defaults))
+        XCTAssertFalse(defaults.bool(forKey: BriefingUpgrade.markerKey))
+    }
+
+    private func upgradeFixture() throws -> (ModelContext, ModelContainer, UserDefaults, String) {
+        let container = try ModelContainer(for: AnchorSchema.make(), configurations: [ModelConfiguration(isStoredInMemoryOnly: true)])
+        let suite = "BriefingUpgradeTests-\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        return (container.mainContext, container, defaults, suite)
+    }
+
     // MARK: - Helpers
 
     private func normalNight(before morning: Date) -> SleepWindow {

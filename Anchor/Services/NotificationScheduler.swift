@@ -103,6 +103,10 @@ enum NotificationScheduler {
         alarmClient: (any AlarmClient)?
     ) async {
         ensurePreferences(in: context)
+        // A background refresh can come before the first launch's seed.
+        if let defaults = BriefingUpgrade.markerDefaults {
+            BriefingUpgrade.applyOnce(in: context, defaults: defaults)
+        }
         ensureReminderKeys(in: context)
         registerCategories(center: center)
         await syncDeliveredHistory(context: context, center: center)

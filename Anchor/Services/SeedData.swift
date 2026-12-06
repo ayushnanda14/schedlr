@@ -20,6 +20,9 @@ enum SeedData {
         }
 
         ensureSleepSchedule(in: context)
+        if let defaults = BriefingUpgrade.markerDefaults {
+            BriefingUpgrade.applyOnce(in: context, defaults: defaults)
+        }
 
         backfillPhase5(context: context)
         let store = LocalSwiftDataStore(context: context)

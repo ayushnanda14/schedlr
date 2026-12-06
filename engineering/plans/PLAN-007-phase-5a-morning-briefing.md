@@ -36,7 +36,7 @@ It arrives as a morning notification and, by default, as a real **alarm** throug
   - Part of the existing reconciliation, so it respects the pending cap and permissions. Quiet hours don't move it (it follows your wake, like bedtime; see step 4).
   - Its body is a one-line summary computed when it is scheduled. The screen is always computed fresh.
   - Tapping it opens the briefing.
-- [ ] **Wake alarm, on by default (P5-B).**
+- [ ] **Wake alarm, on by default (P5-B).** Exception: an existing install where every other reminder type was off starts with the briefing and the alarm off (your decision 2026-12-06).
   - The permission is asked through a one-time card in Today, after the update: "Wake with an alarm at 7:00? Allow / Not now". A new install gets the same step at the end of setup. Allow shows the iOS prompt. "Not now" turns the alarm off, and the app never asks again unprompted.
   - The card explains what an alarm can and can't do.
   - One alarm per morning at briefing time, with Stop as its only button. The briefing notification, delivered at the same time, opens the briefing (your decision 2026-12-06 after step 1: "Stop only + notification").
@@ -238,6 +238,9 @@ Two milestones. **M1** (steps 1–4) adds no visible UI apart from Settings, and
   - **Composer and planner:** `Domain/MorningBriefing.swift`, `Domain/BriefingAlarmPlanner.swift`, `Services/BriefingRepository.swift`.
   - **Delivery:** `NotificationKind.morningBriefing` (category `anchor.briefing`, View only), one notification per morning over the 7-day horizon with a one-line summary; `Services/BriefingAlarmScheduler.swift` keeps one alarm per morning in step on every notification refresh and never prompts; unit and UI tests never reach real alarms.
   - **Settings:** a Morning briefing section in Notifications (on/off, arrives at wake or up to 60 min after, Wake alarm with its permission state, and the stated limits).
+  - **Reviewer agent:** no high findings. Fixed: the store is now read once per refresh for all mornings, and summaries are skipped when notifications are denied; quiet hours no longer move the briefing, so it arrives with the Stop-only alarm; the Settings text no longer states silent-mode behaviour as fact before S-3; Settings shows the real alarm permission from the start; two stray fixture files are removed; tests added for alarms with notifications denied and for the test-only client.
+  - Committed as `fec2454`. Full suite: 357 tests (354 passed, 1 skipped, 2 failed: the known TD-012 `CaptureInterpreterTests`).
+- 2026-12-06, your decision on the review's existing-user question: **"Yes, keep them off"**. On the first V4 run, if every other reminder type was off, the briefing and its alarm start off and the alarm card won't ask (`Services/BriefingUpgrade.swift`, once per install, marker in UserDefaults). It also runs at the start of a notification refresh, so a background refresh before the first launch can't schedule a briefing. Full suite: 360 tests (357 passed, 1 skipped, 2 failed: TD-012).
 
 ## Outcome
 
