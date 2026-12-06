@@ -304,6 +304,15 @@ When the day doesn't go to plan, Anchor should say what to do now, and protect s
   - **Engine:** `PlannerEngine.freeSlot` (first free slot today, then tomorrow, with the sleep and deadline rules) and `ProposalCoordinator.slotForRemainder`.
   - **Tests:** `NowActionsTests`, 9.
   - **Validation:** unit tests 242, 1 skipped, 2 failures (TD-012 only).
+- 2026-12-06, step 7, part 1 (status control), **at the screenshot gate (P3-G)**:
+  - **`Views/StatusSheet.swift`:**
+    - `StatusLine` sits at the top of Now. It reads "What are you doing? · Set", or the status with "Since 3:20 PM · until about 4:20 PM" and "Change". Once the estimate runs out it asks "Still going?" with +30 min and Done.
+    - `StatusSheet` puts an "Until about?" chip row (30 min, 1 h, 2 h, Not sure; Not sure selected by default) above the status list. One tap on a status sets it, so it takes two taps from Today, or three to pick a duration.
+    - "Something else" asks for a name. An open status can be ended from the sheet.
+  - **`TodayView`:** a `@Query` of open statuses drives the line. Writes go through `StatusRepository`. Each action registers an Undo ("Now: Working") and refreshes the proposal.
+  - **Bug found in the simulator and fixed:** Today's `TimelineView` time is the start of the minute, so a status set seconds later was hidden by a start-time check. That check is removed; statuses never start in the future.
+  - **Gate screenshots:** `engineering/plans/PLAN-005-gallery/` 01–03 (in-memory `-ui-testing` launch, dark, standard size). Your real simulator data is in Away mode, where Today hides the schedule and so the status line; it was not changed.
+  - **Seen, to revisit:** the selected estimate chip is faint in dark mode.
 
 ## Outcome
 

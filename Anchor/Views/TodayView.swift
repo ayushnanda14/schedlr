@@ -28,6 +28,12 @@ struct TodayView: View {
         sort: \WorkoutSession.date,
         order: .reverse
     ) private var sessions: [WorkoutSession]
+    /// Drives the status line (PLAN-005); writes go through `StatusRepository`.
+    @Query(
+        filter: #Predicate<StatusEvent> { $0.isDeleted == false && $0.endedAt == nil },
+        sort: \StatusEvent.startedAt,
+        order: .reverse
+    ) private var openStatuses: [StatusEvent]
 
     @State private var gymExpanded = false
     @State private var captureNotice: String?
@@ -39,6 +45,8 @@ struct TodayView: View {
     @State private var notificationStatus: NotificationStatus?
     @State private var showEvidenceDetail = false
     @State private var showGlanceDetail = false
+    @State private var showStatusSheet = false
+    @State private var statusItem: TodayTimelineItem?
     private let todayComposer = TodayComposer()
 
     private var profile: UserProfile? { profiles.first }
@@ -107,6 +115,13 @@ struct TodayView: View {
                 ScheduleItemEditor(store: store, item: item) { confirmation in
                     handleScheduleMutation(confirmation)
                 }
+            }
+            .sheet(isPresented: $showStatusSheet) {
+                StatusSheet(
+                    current: currentStatus(at: store.clock.now),
+                    onSet: { kind, title, minutes in setStatus(kind, title: title, minutes: minutes) },
+                    onEnd: endStatus
+                )
             }
             .sheet(item: $previewProposal) { proposal in
                 ScheduleChangePreview(
@@ -371,6 +386,16 @@ struct TodayView: View {
 
     @ViewBuilder
     private func schedule(snapshot: TodaySnapshot, now: Date) -> some View {
+        StatusLine(
+            status: currentStatus(at: now),
+            now: now,
+            onOpen: {
+                statusItem = snapshot.current
+                showStatusSheet = true
+            },
+            onStillGoing: stillGoing,
+            onEnd: endStatus
+        )
         if let current = snapshot.current {
             nowItem(current, now: now)
         } else if !snapshot.hasAnyPlannedItems {
@@ -610,6 +635,38 @@ struct TodayView: View {
         } catch {
             captureNotice = error.localizedDescription
         }
+    }
+
+    // MARK: - Status (PLAN-005)
+
+    private func currentStatus(at now: Date) -> StatusEvent? {
+        // `now` is the minute boundary from TimelineView; a status set seconds ago starts after it.
+        // Statuses never start in the future, so no start check is needed.
+        openStatuses.first { $0.syncStatusRaw != SyncStatus.pendingDelete.rawValue }
+    }
+
+    private func setStatus(_ kind: StatusKind, title: String, minutes: Int?) {
+        let change = store.startStatus(kind, customTitle: title, expectedMinutes: minutes, item: statusItem)
+        let name = kind == .custom && !title.isEmpty ? title : kind.displayName
+        registerStatusUndo(change, message: change.completionEventID == nil ? "Now: \(name)" : "Now: \(name). Workout marked done.")
+    }
+
+    private func endStatus() {
+        guard let status = currentStatus(at: store.clock.now) else { return }
+        let title = status.title
+        registerStatusUndo(store.endCurrentStatus(), message: "Ended \(title)")
+    }
+
+    private func stillGoing(_ minutes: Int) {
+        registerStatusUndo(store.extendCurrentStatus(byMinutes: minutes), message: "Added \(minutes) min")
+    }
+
+    private func registerStatusUndo(_ change: StatusChange, message: String) {
+        guard !change.isEmpty else { return }
+        undoCoordinator.register(UndoToken(message: message, kind: .status(change)))
+        captureNotice = nil
+        refreshProposal()
+        Haptics.light()
     }
 
     private func refreshProposal() {

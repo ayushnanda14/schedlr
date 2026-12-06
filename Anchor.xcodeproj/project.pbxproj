@@ -47,6 +47,7 @@
 		3AE9CDDFD56EF97B1D7B9FF8 /* SkincareRotation.swift in Sources */ = {isa = PBXBuildFile; fileRef = C2845345709E02FDACA70E41 /* SkincareRotation.swift */; };
 		3AF2CBDED17408607E4C050A /* SmartTodayList.swift in Sources */ = {isa = PBXBuildFile; fileRef = E5682C34081C2C5B4CDA84AB /* SmartTodayList.swift */; };
 		3E4D9CAB8A09AEE627D59E05 /* DayScopedFlag.swift in Sources */ = {isa = PBXBuildFile; fileRef = A25B86B050BE0DDC7D297C81 /* DayScopedFlag.swift */; };
+		4099B3EFAF11675189323934 /* StatusSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = F9623522D88A9BD349DB99C4 /* StatusSheet.swift */; };
 		418B79BE813197D092AA4E31 /* RootView.swift in Sources */ = {isa = PBXBuildFile; fileRef = DE6A33EE57F6D19442D6F9E0 /* RootView.swift */; };
 		41B1249670C4D898C55B7476 /* SuggestionDomain.swift in Sources */ = {isa = PBXBuildFile; fileRef = 803A64CDE8882DB3B53C9A6F /* SuggestionDomain.swift */; };
 		423E15AF896022244C40B13A /* TodayView.swift in Sources */ = {isa = PBXBuildFile; fileRef = EC7B81F56DBEA6B04AD351DA /* TodayView.swift */; };
@@ -315,6 +316,7 @@
 		F573475074F3947775350BB9 /* NotificationPreferences.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NotificationPreferences.swift; sourceTree = "<group>"; };
 		F5E86BE5B60399687B6AB46A /* PeriodicTask.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PeriodicTask.swift; sourceTree = "<group>"; };
 		F6E53506067778EEE62CCEAA /* SetLog.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SetLog.swift; sourceTree = "<group>"; };
+		F9623522D88A9BD349DB99C4 /* StatusSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StatusSheet.swift; sourceTree = "<group>"; };
 		F97260DFF262A25D21B7FF3E /* NotificationActionRouter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NotificationActionRouter.swift; sourceTree = "<group>"; };
 		FACF0273B990731D0FC011D6 /* CaptureCoordinatorTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CaptureCoordinatorTests.swift; sourceTree = "<group>"; };
 		FE57A21B0BFC1E655BCA7399 /* NowActions.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NowActions.swift; sourceTree = "<group>"; };
@@ -599,6 +601,7 @@
 				D63EA1F3F3F83A3860628F72 /* SkincareView.swift */,
 				F2957D6F7845B53627042AE7 /* SleepSettingsView.swift */,
 				E5682C34081C2C5B4CDA84AB /* SmartTodayList.swift */,
+				F9623522D88A9BD349DB99C4 /* StatusSheet.swift */,
 				1D4C10E7BCCE01D025D034B7 /* StoreUnavailableView.swift */,
 				A0F6EA145E2FD1640AD9B55B /* TasksView.swift */,
 				EC7B81F56DBEA6B04AD351DA /* TodayView.swift */,
@@ -880,6 +883,7 @@
 				D2C1F13354440F8197BA159F /* StatusDomain.swift in Sources */,
 				5AA1D14C711B90C932C2C5F5 /* StatusEvent.swift in Sources */,
 				8264DDA4C251353D92DCA528 /* StatusRepository.swift in Sources */,
+				4099B3EFAF11675189323934 /* StatusSheet.swift in Sources */,
 				4F927F2A959F3209C0280AD9 /* StoreUnavailableView.swift in Sources */,
 				FF5BE9DD3E4B2DCE3AEC98DF /* StreakMath.swift in Sources */,
 				5C6CC398AB00F678791B80EF /* SuggestionCoordinator.swift in Sources */,
