@@ -1,6 +1,6 @@
 # PLAN-008: Phase 6 — Execution intelligence
 
-- **Status:** Implemented (M1, M2); your end-of-phase review and the merge are pending
+- **Status:** M3 proposed (your end-of-phase review changes); waiting for your OK to start. M1 and M2 implemented.
 - **Created:** 2026-12-06
 - **Approved:** 2026-12-06, by you: "Approve, start M1" (P6-A…P6-F with the recommendations; to revisit before merge). Branch `phase-6-execution-intelligence` from local `main`.
 - **Related:**
@@ -95,6 +95,20 @@ Two milestones, as in PLAN-007. Lean working mode: targeted tests per step, one 
 6. **QA:** UI test for accepting and undoing a goal suggestion; AX5, dark mode, VoiceOver labels; reviewer pass.
 7. **Docs:** PERSISTENCE (V5), MODULES, DATA_FLOWS (flow 8), QUALITY; ADR-001 amendment line; change record, changelog, plans index; PLAN-001 Phase 6 note.
 
+**M3 — your end-of-phase review (proposed 2026-12-07, not started)**
+
+Your answers to the review items, and how each would be built. No schema change: everything new is stored in existing string fields.
+
+8. **One per pattern and target** (item 1, you: "One per pattern and target"). An accepted change silences only its own target: the same goal (by ID) or the same reminder type. Another goal or type can still get its own suggestion, still one at a time on Today. The target is already in `rollbackJSON`; pending records get it there too. Insights lists each accepted change separately, and reset works per change. *My default, say if not:* Not now also applies per target, so dismissing "longer Study sessions" doesn't hide one for another goal.
+9. **Briefing can be offered off; bedtime stays protected** (item 2, you: "Briefing only"). The briefing counts as answered if you tap its notification or open the Morning sheet that day. Opening the sheet records an opened outcome for that morning's briefing.
+10. **Best time of day looks back 21 days** (item 3, you: "21 days"). `timeOfDayLookbackDays` 28 → 21; the other thresholds are unchanged.
+11. **Deliveries inferred from the schedule** (item 4, you: "Infer from the schedule"). When a refresh schedules a reminder, record it as scheduled; when a refresh removes one before its time, record it as withdrawn. A reminder whose time passed while still scheduled counts as delivered, if notifications were allowed then. The new outcome values are stored as strings; an older build reads them as unknown and ignores them (to be confirmed in tests). Deliveries the app did see still de-duplicate against these.
+12. **Re-check before applying** (item 7, you: "Re-check before applying"). Today refreshes the suggestion after a goal edit. Accept checks the goal still has the value the suggestion showed; if not, nothing changes and it says "Your goal changed. Check the new suggestion."
+13. **Sheet title** (item 6, you: rename): "Suggestion" and "Edit suggestion" for every kind.
+14. **Kept as is** (you): Edit adjusts the value in the sheet (item 5); the remaining under-count after item 11 (notifications off) is stated in the evidence only if it applies.
+
+Validation for M3: unit tests for each item (per-target silencing and reset, briefing answered by the sheet, the 21-day edge, inferred deliveries with withdrawn, de-duplicated and permission-off cases, the stale-goal accept), the existing UI test, one full run and one reviewer pass.
+
 ## Validation
 
 - `xcodebuild test -project Anchor.xcodeproj -scheme Anchor -destination 'platform=iOS Simulator,name=iPhone 17,OS=26.5'` with DerivedData outside the repo. Expected: all pass apart from the two TD-012 `CaptureInterpreterTests`.
@@ -135,6 +149,7 @@ Two milestones, as in PLAN-007. Lean working mode: targeted tests per step, one 
     5. Edit adjusts the value in the sheet rather than opening the goal editor (the plan said "opens the goal editor"): one place, and Undo stays exact. Reminder suggestions do open Notifications.
     6. The suggestion sheet is titled "Experiment" / "Edit experiment" for every kind, including these patterns (existing copy since PLAN-004). A neutral "Suggestion" may read better.
     7. If you change a goal's length yourself while a suggestion is showing, its "Now X min" line is stale until Today refreshes; Accept still sets the proposed value.
+- 2026-12-07, end-of-phase review with you ("Yes, review now"): item 1 → one per pattern and target; item 2 → briefing only (bedtime stays protected); item 3 → 21 days; item 4 → infer from the schedule; item 5 → keep in-sheet Edit; item 6 → rename to "Suggestion"; item 7 → re-check before applying. Written up as M3 above; waiting for your OK to start.
 
 ## Outcome
 
