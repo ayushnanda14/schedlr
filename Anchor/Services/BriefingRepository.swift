@@ -16,6 +16,33 @@ struct BriefingSources {
 /// Reads what the morning briefing needs from the store (PLAN-007). The briefing itself is built by
 /// the pure `MorningBriefingComposer`; this only gathers plain values.
 extension LocalSwiftDataStore {
+    /// Opening the Morning sheet answers that day's briefing (PLAN-008 M3), as a tap on its
+    /// notification does. Once a day; the identifier is outside Anchor's notification prefix, so
+    /// delivery sync never matches it.
+    static let briefingOpenedInAppIdentifier = "inApp.briefing"
+
+    func recordBriefingOpenedInApp(now: Date) {
+        let calendar = clock.calendar
+        let identifier = Self.briefingOpenedInAppIdentifier
+        let dayStart = calendar.startOfDay(for: now)
+        let already = ((try? context.fetch(FetchDescriptor<NotificationEvent>(
+            predicate: #Predicate { $0.requestIdentifier == identifier && $0.createdAt >= dayStart }
+        ))) ?? []).contains { !$0.isDeleted }
+        guard !already else { return }
+        recordNotificationOutcome(
+            requestIdentifier: identifier,
+            kind: .morningBriefing,
+            title: "Morning briefing",
+            body: "",
+            plannedFireAt: now,
+            relatedRecordID: nil,
+            outcome: .opened,
+            source: .inApp,
+            snoozeMinutes: 0,
+            at: now
+        )
+    }
+
     /// The briefing for the morning of `day`, as of `now`. Always computed fresh.
     func morningBriefing(for day: Date, now: Date) -> MorningBriefing {
         let calendar = clock.calendar

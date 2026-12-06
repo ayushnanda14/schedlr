@@ -3,24 +3,29 @@ import Foundation
 /// Maps qualifying observations to one reversible experiment. Does not change the schedule.
 struct SuggestionEngine {
     func suggest(observations: [RoutineObservation], context: SuggestionContext) -> RoutineSuggestion? {
-        let ranked = observations
-            .filter { observation in
-                guard context.enabledKinds.contains(observation.kind) else { return false }
-                guard !context.acceptedPreferenceKeys.contains(observation.kind.preferenceKey) else { return false }
-                if let until = context.suppressedUntilByKind[observation.kind], until > context.now {
-                    return false
-                }
-                return true
-            }
+        let ranked = observations.enumerated()
+            .filter { _, observation in Self.isEligible(observation, context: context) }
             .sorted { lhs, rhs in
-                if lhs.confidence != rhs.confidence {
-                    return lhs.confidence > rhs.confidence
+                if lhs.element.confidence != rhs.element.confidence {
+                    return lhs.element.confidence > rhs.element.confidence
                 }
-                return kindRank(lhs.kind) < kindRank(rhs.kind)
+                if lhs.element.kind != rhs.element.kind {
+                    return kindRank(lhs.element.kind) < kindRank(rhs.element.kind)
+                }
+                // Within a pattern, keep the engine's best-first order.
+                return lhs.offset < rhs.offset
             }
 
-        guard let observation = ranked.first else { return nil }
+        guard let observation = ranked.first?.element else { return nil }
         return makeSuggestion(from: observation, context: context)
+    }
+
+    /// Switched on, and neither its target nor its whole pattern accepted or set aside.
+    static func isEligible(_ observation: RoutineObservation, context: SuggestionContext) -> Bool {
+        guard context.enabledKinds.contains(observation.kind) else { return false }
+        let keys = [observation.targetKey, observation.kind.wholePatternKey]
+        if keys.contains(where: context.acceptedTargets.contains) { return false }
+        return !keys.contains { key in (context.suppressedUntilByTarget[key]).map { $0 > context.now } ?? false }
     }
 
     private func makeSuggestion(from observation: RoutineObservation, context: SuggestionContext) -> RoutineSuggestion {

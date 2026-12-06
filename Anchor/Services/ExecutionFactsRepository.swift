@@ -106,8 +106,8 @@ extension LocalSwiftDataStore {
     /// Delivered reminders, each marked answered when a response to the same request, or the thing
     /// itself (block done, house task done, workout logged), followed within the response window.
     /// A snoozed reminder's second delivery belongs to the first: it is not counted again, and a
-    /// response to it answers the original. Only deliveries the app saw are recorded, so a
-    /// reminder cleared before the app ran is missing: the pattern can only under-count.
+    /// response to it answers the original. A reminder cleared before the app ran is counted from
+    /// the ledger (scheduled, and not taken back before its time; M3).
     private func reminderFacts(
         since start: Date,
         now: Date,
@@ -134,17 +134,31 @@ extension LocalSwiftDataStore {
             predicate: #Predicate { $0.completedAt >= start }
         ))) ?? []
         let taskDone = Dictionary(grouping: taskEvents.filter { !$0.isDeleted }, by: \.periodicTaskID).mapValues { $0.map(\.completedAt) }
+        // The briefing is answered by a tap or by opening the Morning sheet any time that day.
+        let briefingOpenedDays = Set(events
+            .filter { $0.kind == .morningBriefing && $0.outcome == .opened }
+            .map { calendar.startOfDay(for: $0.createdAt) })
 
-        return events
+        // Deliveries the app saw, plus those the ledger shows fired while still scheduled (M3).
+        var deliveries = events
             .filter {
                 $0.outcome == .delivered && !$0.requestIdentifier.hasPrefix(snoozePrefix)
                     && $0.plannedFireAt >= start && $0.plannedFireAt <= now
             }
+            .map { NotificationLedger.InferredDelivery(identifier: $0.requestIdentifier, kind: $0.kind,
+                                                       fireAt: $0.plannedFireAt, relatedRecordID: $0.relatedRecordID) }
+        for inferred in inferredDeliveries(since: start, now: now) where inferred.fireAt >= start {
+            let seen = deliveries.contains {
+                $0.identifier == inferred.identifier && NotificationLedger.sameMinute($0.fireAt, inferred.fireAt)
+            }
+            if !seen { deliveries.append(inferred) }
+        }
+        return deliveries
             .map { delivered in
-                let from = delivered.plannedFireAt
+                let from = delivered.fireAt
                 let until = from.addingTimeInterval(window)
                 let inWindow = { (date: Date) in date >= from.addingTimeInterval(-60) && date <= until }
-                var answered = (responseTimes[delivered.requestIdentifier] ?? []).contains(where: inWindow)
+                var answered = (responseTimes[delivered.identifier] ?? []).contains(where: inWindow)
                 if !answered, let related = delivered.relatedRecordID {
                     switch delivered.kind {
                     case .timeBlock:
@@ -158,11 +172,32 @@ extension LocalSwiftDataStore {
                 if !answered, delivered.kind == .gym {
                     answered = workoutDays.contains(calendar.startOfDay(for: from))
                 }
+                if !answered, delivered.kind == .morningBriefing {
+                    answered = briefingOpenedDays.contains(calendar.startOfDay(for: from))
+                }
                 return ReminderFact(kind: delivered.kind, deliveredAt: from, answered: answered)
             }
     }
 
-    /// Reminder types that are on now; the bedtime and briefing notices aren't offered off here.
+    /// The ledger's scheduled reminders whose time passed while still scheduled (PLAN-008 M3).
+    private func inferredDeliveries(since start: Date, now: Date) -> [NotificationLedger.InferredDelivery] {
+        let from = start.addingTimeInterval(-Double(NotificationLedger.lookbackDays) * 86_400)
+        let scheduledRaw = NotificationOutcome.scheduled.rawValue
+        let withdrawnRaw = NotificationOutcome.withdrawn.rawValue
+        let entries = ((try? context.fetch(FetchDescriptor<NotificationEvent>(
+            predicate: #Predicate {
+                $0.createdAt >= from && ($0.outcomeRaw == scheduledRaw || $0.outcomeRaw == withdrawnRaw)
+            }
+        ))) ?? [])
+            .filter { !$0.isDeleted }
+            .map { NotificationLedger.Entry(identifier: $0.requestIdentifier, kind: $0.kind, outcome: $0.outcome,
+                                            fireAt: $0.plannedFireAt, createdAt: $0.createdAt,
+                                            relatedRecordID: $0.relatedRecordID) }
+        return NotificationLedger.inferredDeliveries(entries, now: now)
+    }
+
+    /// Reminder types that are on now. Bedtime is never offered off (sleep protection). The
+    /// briefing is, but only while its wake alarm is off: the alarm rings only with the briefing on.
     private func remindersOn() -> Set<NotificationKind> {
         guard let prefs = fetch(NotificationPreferences.self).first(where: { !$0.isDeleted }) else { return [] }
         var kinds: Set<NotificationKind> = []
@@ -170,6 +205,7 @@ extension LocalSwiftDataStore {
         if prefs.movementEnabled { kinds.insert(.movement) }
         if prefs.periodicTasksEnabled { kinds.insert(.periodicTask) }
         if prefs.blockRemindersEnabled { kinds.insert(.timeBlock) }
+        if prefs.briefingEnabled, !prefs.briefingAlarmEnabled { kinds.insert(.morningBriefing) }
         return kinds
     }
 }

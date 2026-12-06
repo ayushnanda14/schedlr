@@ -138,7 +138,8 @@ enum NotificationScheduler {
             center: center,
             now: now,
             calendar: calendar,
-            mayRequestAuthorization: mayRequestAuthorization
+            mayRequestAuthorization: mayRequestAuthorization,
+            ledger: context
         )
 
         if let alarmClient {
@@ -193,7 +194,8 @@ enum NotificationScheduler {
         center: any NotificationCenterClient = SystemNotificationCenter.shared,
         now: Date = Date(),
         calendar: Calendar = .current,
-        mayRequestAuthorization: Bool = true
+        mayRequestAuthorization: Bool = true,
+        ledger: ModelContext? = nil
     ) async {
         // UI tests must not prompt, or add or remove real reminders on the simulator.
         guard !LaunchMode.isUITesting else { return }
@@ -237,17 +239,35 @@ enum NotificationScheduler {
         if !remove.isEmpty {
             center.removePending(identifiers: remove)
         }
+        // The ledger (PLAN-008 M3) lets a reminder cleared before Anchor ran still count as delivered.
+        let owned = pending.filter { planner.isPlannerOwned($0.identifier) }
+        let removed = Set(changes.remove)
+        let taken = owned.filter { removed.contains($0.identifier) }
+        func recordLedger(scheduled: [ScheduledNotification], withdrawn: [ScheduledNotification]) {
+            guard let ledger else { return }
+            NotificationLedger.record(scheduled: scheduled, withdrawn: withdrawn, context: ledger, now: now)
+        }
 
-        guard profile != nil, let preferences, preferences.anyEnabled else { return }
-        guard await isAuthorized(center: center, mayRequest: mayRequestAuthorization) else { return }
+        guard profile != nil, let preferences, preferences.anyEnabled else {
+            recordLedger(scheduled: [], withdrawn: taken)
+            return
+        }
+        guard await isAuthorized(center: center, mayRequest: mayRequestAuthorization) else {
+            // Not shown while notifications are off: nothing still pending counts as delivered.
+            recordLedger(scheduled: [], withdrawn: owned)
+            return
+        }
 
+        var failed: Set<String> = []
         for item in changes.add {
             do {
                 try await center.add(item.scheduled, calendar: calendar)
             } catch {
+                failed.insert(item.identifier)
                 AnchorLog.notificationFailure("add", kind: item.kind.rawValue, error)
             }
         }
+        recordLedger(scheduled: planned.filter { !failed.contains($0.identifier) }.map(\.scheduled), withdrawn: taken)
     }
 
     static func status(

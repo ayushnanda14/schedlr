@@ -20,14 +20,14 @@ struct SuggestionCoordinator {
         let observations = currentObservations()
         let context = decisionContext()
         guard var suggestion = suggestionEngine.suggest(observations: observations, context: context) else {
-            expireStalePending(context: context, qualifying: Set(observations.map(\.kind)))
+            expireStalePending(context: context, qualifying: Set(observations.map(\.targetKey)))
             return nil
         }
         let subject = suggestion.subject
         suggestion = upsertPending(suggestion, observations: observations)
         // The record doesn't store the subject; it comes from the evidence each time.
         suggestion.subject = subject
-        expireStalePending(context: context, qualifying: Set(observations.map(\.kind)))
+        expireStalePending(context: context, qualifying: Set(observations.map(\.targetKey)))
         return suggestion
     }
 
@@ -45,6 +45,7 @@ struct SuggestionCoordinator {
         let observations = currentObservations()
         let record = upsertPending(suggestion, observations: observations)
         let proposed = suggestion.subject ?? observations.first { $0.kind == suggestion.observationKind }?.subject
+        let target = suggestion.observationKind.targetKey(proposed)
         // An edit may change the value, never which goal or reminder type it is about.
         let edited = editedSubject.flatMap { Self.sameTarget($0, proposed) ? $0 : nil }
         let subject = edited ?? proposed
@@ -77,6 +78,11 @@ struct SuggestionCoordinator {
                 prefs.markDirty(at: now)
             }
         case .sessionOverrun, .timeOfDayFit, .workoutAfterLateWork, .ignoredReminders:
+            if let proposed, goalChangedSince(proposed) {
+                // You changed the goal after this was shown: apply nothing and leave the
+                // suggestion pending, so Today re-checks it against the new value.
+                return UndoToken(message: SuggestionCopy.goalChanged, kind: .learnedPreference(stored.id))
+            }
             rollback = applyExecutionChange(subject)
             if rollback.isEmpty {
                 // The goal is gone or already set this way: nothing to learn or undo. Set the
@@ -90,6 +96,7 @@ struct SuggestionCoordinator {
             }
         }
 
+        if proposed != nil { rollback.targetKey = target }
         stored.status = .accepted
         stored.rollbackJSON = rollback.json
         stored.suppressedUntil = nil
@@ -97,6 +104,7 @@ struct SuggestionCoordinator {
 
         upsertPreference(
             key: suggestion.preferenceKey,
+            target: target,
             explanation: suggestion.reason,
             rollbackJSON: rollback.json,
             sourceSuggestionID: stored.id
@@ -125,8 +133,7 @@ struct SuggestionCoordinator {
     func undoAccept(suggestionID: UUID) {
         guard let record = suggestionRecord(id: suggestionID) else { return }
         restoreRollback(PreferenceRollback.parse(record.rollbackJSON))
-        if let preference = activePreference(key: record.preferenceKey),
-           preference.sourceSuggestionID == suggestionID {
+        if let preference = learnedPreferences().first(where: { $0.sourceSuggestionID == suggestionID }) {
             markDeleted(preference)
         }
         record.status = .undone
@@ -137,8 +144,15 @@ struct SuggestionCoordinator {
         NotificationScheduler.refreshSoon(context: store.context)
     }
 
+    /// Resets every accepted change of this kind.
     func resetPreference(_ key: LearnedPreferenceKey) {
-        guard let preference = activePreference(key: key) else { return }
+        for preference in learnedPreferences() where preference.key == key {
+            reset(preference)
+        }
+    }
+
+    /// Resets one accepted change (Insights lists each separately).
+    func reset(_ preference: LearnedPreference) {
         restoreRollback(PreferenceRollback.parse(preference.rollbackJSON))
         markDeleted(preference)
         if let suggestionID = preference.sourceSuggestionID,
@@ -268,20 +282,17 @@ struct SuggestionCoordinator {
     private func decisionContext() -> SuggestionContext {
         let prefs = notificationPreferences()
         let types = suggestionPreferences()
-        var suppressed: [ObservationKind: Date] = [:]
+        var suppressed: [String: Date] = [:]
         for record in suggestionRecords() {
             if let until = record.suppressedUntil, until > now {
-                if let existing = suppressed[record.observationKind] {
-                    suppressed[record.observationKind] = max(existing, until)
-                } else {
-                    suppressed[record.observationKind] = until
-                }
+                let key = targetKey(of: record)
+                suppressed[key] = max(suppressed[key] ?? until, until)
             }
         }
         return SuggestionContext(
             now: now,
-            acceptedPreferenceKeys: Set(learnedPreferences().map(\.key)),
-            suppressedUntilByKind: suppressed,
+            acceptedTargets: Set(learnedPreferences().map(targetKey(of:))),
+            suppressedUntilByTarget: suppressed,
             enabledKinds: types.enabledKinds,
             gymHour: prefs.gymHour,
             gymMinute: prefs.gymMinute,
@@ -292,9 +303,12 @@ struct SuggestionCoordinator {
 
     @discardableResult
     private func upsertPending(_ suggestion: RoutineSuggestion, observations: [RoutineObservation]) -> RoutineSuggestion {
-        let evidence = observations.first(where: { $0.kind == suggestion.observationKind })?.evidence
+        let target = suggestion.targetKey
+        // Only this target's evidence: another goal's would be the wrong counts.
+        let evidence = observations.first(where: { $0.targetKey == target })?.evidence
+            ?? (suggestion.subject == nil ? observations.first(where: { $0.kind == suggestion.observationKind })?.evidence : nil)
         if let existing = suggestionRecords().first(where: {
-            $0.observationKind == suggestion.observationKind && $0.status == .pending
+            $0.observationKind == suggestion.observationKind && $0.status == .pending && targetKey(of: $0) == target
         }) {
             existing.title = suggestion.title
             existing.reason = suggestion.reason
@@ -323,17 +337,24 @@ struct SuggestionCoordinator {
             sampleCount: evidence?.sampleCount ?? 0,
             createdAt: now
         )
+        if suggestion.subject != nil {
+            var payload = PreferenceRollback()
+            payload.targetKey = target
+            record.rollbackJSON = payload.json
+        }
         store.context.insert(record)
         store.save()
         return record.asSuggestion()
     }
 
-    private func expireStalePending(context: SuggestionContext, qualifying: Set<ObservationKind>) {
+    private func expireStalePending(context: SuggestionContext, qualifying: Set<String>) {
         for record in suggestionRecords() where record.status == .pending {
             let kind = record.observationKind
-            let stillEligible = qualifying.contains(kind)
+            let target = targetKey(of: record)
+            let stillEligible = qualifying.contains(target)
                 && context.enabledKinds.contains(kind)
-                && !context.acceptedPreferenceKeys.contains(kind.preferenceKey)
+                && !context.acceptedTargets.contains(target)
+                && !context.acceptedTargets.contains(kind.wholePatternKey)
             if !stillEligible {
                 record.status = .dismissed
                 record.markDirty(at: now)
@@ -344,11 +365,12 @@ struct SuggestionCoordinator {
 
     private func upsertPreference(
         key: LearnedPreferenceKey,
+        target: String,
         explanation: String,
         rollbackJSON: String,
         sourceSuggestionID: UUID
     ) {
-        if let existing = activePreference(key: key) {
+        if let existing = learnedPreferences().first(where: { $0.key == key && targetKey(of: $0) == target }) {
             existing.isEnabled = true
             existing.explanation = explanation
             existing.rollbackJSON = rollbackJSON
@@ -434,7 +456,26 @@ struct SuggestionCoordinator {
 
     /// The token `accept` returns when nothing changed: Today shows it as a note, without Undo.
     static func changedNothing(_ token: UndoToken) -> Bool {
-        token.message == SuggestionCopy.nothingToChange
+        token.message == SuggestionCopy.nothingToChange || token.message == SuggestionCopy.goalChanged
+    }
+
+    static func goalChanged(_ token: UndoToken) -> Bool {
+        token.message == SuggestionCopy.goalChanged
+    }
+
+    /// The goal no longer has the value the suggestion showed as "now", nor the proposed one.
+    /// A goal that's gone is left to `applyExecutionChange`, which then changes nothing.
+    private func goalChangedSince(_ subject: ObservationSubject) -> Bool {
+        switch subject {
+        case let .goalSessionMinutes(goalID, _, from, to):
+            guard let goal = activeGoal(goalID) else { return false }
+            return goal.sessionMinutes != from && goal.sessionMinutes != to
+        case let .goalPreferredTime(goalID, _, from, to):
+            guard let goal = activeGoal(goalID) else { return false }
+            return goal.preferredTime != from && goal.preferredTime != to
+        case .reminderKind:
+            return false
+        }
     }
 
     private func activeGoal(_ id: UUID) -> Goal? {
@@ -447,6 +488,7 @@ struct SuggestionCoordinator {
         case .movement: return prefs.movementEnabled
         case .periodicTask, .periodicTaskBatch: return prefs.periodicTasksEnabled
         case .timeBlock: return prefs.blockRemindersEnabled
+        case .morningBriefing: return prefs.briefingEnabled
         default: return false
         }
     }
@@ -457,6 +499,7 @@ struct SuggestionCoordinator {
         case .movement: prefs.movementEnabled = enabled
         case .periodicTask, .periodicTaskBatch: prefs.periodicTasksEnabled = enabled
         case .timeBlock: prefs.blockRemindersEnabled = enabled
+        case .morningBriefing: prefs.briefingEnabled = enabled
         default: break
         }
     }
@@ -469,8 +512,16 @@ struct SuggestionCoordinator {
         ))
     }
 
-    private func activePreference(key: LearnedPreferenceKey) -> LearnedPreference? {
-        learnedPreferences().first(where: { $0.key == key })
+    /// A record's pattern and target; a record from before targets stands for the whole pattern.
+    private func targetKey(of record: RoutineSuggestionRecord) -> String {
+        PreferenceRollback.parse(record.rollbackJSON).targetKey ?? record.observationKind.wholePatternKey
+    }
+
+    /// An accepted change's pattern and target; one from before targets silences the whole pattern.
+    private func targetKey(of preference: LearnedPreference) -> String {
+        if let target = PreferenceRollback.parse(preference.rollbackJSON).targetKey { return target }
+        return ObservationKind.allCases.first { $0.preferenceKey == preference.key }?.wholePatternKey
+            ?? preference.key.rawValue
     }
 
     private func suggestionRecord(id: UUID) -> RoutineSuggestionRecord? {

@@ -154,3 +154,9 @@ The items below were observed during baseline initialization on 2026-12-06, at c
 - **Evidence:** goal tests that set `isDeleted = true` and then filtered with `!$0.isDeleted` still found the record; filtering on `syncStatus != .pendingDelete` worked (`GoalRepositoryTests`). The likely cause (U) is that the read resolves to SwiftData's `PersistentModel.isDeleted`, which is only true after `context.delete`. The schedule repository already reads the sync status (`isSoftDeleted`). `SeedData` still reads `isDeleted` for `SleepSchedule`, `NotificationPreferences`, checklist items and events.
 - **Impact:** none today, because those records are never soft-deleted. Any future soft delete of them would be ignored by those reads.
 - **Remediation (P):** read the sync status in `SeedData` too, or rename the stored flag in a later schema version. `@Query` predicates on `isDeleted` (views) work on the stored attribute and are unaffected (U, not tested).
+
+### TD-020: The notification ledger is never pruned
+- **Observed:** PLAN-008 M3 review, 2026-12-07.
+- **Evidence:** `NotificationLedger.record` adds a `NotificationEvent` (`scheduled` or `withdrawn`) per reminder and fire time; nothing removes old ones. Readers look back at most the facts window plus `NotificationLedger.lookbackDays` (about 22 days).
+- **Impact:** slow growth, roughly one row per reminder per day (a few thousand a year). Fetches are date-limited, so reads stay small.
+- **Remediation (P):** delete ledger entries older than about 30 days during a refresh. It removes stored rows, so it needs your OK first.

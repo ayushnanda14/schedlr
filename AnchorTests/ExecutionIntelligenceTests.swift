@@ -88,6 +88,31 @@ final class ExecutionIntelligenceTests: XCTestCase {
         XCTAssertNil(engine.timeOfDayFit(alreadyMorning, now: now), "Nothing to change")
     }
 
+    func testBestTimeOfDayLooksBackThreeWeeks() throws {
+        XCTAssertEqual(SuggestionPolicy.timeOfDayLookbackDays, 21, "Your decision at the end-of-phase review")
+        var sessions = [10, 15, 17].map { session(day: $0, hour: 8, extended: 0) }
+        // Four weeks ago: outside the window, so it isn't counted.
+        sessions.append(shifted(session(day: 18, hour: 8, extended: 0), days: -28))
+        sessions += [9, 12, 16].map { day -> GoalSessionFact in
+            var value = session(day: day, hour: 19, extended: 0)
+            value.completedAt = nil
+            return value
+        }
+        sessions = sessions.map { var value = $0; value.goalPreferredTime = .evening; return value }
+        let observation = try XCTUnwrap(engine.timeOfDayFit(sessions, now: now))
+        XCTAssertEqual(observation.reason, "You finished 3 of 3 Study sessions in the morning, and 0 of 3 in the evening.")
+        XCTAssertEqual(observation.evidence.windowDays, 21)
+    }
+
+    private func shifted(_ value: GoalSessionFact, days: Int) -> GoalSessionFact {
+        var value = value
+        let offset = TimeInterval(days * 86_400)
+        value.startAt += offset
+        value.endAt += offset
+        value.completedAt = value.completedAt.map { $0 + offset }
+        return value
+    }
+
     func testUpcomingSessionsDontCountAsMissed() {
         var sessions = [8, 10, 15, 17].map { session(day: $0, hour: 8, extended: 0) }
         sessions += [12, 16].map { day -> GoalSessionFact in
@@ -299,6 +324,173 @@ final class ExecutionIntelligenceTests: XCTestCase {
         XCTAssertNil(coordinator.evaluate(), "Set aside like Not now")
     }
 
+    func testAcceptAfterYouChangedTheGoalAppliesNothingAndRechecks() throws {
+        let (store, context) = try makeStore()
+        let goal = insertOverrunningGoal(context)
+        let coordinator = SuggestionCoordinator(store: store)
+        let suggestion = try XCTUnwrap(coordinator.evaluate()) // 60 → 90
+        goal.sessionMinutes = 45 // changed by hand while the card was showing
+        let token = coordinator.accept(suggestion)
+        XCTAssertEqual(token.message, SuggestionCopy.goalChanged)
+        XCTAssertTrue(SuggestionCoordinator.changedNothing(token), "No Undo for it")
+        XCTAssertEqual(goal.sessionMinutes, 45, "Your value is kept")
+        XCTAssertTrue(coordinator.learnedPreferences().isEmpty)
+        let fresh = try XCTUnwrap(coordinator.evaluate(), "Not set aside: Today checks it again")
+        XCTAssertEqual(fresh.subject, .goalSessionMinutes(goalID: goal.id, goalTitle: goal.title, from: 45, to: 75),
+                       "Re-checked against the new value")
+    }
+
+    // MARK: - One per pattern and target (M3)
+
+    func testAcceptingOneGoalLeavesAnotherGoalsSuggestion() throws {
+        let (store, context) = try makeStore()
+        let study = insertOverrunningGoal(context)
+        let reading = insertOverrunningGoal(context, title: "Reading", hour: 14)
+        let coordinator = SuggestionCoordinator(store: store)
+        let first = try XCTUnwrap(coordinator.evaluate())
+        _ = coordinator.accept(first)
+        let second = try XCTUnwrap(coordinator.evaluate(), "Another goal can still get its own suggestion")
+        XCTAssertEqual(second.observationKind, .sessionOverrun)
+        XCTAssertNotEqual(second.subject?.targetKey, first.subject?.targetKey, "Not the goal you already answered")
+        _ = coordinator.accept(second)
+        XCTAssertEqual(study.sessionMinutes, 90)
+        XCTAssertEqual(reading.sessionMinutes, 90)
+        XCTAssertEqual(coordinator.learnedPreferences().count, 2, "Each accepted change is listed on its own")
+        XCTAssertNil(coordinator.evaluate(), "Both goals answered")
+    }
+
+    func testNotNowOnOneGoalLeavesAnotherGoalsSuggestion() throws {
+        let (store, context) = try makeStore()
+        _ = insertOverrunningGoal(context)
+        _ = insertOverrunningGoal(context, title: "Reading", hour: 14)
+        let coordinator = SuggestionCoordinator(store: store)
+        let first = try XCTUnwrap(coordinator.evaluate())
+        coordinator.dismiss(first)
+        let second = try XCTUnwrap(coordinator.evaluate())
+        XCTAssertNotEqual(second.subject?.targetKey, first.subject?.targetKey)
+        coordinator.dismiss(second)
+        XCTAssertNil(coordinator.evaluate(), "Each set aside for 14 days")
+    }
+
+    func testResettingOneChangeLeavesTheOther() throws {
+        let (store, context) = try makeStore()
+        let study = insertOverrunningGoal(context)
+        let reading = insertOverrunningGoal(context, title: "Reading", hour: 14)
+        let coordinator = SuggestionCoordinator(store: store)
+        _ = coordinator.accept(try XCTUnwrap(coordinator.evaluate()))
+        _ = coordinator.accept(try XCTUnwrap(coordinator.evaluate()))
+        let readingChange = try XCTUnwrap(coordinator.learnedPreferences().first { $0.explanation.contains("Reading") })
+        coordinator.reset(readingChange)
+        XCTAssertEqual(reading.sessionMinutes, 60, "Reset puts Reading back")
+        XCTAssertEqual(study.sessionMinutes, 90, "Study keeps its accepted change")
+        XCTAssertEqual(coordinator.learnedPreferences().count, 1)
+    }
+
+    func testUndoRemovesOnlyItsOwnChange() throws {
+        let (store, context) = try makeStore()
+        let study = insertOverrunningGoal(context)
+        let reading = insertOverrunningGoal(context, title: "Reading", hour: 14)
+        let coordinator = SuggestionCoordinator(store: store)
+        _ = coordinator.accept(try XCTUnwrap(coordinator.evaluate()))
+        let second = coordinator.accept(try XCTUnwrap(coordinator.evaluate()))
+        coordinator.undoAccept(suggestionID: learnedID(second))
+        XCTAssertEqual(coordinator.learnedPreferences().count, 1)
+        XCTAssertEqual([study.sessionMinutes, reading.sessionMinutes].sorted(), [60, 90])
+    }
+
+    func testAChangeAcceptedBeforeTargetsStillSilencesThePattern() throws {
+        let (store, context) = try makeStore()
+        _ = insertOverrunningGoal(context)
+        // Accepted on an M1/M2 build: the stored change names no target.
+        context.insert(LearnedPreference(key: .longerGoalSessions, rollbackJSON: "", explanation: "Earlier", createdAt: now))
+        try context.save()
+        XCTAssertNil(SuggestionCoordinator(store: store).evaluate())
+    }
+
+    // MARK: - Deliveries from the ledger (M3)
+
+    func testLedgerDeliveriesCountOnceAndCanBeIgnored() throws {
+        let (store, context) = try makeStore()
+        context.insert(NotificationPreferences())
+        for day in 14...19 {
+            let id = "anchor.movement.\(day)"
+            // Scheduled in the morning; fired at 15:00 and cleared before Anchor ran.
+            context.insert(NotificationEvent(requestIdentifier: id, kind: .movement, title: "Move", body: "",
+                                             plannedFireAt: date(day, 15, 0), outcome: .scheduled,
+                                             createdAt: date(day, 8, 0)))
+        }
+        // One the app did see: the same delivery, counted once.
+        context.insert(NotificationEvent(requestIdentifier: "anchor.movement.19", kind: .movement, title: "Move", body: "",
+                                         plannedFireAt: date(19, 15, 0), outcome: .delivered, createdAt: date(19, 15, 0)))
+        try context.save()
+        let movement = store.executionFacts(now: now).reminders.filter { $0.kind == .movement }
+        XCTAssertEqual(movement.count, 6)
+        let suggestion = try XCTUnwrap(SuggestionCoordinator(store: store).evaluate())
+        XCTAssertEqual(suggestion.subject, .reminderKind(.movement))
+    }
+
+    // MARK: - The morning briefing (M3)
+
+    func testTheBriefingIsOfferedOffOnlyWhileItsAlarmIsOff() throws {
+        let (store, context) = try makeStore()
+        let prefs = insertDeliveredBriefings(context)
+        prefs.briefingAlarmEnabled = true
+        let coordinator = SuggestionCoordinator(store: store)
+        XCTAssertNil(coordinator.evaluate(), "Turning the briefing off would also stop your wake alarm")
+
+        prefs.briefingAlarmEnabled = false
+        let suggestion = try XCTUnwrap(coordinator.evaluate())
+        XCTAssertEqual(suggestion.subject, .reminderKind(.morningBriefing))
+        XCTAssertEqual(suggestion.title, "Turn off morning briefings?")
+        let token = coordinator.accept(suggestion)
+        XCTAssertFalse(prefs.briefingEnabled)
+        coordinator.undoAccept(suggestionID: learnedID(token))
+        XCTAssertTrue(prefs.briefingEnabled, "Undo turns it back on")
+    }
+
+    func testOpeningTheMorningSheetAnswersThatDaysBriefing() throws {
+        let (store, context) = try makeStore()
+        let prefs = insertDeliveredBriefings(context)
+        prefs.briefingAlarmEnabled = false
+        store.recordBriefingOpenedInApp(now: date(15, 7, 40)) // before the notification, same day
+        store.recordBriefingOpenedInApp(now: date(16, 11, 0))
+        store.recordBriefingOpenedInApp(now: date(16, 11, 30)) // once a day
+        let opened = try context.fetch(FetchDescriptor<NotificationEvent>()).filter {
+            $0.requestIdentifier == LocalSwiftDataStore.briefingOpenedInAppIdentifier
+        }
+        XCTAssertEqual(opened.count, 2)
+        let briefings = store.executionFacts(now: now).reminders.filter { $0.kind == .morningBriefing }
+        XCTAssertEqual(briefings.count, 6)
+        XCTAssertEqual(briefings.filter(\.answered).count, 2)
+        XCTAssertNil(SuggestionCoordinator(store: store).evaluate(), "4 of 6 ignored isn't enough")
+    }
+
+    func testBedtimeIsNeverOfferedOff() throws {
+        let (store, context) = try makeStore()
+        context.insert(NotificationPreferences())
+        for day in 14...19 {
+            context.insert(NotificationEvent(requestIdentifier: "anchor.bedtime.\(day)", kind: .bedtime, title: "Bed",
+                                             body: "", plannedFireAt: date(day, 22, 0), outcome: .delivered,
+                                             createdAt: date(day, 22, 0)))
+        }
+        try context.save()
+        XCTAssertNil(SuggestionCoordinator(store: store).evaluate())
+    }
+
+    /// Six delivered briefings at 7:00, days 14–19, none tapped.
+    private func insertDeliveredBriefings(_ context: ModelContext) -> NotificationPreferences {
+        let prefs = NotificationPreferences()
+        prefs.briefingEnabled = true
+        context.insert(prefs)
+        for day in 14...19 {
+            context.insert(NotificationEvent(requestIdentifier: "anchor.briefing.morning.\(day)", kind: .morningBriefing,
+                                             title: "Your morning", body: "", plannedFireAt: date(day, 7, 0),
+                                             outcome: .delivered, createdAt: date(day, 7, 0)))
+        }
+        try? context.save()
+        return prefs
+    }
+
     func testTheFitnessGoalsTimeIsLeftToTheWorkoutPatterns() {
         var sessions = [8, 10, 15, 17].map { session(day: $0, hour: 8, extended: 0) }
         sessions += [9, 12, 16].map { day -> GoalSessionFact in
@@ -363,18 +555,18 @@ final class ExecutionIntelligenceTests: XCTestCase {
     // MARK: - Helpers
 
     @discardableResult
-    private func insertOverrunningGoal(_ context: ModelContext) -> Goal {
-        let goal = Goal(title: "Study", kind: .learning, weeklySessions: 5, sessionMinutes: 60)
+    private func insertOverrunningGoal(_ context: ModelContext, title: String = "Study", hour: Int = 9) -> Goal {
+        let goal = Goal(title: title, kind: .learning, weeklySessions: 5, sessionMinutes: 60)
         context.insert(goal)
         for day in 14...18 {
-            let block = TimeBlock(startAt: date(day, 9, 0), endAt: date(day, 10, 30), kind: .task, goalID: goal.id)
+            let block = TimeBlock(startAt: date(day, hour, 0), endAt: date(day, hour + 1, 30), kind: .task, goalID: goal.id)
             context.insert(block)
-            context.insert(ScheduleChangeEvent(timeBlockID: block.id, kind: .resized, beforeStartAt: date(day, 9, 0),
-                                               beforeEndAt: date(day, 10, 0), afterStartAt: date(day, 9, 0),
-                                               afterEndAt: date(day, 10, 30), reason: NowActions.extendedReason,
-                                               createdAt: date(day, 9, 55)))
-            context.insert(ActivityCompletionEvent(kind: .completed, timeBlockID: block.id, plannedTitle: "Study",
-                                                   actualTitle: "Study", occurredAt: date(day, 10, 30)))
+            context.insert(ScheduleChangeEvent(timeBlockID: block.id, kind: .resized, beforeStartAt: date(day, hour, 0),
+                                               beforeEndAt: date(day, hour + 1, 0), afterStartAt: date(day, hour, 0),
+                                               afterEndAt: date(day, hour + 1, 30), reason: NowActions.extendedReason,
+                                               createdAt: date(day, hour, 55)))
+            context.insert(ActivityCompletionEvent(kind: .completed, timeBlockID: block.id, plannedTitle: title,
+                                                   actualTitle: title, occurredAt: date(day, hour + 1, 30)))
         }
         try? context.save()
         return goal

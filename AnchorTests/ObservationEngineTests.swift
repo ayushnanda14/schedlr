@@ -274,8 +274,11 @@ final class ObservationEngineTests: XCTestCase {
     ) -> SuggestionContext {
         SuggestionContext(
             now: now,
-            acceptedPreferenceKeys: acceptedPreferenceKeys,
-            suppressedUntilByKind: suppressedUntilByKind,
+            // The older kinds have no subject, so their target is the whole pattern.
+            acceptedTargets: Set(acceptedPreferenceKeys.compactMap { key in
+                ObservationKind.allCases.first { $0.preferenceKey == key }?.wholePatternKey
+            }),
+            suppressedUntilByTarget: Dictionary(uniqueKeysWithValues: suppressedUntilByKind.map { ($0.key.wholePatternKey, $0.value) }),
             enabledKinds: enabledKinds,
             gymHour: 7,
             gymMinute: 0,

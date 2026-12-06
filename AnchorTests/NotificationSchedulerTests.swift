@@ -671,6 +671,94 @@ final class NotificationSchedulerTests: XCTestCase {
         XCTAssertEqual(Set(outcomes), [.delivered, .opened])
     }
 
+    // MARK: - Ledger (PLAN-008 M3)
+
+    func testRefreshRecordsWhatItSchedulesOnce() async throws {
+        try insertProfileAndPreferences(gymOnly: true)
+        context.insert(GymScheduleDay(weekday: 2, splitDay: .upperA))
+        try context.save()
+        await NotificationScheduler.refresh(context: context, center: center, now: now, calendar: Self.calendar)
+        let first = try ledger()
+        XCTAssertEqual(Set(first.filter { $0.outcome == .scheduled }.map(\.requestIdentifier)),
+                       Set(center.pending.map(\.identifier)))
+        await NotificationScheduler.refresh(context: context, center: center, now: now.addingTimeInterval(60), calendar: Self.calendar)
+        XCTAssertEqual(try ledger().count, first.count, "An unchanged plan adds nothing to the ledger")
+    }
+
+    func testAReminderThatFiredAndWasClearedStillCountsAsDelivered() async throws {
+        try insertProfileAndPreferences(gymOnly: true)
+        context.insert(GymScheduleDay(weekday: 2, splitDay: .upperA))
+        try context.save()
+        await NotificationScheduler.refresh(context: context, center: center, now: now, calendar: Self.calendar)
+        let gym = try XCTUnwrap(center.pending.filter { $0.payload.kind == .gym }.min { $0.fireAt! < $1.fireAt! })
+        let fireAt = try XCTUnwrap(gym.fireAt)
+        _ = center.deliver(gym.identifier, at: fireAt)
+        center.delivered = [] // cleared from Notification Center before Anchor ran
+        let after = fireAt.addingTimeInterval(3_600)
+        await NotificationScheduler.refresh(context: context, center: center, now: after, calendar: Self.calendar)
+        let inferred = NotificationLedger.inferredDeliveries(try entries(), now: after)
+        XCTAssertEqual(inferred.map(\.identifier), [gym.identifier])
+        XCTAssertEqual(inferred.first?.kind, .gym)
+    }
+
+    func testAReminderTakenBackBeforeItsTimeDoesNotCount() async throws {
+        try insertProfileAndPreferences(gymOnly: true)
+        context.insert(GymScheduleDay(weekday: 2, splitDay: .upperA))
+        try context.save()
+        await NotificationScheduler.refresh(context: context, center: center, now: now, calendar: Self.calendar)
+        let fireAt = try XCTUnwrap(center.pending.compactMap(\.fireAt).max())
+        let prefs = try XCTUnwrap(context.fetch(FetchDescriptor<NotificationPreferences>()).first)
+        prefs.gymEnabled = false
+        prefs.periodicTasksEnabled = false
+        try context.save()
+        await NotificationScheduler.refresh(context: context, center: center, now: now.addingTimeInterval(60), calendar: Self.calendar)
+        XCTAssertTrue(center.pending.filter { $0.payload.kind == .gym }.isEmpty)
+        XCTAssertFalse(try ledger().filter { $0.outcome == .withdrawn }.isEmpty)
+        XCTAssertTrue(NotificationLedger.inferredDeliveries(try entries(), now: fireAt.addingTimeInterval(60)).isEmpty)
+    }
+
+    func testNothingCountsWhileNotificationsAreOff() async throws {
+        try insertProfileAndPreferences(gymOnly: true)
+        context.insert(GymScheduleDay(weekday: 2, splitDay: .upperA))
+        try context.save()
+        await NotificationScheduler.refresh(context: context, center: center, now: now, calendar: Self.calendar)
+        let fireAt = try XCTUnwrap(center.pending.compactMap(\.fireAt).max())
+        center.status = .denied
+        await NotificationScheduler.refresh(context: context, center: center, now: now.addingTimeInterval(60), calendar: Self.calendar)
+        await NotificationScheduler.refresh(context: context, center: center, now: now.addingTimeInterval(120), calendar: Self.calendar)
+        XCTAssertTrue(NotificationLedger.inferredDeliveries(try entries(), now: fireAt.addingTimeInterval(60)).isEmpty)
+        let withdrawn = try ledger().filter { $0.outcome == .withdrawn }
+        XCTAssertEqual(withdrawn.count, Set(withdrawn.map(\.requestIdentifier)).count, "Recorded once per reminder")
+    }
+
+    func testAMovedReminderCountsOnlyAtItsNewTimeAndAFiredOneThatReturnsCountsTwice() {
+        let id = "anchor.block.x.20260910"
+        func entry(_ outcome: NotificationOutcome, fire: Int, at: Int) -> NotificationLedger.Entry {
+            .init(identifier: id, kind: .timeBlock, outcome: outcome,
+                  fireAt: Self.date(year: 2026, month: 9, day: 10, hour: fire, minute: 0),
+                  createdAt: Self.date(year: 2026, month: 9, day: 10, hour: at, minute: 0), relatedRecordID: nil)
+        }
+        let evening = Self.date(year: 2026, month: 9, day: 10, hour: 20, minute: 0)
+        let moved = [entry(.scheduled, fire: 15, at: 9), entry(.scheduled, fire: 16, at: 12)]
+        XCTAssertEqual(NotificationLedger.inferredDeliveries(moved, now: evening).map(\.fireAt),
+                       [Self.date(year: 2026, month: 9, day: 10, hour: 16, minute: 0)])
+        let returned = [entry(.scheduled, fire: 10, at: 9), entry(.scheduled, fire: 18, at: 11)]
+        XCTAssertEqual(NotificationLedger.inferredDeliveries(returned, now: evening).count, 2)
+        let upcoming = [entry(.scheduled, fire: 21, at: 9)]
+        XCTAssertTrue(NotificationLedger.inferredDeliveries(upcoming, now: evening).isEmpty, "Not yet due")
+    }
+
+    private func ledger() throws -> [NotificationEvent] {
+        try context.fetch(FetchDescriptor<NotificationEvent>()).filter { $0.outcome == .scheduled || $0.outcome == .withdrawn }
+    }
+
+    private func entries() throws -> [NotificationLedger.Entry] {
+        try ledger().map {
+            NotificationLedger.Entry(identifier: $0.requestIdentifier, kind: $0.kind, outcome: $0.outcome,
+                                     fireAt: $0.plannedFireAt, createdAt: $0.createdAt, relatedRecordID: $0.relatedRecordID)
+        }
+    }
+
     // MARK: - Helpers
 
     private func actionEvents() throws -> [NotificationEvent] {

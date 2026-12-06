@@ -82,7 +82,7 @@ struct SuggestionEditSheet: View {
                 }
                 }
             }
-            .navigationTitle("Edit experiment")
+            .navigationTitle("Edit suggestion")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {

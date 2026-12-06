@@ -94,10 +94,10 @@ struct InsightsView: View {
                                 .foregroundStyle(AnchorColor.textSecondary)
                         }
                         Button("Reset", role: .destructive) {
-                            coordinator.resetPreference(preference.key)
+                            coordinator.reset(preference)
                             observations = coordinator.currentObservations()
                         }
-                        .accessibilityIdentifier("insights.reset.\(preference.key.rawValue)")
+                        .accessibilityIdentifier("insights.reset.\(preference.key.rawValue).\(preference.id.uuidString)")
                     }
                 }
             }

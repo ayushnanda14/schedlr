@@ -146,7 +146,7 @@ enum SuggestionPolicy {
 
     // PLAN-008 execution intelligence.
     /// Time of day needs sessions in two parts of the day, so it looks back further.
-    static let timeOfDayLookbackDays = 28
+    static let timeOfDayLookbackDays = 21
     static let minGoalSessions = 4
     /// A session ran over when Add time and a late Done add up to at least this.
     static let overrunMinutes = 10
@@ -176,10 +176,32 @@ enum ObservationSubject: Equatable, Sendable {
     case goalSessionMinutes(goalID: UUID, goalTitle: String, from: Int, to: Int)
     case goalPreferredTime(goalID: UUID, goalTitle: String, from: GoalPreferredTime, to: GoalPreferredTime)
     case reminderKind(NotificationKind)
+
+    /// Which goal or reminder type it is about, whatever the values.
+    var targetKey: String {
+        switch self {
+        case let .goalSessionMinutes(goalID, _, _, _), let .goalPreferredTime(goalID, _, _, _):
+            return "goal:\(goalID.uuidString)"
+        case let .reminderKind(kind):
+            return "reminder:\(kind.rawValue)"
+        }
+    }
+}
+
+extension ObservationKind {
+    /// The target of a suggestion with no subject, or of a record from before targets: the
+    /// whole pattern.
+    var wholePatternKey: String { rawValue }
+
+    /// A pattern and its target (PLAN-008 M3: an answer silences only its own goal or reminder type).
+    func targetKey(_ subject: ObservationSubject?) -> String {
+        subject.map { "\(rawValue)|\($0.targetKey)" } ?? wholePatternKey
+    }
 }
 
 struct RoutineObservation: Identifiable, Equatable, Sendable {
-    var id: ObservationKind { kind }
+    var id: String { targetKey }
+    var targetKey: String { kind.targetKey(subject) }
     var kind: ObservationKind
     var evidence: SuggestionEvidence
     var confidence: ConfidenceBand
@@ -200,6 +222,8 @@ struct RoutineSuggestion: Identifiable, Equatable, Sendable {
     var editTarget: SuggestionEditTarget
     /// For the PLAN-008 kinds: what Accept changes. Not stored; recomputed from the evidence.
     var subject: ObservationSubject? = nil
+
+    var targetKey: String { observationKind.targetKey(subject) }
 }
 
 struct ObservationFacts: Equatable, Sendable {
@@ -219,8 +243,10 @@ struct ObservationFacts: Equatable, Sendable {
 
 struct SuggestionContext: Equatable, Sendable {
     var now: Date
-    var acceptedPreferenceKeys: Set<LearnedPreferenceKey>
-    var suppressedUntilByKind: [ObservationKind: Date]
+    /// Targets you accepted a change for; a whole-pattern key silences every target of it.
+    var acceptedTargets: Set<String>
+    /// Not now, undone or set aside, per target (or whole pattern).
+    var suppressedUntilByTarget: [String: Date]
     var enabledKinds: Set<ObservationKind>
     var gymHour: Int
     var gymMinute: Int
@@ -243,6 +269,9 @@ struct PreferenceRollback: Codable, Equatable, Sendable {
     /// yourself afterwards is kept.
     var appliedSessionMinutes: Int?
     var appliedPreferredTimeRaw: String?
+    /// PLAN-008 M3: which pattern and target the suggestion is about, so an answer silences only
+    /// that target. Not part of `isEmpty`: it records no change.
+    var targetKey: String?
 
     var isEmpty: Bool {
         gymHour == nil && gymMinute == nil && batchLowPriority == nil && snoozeMinutes == nil
@@ -303,6 +332,7 @@ enum SuggestionCopy {
 
     static let lateWorkoutTitle = "Plan workouts in the morning?"
     static let nothingToChange = "Already set that way. Nothing changed."
+    static let goalChanged = "Your goal changed. Check the new suggestion."
 
     static func lateWorkoutReason(missed: Int) -> String {
         missed == 1
@@ -331,6 +361,7 @@ enum SuggestionCopy {
         case .bedtime: return "bedtime reminders"
         case .periodicTask, .periodicTaskBatch: return "house task reminders"
         case .timeBlock: return "planned block reminders"
+        case .morningBriefing: return "morning briefings"
         default: return "these reminders"
         }
     }

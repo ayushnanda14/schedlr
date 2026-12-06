@@ -193,7 +193,7 @@ struct TodayView: View {
             .anchorDetailSheet(isPresented: $showGlanceDetail, title: "Checklist") {
                 if let profile { glanceDetail(profile: profile) }
             }
-            .anchorDetailSheet(isPresented: $showEvidenceDetail, title: "Experiment") {
+            .anchorDetailSheet(isPresented: $showEvidenceDetail, title: "Suggestion") {
                 if let evidenceSuggestion {
                     EvidenceSuggestionDetail(
                         suggestion: evidenceSuggestion,
@@ -447,6 +447,7 @@ struct TodayView: View {
     private func openBriefing() {
         let now = store.clock.now
         morningBriefing = store.morningBriefing(for: now, now: now)
+        store.recordBriefingOpenedInApp(now: now)
         showBriefing = true
     }
 
@@ -1027,6 +1028,7 @@ struct TodayView: View {
             // Nothing to undo: say so instead of offering Undo.
             evidenceSuggestion = nil
             captureNotice = token.message
+            if SuggestionCoordinator.goalChanged(token) { refreshSuggestion() }
             return
         }
         undoCoordinator.register(token)

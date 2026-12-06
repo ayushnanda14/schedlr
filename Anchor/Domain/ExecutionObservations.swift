@@ -57,21 +57,26 @@ extension ObservationEngine {
         // The Fitness goal's time follows the workout patterns (this one and morning gym), so
         // the two never propose opposite times for it.
         let fitnessID = facts.fitnessGoal?.goalID
-        return [
-            sessionOverrun(facts.goalSessions, now: now),
-            timeOfDayFit(facts.goalSessions.filter { $0.goalID != fitnessID }, now: now),
-            workoutAfterLateWork(facts.eveningWorkouts, fitness: facts.fitnessGoal, now: now),
-            ignoredReminders(facts.reminders, on: facts.remindersOn, now: now)
-        ].compactMap { $0 }
+        // Every candidate, best first within each pattern: a goal or reminder type you already
+        // answered is skipped later, so the next one can still be suggested (your decision).
+        return sessionOverrunCandidates(facts.goalSessions, now: now)
+            + timeOfDayFitCandidates(facts.goalSessions.filter { $0.goalID != fitnessID }, now: now)
+            + [workoutAfterLateWork(facts.eveningWorkouts, fitness: facts.fitnessGoal, now: now)].compactMap { $0 }
+            + ignoredRemindersCandidates(facts.reminders, on: facts.remindersOn, now: now)
     }
 
     // MARK: - Sessions running over
 
     /// Completed sessions of one goal that repeatedly needed more time than planned.
     func sessionOverrun(_ sessions: [GoalSessionFact], now: Date) -> RoutineObservation? {
+        sessionOverrunCandidates(sessions, now: now).first
+    }
+
+    /// One observation per goal that qualifies, clearest first.
+    func sessionOverrunCandidates(_ sessions: [GoalSessionFact], now: Date) -> [RoutineObservation] {
         let start = lookbackStart(now: now, days: SuggestionPolicy.lookbackDays)
         let completed = sessions.filter { $0.completedAt != nil && $0.startAt >= start && $0.startAt <= now }
-        var best: (observation: RoutineObservation, ratio: Double, supporting: Int)?
+        var found: [(observation: RoutineObservation, ratio: Double, supporting: Int)] = []
         for (_, group) in Dictionary(grouping: completed, by: \.goalID) {
             guard let first = group.first, group.count >= SuggestionPolicy.minGoalSessions,
                   isFresh(group.map(\.startAt), now: now) else { continue }
@@ -105,12 +110,11 @@ extension ObservationEngine {
                 confidenceCopy: SuggestionCopy.sessionsConfidence(supporting: supporting, sample: sample, weeks: 2),
                 subject: .goalSessionMinutes(goalID: first.goalID, goalTitle: first.goalTitle, from: current, to: proposed)
             )
-            let ratio = Double(supporting) / Double(sample)
-            if best == nil || ratio > best!.ratio || (ratio == best!.ratio && supporting > best!.supporting) {
-                best = (observation, ratio, supporting)
-            }
+            found.append((observation, Double(supporting) / Double(sample), supporting))
         }
-        return best?.observation
+        return found
+            .sorted { ($0.ratio, $0.supporting, $0.observation.reason) > ($1.ratio, $1.supporting, $1.observation.reason) }
+            .map(\.observation)
     }
 
     /// Add time, plus a Done tapped well after the (extended) end. A Done hours later is
@@ -130,11 +134,16 @@ extension ObservationEngine {
 
     /// One goal's sessions get done far more often in one part of the day than in another.
     func timeOfDayFit(_ sessions: [GoalSessionFact], now: Date) -> RoutineObservation? {
+        timeOfDayFitCandidates(sessions, now: now).first
+    }
+
+    /// One observation per goal that qualifies, widest gap first.
+    func timeOfDayFitCandidates(_ sessions: [GoalSessionFact], now: Date) -> [RoutineObservation] {
         let window = SuggestionPolicy.timeOfDayLookbackDays
         let start = lookbackStart(now: now, days: window)
         // Only sessions whose time has passed: an upcoming one isn't missed yet.
         let past = sessions.filter { $0.startAt >= start && $0.endAt <= now }
-        var best: (observation: RoutineObservation, gap: Double)?
+        var found: [(observation: RoutineObservation, gap: Double)] = []
         for (_, group) in Dictionary(grouping: past, by: \.goalID) {
             guard let first = group.first, isFresh(group.map(\.startAt), now: now) else { continue }
             var buckets: [GoalPreferredTime: (count: Int, done: Int)] = [:]
@@ -172,12 +181,11 @@ extension ObservationEngine {
                 subject: .goalPreferredTime(goalID: first.goalID, goalTitle: first.goalTitle,
                                             from: first.goalPreferredTime, to: strong.part)
             )
-            let gap = strong.rate - weak.rate
-            if best == nil || gap > best!.gap {
-                best = (observation, gap)
-            }
+            found.append((observation, strong.rate - weak.rate))
         }
-        return best?.observation
+        return found
+            .sorted { ($0.gap, $0.observation.reason) > ($1.gap, $1.observation.reason) }
+            .map(\.observation)
     }
 
     /// Morning before 12, afternoon before 17, evening after; the same split the goal editor offers.
@@ -224,6 +232,11 @@ extension ObservationEngine {
 
     /// One reminder type that is delivered often and almost never followed by anything.
     func ignoredReminders(_ reminders: [ReminderFact], on: Set<NotificationKind>, now: Date) -> RoutineObservation? {
+        ignoredRemindersCandidates(reminders, on: on, now: now).first
+    }
+
+    /// One observation per reminder type that qualifies, most ignored first.
+    func ignoredRemindersCandidates(_ reminders: [ReminderFact], on: Set<NotificationKind>, now: Date) -> [RoutineObservation] {
         let start = lookbackStart(now: now, days: SuggestionPolicy.lookbackDays)
         // A reminder needs its response window to have passed before it can count as ignored.
         let settled = now.addingTimeInterval(-Double(SuggestionPolicy.reminderResponseMinutes * 60))
@@ -234,7 +247,7 @@ extension ObservationEngine {
                 return copy
             }
             .filter { $0.deliveredAt >= start && $0.deliveredAt <= settled && on.contains($0.kind) }
-        var best: (observation: RoutineObservation, ratio: Double, delivered: Int)?
+        var found: [(observation: RoutineObservation, ratio: Double, delivered: Int)] = []
         for (kind, group) in Dictionary(grouping: candidates, by: \.kind) {
             let ignored = group.filter { !$0.answered }
             guard group.count >= SuggestionPolicy.minReminderDeliveries,
@@ -258,12 +271,11 @@ extension ObservationEngine {
                 confidenceCopy: SuggestionCopy.remindersConfidence(delivered: group.count),
                 subject: .reminderKind(kind)
             )
-            let ratio = Double(ignored.count) / Double(group.count)
-            if best == nil || ratio > best!.ratio || (ratio == best!.ratio && group.count > best!.delivered) {
-                best = (observation, ratio, group.count)
-            }
+            found.append((observation, Double(ignored.count) / Double(group.count), group.count))
         }
-        return best?.observation
+        return found
+            .sorted { ($0.ratio, $0.delivered, $0.observation.reason) > ($1.ratio, $1.delivered, $1.observation.reason) }
+            .map(\.observation)
     }
 
     // MARK: - Helpers

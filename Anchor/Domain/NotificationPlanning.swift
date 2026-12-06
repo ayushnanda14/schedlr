@@ -85,6 +85,10 @@ enum NotificationOutcome: String, Codable, Equatable {
     case skipped
     /// The user chose Start on the reminder.
     case started
+    /// PLAN-008 M3, ledger only: a refresh scheduled this reminder for `plannedFireAt`.
+    case scheduled
+    /// PLAN-008 M3, ledger only: a refresh took it back before its time, or notifications were off.
+    case withdrawn
 }
 
 enum ActionEventSource: String, Codable, Equatable {
