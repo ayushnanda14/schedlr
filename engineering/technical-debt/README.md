@@ -38,6 +38,7 @@ The items below were observed during baseline initialization on 2026-12-06, at c
 | TD-017 | Undo notice and onboarding title squeeze or truncate at the largest text sizes | Open | Low |
 | TD-018 | A forgotten open status keeps pushing tonight's bedtime later | Open | Low |
 | TD-019 | Reading a model's `isDeleted` in Swift code doesn't reflect the stored soft-delete flag | Open | Low |
+| TD-020 | The notification ledger is never pruned | Open | Low |
 
 ### TD-001: Build artifacts and ignored docs tracked in git
 - **Resolution:** PLAN-002 step 2 (`d359caf`). `.derivedData/` untracked; `AGENTS.md` and `docs/` kept tracked.
