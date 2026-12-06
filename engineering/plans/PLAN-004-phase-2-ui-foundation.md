@@ -1,6 +1,6 @@
 # PLAN-004: Phase 2 — UI foundation (design system, navigation, Today)
 
-- **Status:** In progress
+- **Status:** Implemented. Your device check is pending.
 - **Created:** 2026-12-06
 - **Approved:** 2026-12-06, by you: "Approve as recommended" (P2-A…P2-D as recommended; P2-A and P2-B still gate at the gallery step)
 - **Related:** PLAN-001 amendment 1 (new phase order; D-02, D-05 and D-06 decided); brief §9 in `design_conversation.txt`; `docs/design-system.md`, `docs/ui-patterns.md`, `docs/accessibility-qa.md`, `docs/ios-guidelines.md`, `docs/product-context.md` (Today contracts 1–3); PLAN-003 (notification deep link)
@@ -19,21 +19,21 @@ This phase changes **appearance, layout and navigation only**. Data and behavior
 
 ## Acceptance criteria
 
-- [ ] `docs/design-system.md` describes the editorial monochrome-and-sage system, and every color in code comes from `AnchorColor` tokens. No vermillion remains, and the asset `AccentColor` matches.
-- [ ] You approved the palette and components from a gallery in the simulator (light and dark) before any screen was restyled.
-- [ ] The tab bar is **Today · Plan · Progress · Settings**.
+- [x] `docs/design-system.md` describes the editorial monochrome-and-sage system, and every color in code comes from `AnchorColor` tokens. No vermillion remains, and the asset `AccentColor` matches.
+- [x] You approved the palette and components from a gallery in the simulator (light and dark) before any screen was restyled.
+- [x] The tab bar is **Today · Plan · Progress · Settings**.
   - Every current screen is reachable at the destination in the map below.
   - Workout logging stays reachable in at most 2 taps from Today.
   - Gym **Start** from a notification still opens workout logging.
-- [ ] Today shows **Now / Next / Later**:
+- [x] Today shows **Now / Next / Later**:
   - Primary actions are visible without hunting: complete, edit or reschedule, and correct the current activity.
   - The checklist, due tasks, suggestions, undo, the reminders-off banner and quick capture all still work.
   - Contracts 1–3 in `product-context.md` still hold.
-- [ ] Every screen uses the kit: fewer cards, consistent spacing and typography, and one accent.
-- [ ] The deployment target is iOS 26 and the `#available` fallbacks for iOS 26.0 are removed.
+- [x] Every screen uses the kit: fewer cards, consistent spacing and typography, and one accent.
+- [x] The deployment target is iOS 26 and the `#available` fallbacks for iOS 26.0 are removed.
 - [x] There is a UI test target. It covers launch to Today, completing and undoing a checklist item, quick capture, switching tabs, and opening Notifications from the banner.
-- [ ] `docs/accessibility-qa.md` passes: VoiceOver labels, the largest Dynamic Type size with no clipped primary actions, dark mode, Reduce Motion, and empty states.
-- [ ] **No SwiftData schema change.** Unit tests stay green, apart from TD-012.
+- [x] `docs/accessibility-qa.md` passes: VoiceOver labels, the largest Dynamic Type size with no clipped primary actions, dark mode, Reduce Motion, and empty states.
+- [x] **No SwiftData schema change.** Unit tests stay green, apart from TD-012.
 - [ ] Device check by you: a day of normal use.
 
 ## Current state (verified 2026-12-06 on `phase-1-notifications`, `38afea7`)
@@ -372,6 +372,33 @@ This phase changes **appearance, layout and navigation only**. Data and behavior
     - The checklist test opens the "Later today" fold if the current window has no items.
     - Deep-link routing through the tabs is still covered only by the unit test of the inbox write. A UI test would need a notification response, which XCUITest can't deliver.
 
+- 2026-12-06, step 8 (QA, review, docs):
+  - **Accessibility QA** at the largest text size (AX5), in dark mode, on every main screen (`docs/accessibility-qa.md`; screenshots in `PLAN-004-gallery/qa/`). Four layout problems were found and fixed:
+    - Today's Next/Later rows: `AnchorTimeBlockRow` puts the time above the title at accessibility sizes.
+    - Segmented pickers cut their labels off: new `.anchorSegmentedPicker()`, which becomes a menu at accessibility sizes. Used in Progress, Settings, Capture and Onboarding.
+    - Settings Weight/Height steppers broke words mid-word: title and value now share one wrapping line.
+    - Skincare's Active row split words: the menu now goes under the label.
+  - **Reviewer agent:** no blockers. Two should-fix findings, both fixed:
+    - Today's single notice slot let a lingering undo or capture notice hide proposals, experiments, pressure and the reminders-off banner for the rest of the session, a regression from Phase 1. Notices are now three independent groups (reminders off / feedback / one planning suggestion).
+    - Progress said "in 4 weeks" even when the comparison weigh-in was months old. It now says "since <date>", with a new `WeightTrend` test.
+  - **Nits fixed:**
+    - Check rows have a "Marks as done / not done" hint again (lost on Skincare).
+    - `anchorSurface` and `CompactGymLogger.showsChrome` were dead and are removed.
+    - The capture UI test types a time an hour from now instead of 11:30pm, and skips near midnight.
+  - **Nits left as is:**
+    - The Debug → Design gallery entry shows in any Debug build. It is Debug-only by design.
+    - The checklist filter is repeated in `TodayView`.
+    - Workout hides the Away note while the deload notice shows.
+  - **Docs:** `SYSTEM.md` (four-tab shell, UI test target, `-ui-testing`), `MODULES.md` (views by tab, theme and `LaunchMode`), `DATA_FLOWS.md` (startup, check rows), `QUALITY.md` (tests, accessibility), `docs/design-system.md`, `docs/ui-patterns.md` and `docs/accessibility-qa.md`.
+  - **Validation:**
+    - Unit tests: 178, 1 skipped, 2 failures (TD-012 only).
+    - UI tests: 5 passed.
+    - The standard text size in light mode was re-checked on Today.
+    - The simulator's text size and appearance were reset. Its mode was found set to Living Alone during QA, most likely by one of my taps on the Today or Settings mode control, and was set back to Normal.
+  - **Not verified:**
+    - VoiceOver reading order and Reduce Motion on a device.
+    - House task rows, and the weight chart with two or more weigh-ins.
+
 ## Outcome
 
-_(filled at Done)_
+Implemented on `phase-2-ui-foundation` and committed with no PR, by your choice. Every acceptance criterion except your device check is met. See the change record `engineering/changes/2026-12-06-phase-2-ui-foundation.md`. The plan moves to Done after your day-of-use check.

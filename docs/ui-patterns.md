@@ -175,11 +175,20 @@ On mobile:
 
 ## 18. Accessibility
 Every interactive state should have:
-- keyboard/focus behavior where applicable;
-- readable labels;
-- sufficient contrast;
+- readable labels, with state in the accessibility value (Done / Not done; Earlier / Now / Later);
+- sufficient contrast in light and dark;
 - a non-color status signal;
+- a hit area of at least 44 pt;
 - predictable interaction.
+
+Layout at large text sizes (PLAN-004 QA, `docs/accessibility-qa.md`):
+- A row that puts a label beside a value or control must change layout at
+  `dynamicTypeSize.isAccessibilitySize`. Shrinking is not enough: words must never break
+  mid-word. Stack the parts vertically, as `AnchorTimeBlockRow`, the Settings number steppers
+  and the Skincare Active row do.
+- Segmented pickers use `.anchorSegmentedPicker()`, which becomes a menu at accessibility sizes.
+- Group a row with `.accessibilityElement(children: .combine)` only when it has no inner
+  buttons. Use `.contain` when it has an action, as `AnchorNotice` does.
 
 ## 19. Microcopy
 Voice should be:
@@ -192,3 +201,17 @@ Voice should be:
 Avoid corporate productivity jargon and exaggerated AI language.
 
 Prefer “Move to tomorrow?” over “Optimize schedule automatically.”
+
+## 20. How these patterns are built (PLAN-004)
+- **Today**:
+  - Opens with the date, the mode, and glance figures (checklist and best streak) that open a detail sheet.
+  - Then the reminders-off notice if it applies, then Now (`AnchorNowCard`), Next and Later time blocks, the checklist for this part of the day, and a "Later today" fold.
+  - Capture sits in the bottom bar.
+- **Pushed screens** (Workout, Nutrition, Skincare, House tasks, exercise history) open with
+  `AnchorPageHeader` and list rows between hairlines.
+- **Progress** shows glance figures (weight, active days). The weight trend chart is one tap
+  away in a detail sheet (progressive disclosure), not on the page.
+- **Forms** (Settings, Notifications, Insights, editors) use `AnchorForm`.
+- **Notices by group**:
+  - Today shows at most one notice per group: reminders off; feedback (undo or a capture result); and one planning suggestion (proposal, experiment, then pressure). An earlier one-slot version let a lingering undo hide the reminders-off banner and proposals. The PLAN-004 review caught it.
+  - Workout shows the deload notice before the Away note.

@@ -1,6 +1,6 @@
 # Module and Component Inventory
 
-**Status:** Verified baseline. Last verified 2026-12-06 at `8da4ee3`.
+**Status:** Verified baseline. Last verified 2026-12-06 at `8da4ee3`. Views, theme and tests re-verified for PLAN-004 (Phase 2) on `phase-2-ui-foundation`.
 Labels: V = Verified · D = Documented · P = Proposed · U = Unknown. Paths are relative to `Anchor/`.
 
 ## App shell
@@ -61,19 +61,19 @@ Labels: V = Verified · D = Documented · P = Proposed · U = Unknown. Paths are
 | `BackgroundRefresh` | `Services/BackgroundRefresh.swift` | Submits and runs the `BGAppRefreshTask` (`com.ayushnanda.Anchor.refresh`) that reconciles reminders. | V (code); scheduling by iOS is untested (U) |
 | `DeepLinkInbox` | `Services/DeepLinkInbox.swift` | `@Observable` tab request, from a notification action to `ContentView`. | V |
 
-## Views (by tab)
+## Views (by tab, PLAN-004)
 
 | Area | Files | Data access | Label |
 |---|---|---|---|
-| Today | `TodayView.swift` (+ `TodayBottomBar`), `SmartTodayList.swift`, `Components/*`, `Capture/*` | `@Query`, store, UndoCoordinator, capture presentation. Also calls `modelContext.save()` directly for late-night mode. | V |
-| Workout | `Workout/WorkoutView.swift`, `ExerciseLogCard.swift`, `ExerciseHistoryView.swift`, `Components/CompactGymLogger.swift` | `@Query` plus store | V |
-| Tasks | `TasksView.swift`, `PeriodicTaskRow.swift` | `@Query` plus store | V |
-| Nutrition | `NutritionView.swift` | `@Query` plus store | V |
-| Skincare | `SkincareView.swift` | `@Query` plus store | V |
-| History / Insights | `HistoryView.swift`, `InsightsView.swift` | store; `@Query` in Insights | V |
+| Shell | `ContentView.swift` (`AppTab`, `PlanRoute`, `PlanRouteDestination`), `RootView.swift`, `StoreUnavailableView.swift` | DeepLinkInbox, capture presentation | V |
+| Today | `TodayView.swift` (+ `TodayBottomBar`), `SmartTodayList.swift`, `Components/*`, `Capture/*`; snapshot logic in `Domain/TodaySnapshot.swift` (`TodayGlance`, `TodayFormat`) | `@Query`, store, UndoCoordinator, capture presentation. Also calls `modelContext.save()` directly for late-night mode. | V |
+| Plan | `Plan/PlanHomeView.swift` → Workout (`Workout/WorkoutView.swift`, `ExerciseLogCard.swift`, `ExerciseHistoryView.swift`, `Components/CompactGymLogger.swift`), `NutritionView.swift`, `SkincareView.swift`, House tasks (`TasksView.swift`, `PeriodicTaskRow.swift`) | `@Query` plus store | V |
+| Progress | `Progress/ProgressHomeView.swift` → `HistoryView.swift` (glance, weight detail sheet with a Chart, heatmap, history) → `InsightsView.swift`; weight math in `Domain/WeightTrend.swift` | store; `@Query` for weigh-ins in History and for Insights | V |
 | Settings | `SettingsView.swift`, `NotificationSettingsView.swift` | `@Query`, modelContext, store | V |
 | Onboarding | `OnboardingView.swift` | none; sends results back through a callback | V |
-| Unused | `PlaceholderTabView.swift` | referenced only by its own preview | V |
+| Debug only | `Debug/ComponentGallery.swift` (Settings → Design gallery, or `-anchor-gallery <page>`) | none | V |
+
+`TaskCard` (and `ChecklistIcon`) were removed in PLAN-004 step 6. Checklist and house-task rows use `AnchorCheckRow`.
 
 ## Theme and utilities
 
@@ -81,7 +81,9 @@ Labels: V = Verified · D = Documented · P = Proposed · U = Unknown. Paths are
 |---|---|---|---|
 | `AnchorColor`, `AnchorRadius`, `AnchorSpacing`, `AnchorMotion` | `Theme/AnchorColor.swift` | Light and dark tokens. Motion respects Reduce Motion. | V |
 | `AnchorFont` | `Theme/AnchorFont.swift` | Lato that scales with Dynamic Type (`relativeTo:`). Falls back to the system font. | V |
-| `AnchorChrome` / `AnchorTheme` | `Theme/AnchorChrome.swift` | Surface and pill components, view modifiers, UIKit appearance. | V |
+| `AnchorChrome` / `AnchorTheme` | `Theme/AnchorChrome.swift` | Hairlines, fields, compact actions, view modifiers (`anchorTabRoot`, `anchorSegmentedPicker`), UIKit appearance. | V |
+| `AnchorComponents` | `Theme/AnchorComponents.swift` | The editorial kit: buttons, section headers, rows, time blocks, Now, notices, metrics, detail sheet, empty state, page header, forms. See `docs/design-system.md`. | V |
+| `LaunchMode` | `Utilities/LaunchMode.swift` | `isUITesting`: true only in DEBUG builds launched with `-ui-testing`. | V |
 | `Calendar+Day`, `GymDay`, `TodayGrouping`/`DayPeriod` | `Utilities/` | Day helpers, weekday → split, grouping by morning, day and evening. | V |
 | `DayScopedFlag` | `Utilities/DayScopedFlag.swift` | Legacy day-scoped UserDefaults flags. Only read by the backfill now. | V |
 | `PreviewContainer`, `Haptics` | `Utilities/` | In-memory preview data and haptic feedback. | V |

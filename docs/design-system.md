@@ -138,9 +138,10 @@ Do not force all information into equal visual containers.
 
 ## Cards and grouping
 Group with spacing and hairlines. Lists are rows separated by `AnchorHairline`. Today's
-Now item is set in type on the page, not in a box. At most one inline notice shows at a
-time, between hairlines. Existing `anchorSurface` containers are phased out as screens are
-restyled.
+Now item is set in type on the page, not in a box. Notices sit between hairlines, at most one
+per group: reminders off; feedback on the last action (undo or a capture result); one
+planning suggestion. Feedback must never hide a state that needs the user. As of PLAN-004 step 6 every screen is restyled. No screen uses a
+card container, and `CompactGymLogger` callers pass `showsChrome: false`.
 
 ## Components
 Defined in `Anchor/Theme/AnchorComponents.swift` and `AnchorChrome.swift`, and previewed in the
@@ -152,7 +153,7 @@ debug-only `ComponentGallery` (Settings → Debug, or launch with `-anchor-galle
 | `AnchorButtonStyle` `.anchorPrimary` / `.anchorSecondary` / `.anchorQuiet` | Ink fill for the one main action; hairline outline for supporting actions; sage text for inline actions. 8 pt corners, at least 44 pt tall. |
 | `AnchorSectionHeader` | Small tracked uppercase label, with an optional quiet action. |
 | `AnchorRow`, `AnchorCheckRow`, `AnchorDisclosure` | Rows on the page, separated by hairlines. |
-| `AnchorTimeBlockRow` | Time, a 1 pt rail (2 pt sage when current), title. Spoken as Earlier, Now or Later. |
+| `AnchorTimeBlockRow` | Time, a 1 pt rail (2 pt sage when current), title. Spoken as Earlier, Now or Later. At accessibility text sizes the time moves above the title. |
 | `AnchorNowCard` | Today's lead in type: a sage dot and NOW label, title, time, progress line and actions. No container. |
 | `AnchorProgressLine` | 2 pt sage line over a hairline. |
 | `AnchorNotice` | One line between hairlines: undo, a result, reminders off, a suggestion. |
@@ -160,6 +161,9 @@ debug-only `ComponentGallery` (Settings → Debug, or launch with `-anchor-galle
 | `anchorDetailSheet` | The progressive-disclosure sheet: medium detent, expandable to large. |
 | `AnchorEmptyState` | Left-aligned: light icon, title, one sentence, at most one quiet action. |
 | `StatusPill` | A dot and a label; neutral has no dot. |
+| `AnchorPageHeader` | A pushed screen's opening: tracked eyebrow, `AnchorFont.lead` title, one line of detail, and an optional accessory. Pair it with `.anchorHeaderOwnsTitle()` so the nav bar doesn't repeat the title. |
+| `AnchorForm`, `AnchorFormSection` | Settings-style forms on the page background, with hairline separators and `AnchorSectionHeader` headers. Used by Settings, Notifications, Insights and the editor sheets. |
+| `.anchorSegmentedPicker()` | A segmented control at standard sizes and a menu at accessibility sizes, so segment labels never truncate. Use it instead of `.pickerStyle(.segmented)`. |
 
 ## Theme tokens
 The implementation should define semantic tokens rather than hard-coded colors throughout components.

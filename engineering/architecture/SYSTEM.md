@@ -1,7 +1,7 @@
 # System Architecture
 
 **Status:** Verified baseline
-**Last verified:** 2026-12-06 against commit `8da4ee3` (source inspection only; build/tests not run — see "Build and test")
+**Last verified:** 2026-12-06. Baseline at commit `8da4ee3`. App shell, targets and the UI layer re-verified for PLAN-004 (Phase 2) on `phase-2-ui-foundation` after `7e279ae`.
 
 Labels: **V** = Verified in source/config · **D** = Documented only · **P** = Proposed · **U** = Unknown
 
@@ -22,8 +22,12 @@ Labels: **V** = Verified in source/config · **D** = Documented only · **P** = 
 ## Project and build configuration
 
 - **XcodeGen spec:** `project.yml` is the source specification. `Anchor.xcodeproj` appears to be generated from it: the ID format, `LastUpgradeCheck = 1500` and matching settings point that way, but nothing in the file proves it. **V/U**
-- **Targets:** `Anchor` (application) and `AnchorTests` (`bundle.unit-test`, XCTest, `@testable import Anchor`). There is no UI test target. **V**
-- **Schemes:** one shared scheme, `Anchor` (`Anchor.xcodeproj/xcshareddata/xcschemes/Anchor.xcscheme`). Its test action runs `AnchorTests`. **V**
+- **Targets:**
+  - `Anchor`: the application, iOS 26.0 since PLAN-004 step 1.
+  - `AnchorTests`: `bundle.unit-test`, XCTest, `@testable import Anchor`.
+  - `AnchorUITests`: `bundle.ui-testing`, added in PLAN-004 step 7. It launches the app with `-ui-testing`.
+  **V**
+- **Schemes:** one shared scheme, `Anchor` (`Anchor.xcodeproj/xcshareddata/xcschemes/Anchor.xcscheme`). Its test action runs `AnchorTests` and `AnchorUITests`. **V**
 - **Signing:** `DEVELOPMENT_TEAM` is empty in `project.yml`. The README says to pick a team in Xcode, which has to be redone after every `xcodegen generate` (`AGENTS.md`). **V/D**
 - **Resources:** four Lato fonts under `Anchor/Resources/Fonts/`, registered in `UIAppFonts`. **V**
 
@@ -39,34 +43,48 @@ xcodebuild test -project Anchor.xcodeproj -scheme Anchor \
   -derivedDataPath /tmp/anchor-dd
 ```
 
+The scheme runs `AnchorTests` and then `AnchorUITests`. The UI tests add about 65 s. To run the unit tests alone, add `-only-testing:AnchorTests`. The UI tests launch the app with `-ui-testing`, which uses an in-memory store, so the simulator's own Anchor data is never touched.
+
 Results are in QUALITY.md.
 
 **`xcodegen generate` drops the signing team.** It removes `DEVELOPMENT_TEAM = PT666Q93MX` from the app's Debug and Release configs, because `project.yml` leaves it empty. After regenerating, restore it in Xcode or by hand. Putting the team in `project.yml` would change signing settings, which needs approval.
 
 ## App shell and navigation (V)
 
+The structure below was verified against source after PLAN-004. The four tabs follow PLAN-001 D-06.
+
 ```text
 AnchorApp (@main)
- ├─ init: ModelContainer(AnchorSchema.make(), on disk)  → fatalError on failure
+ ├─ init: ModelContainer(AnchorSchema.make(), AnchorMigrationPlan,
+ │        isStoredInMemoryOnly: LaunchMode.isUITesting)
+ │        on failure → StoreUnavailableView (no delete or reset, ADR-001)
  ├─ NotificationCenterBridge(context: mainContext, deepLinks) → UNUserNotificationCenter.delegate
  ├─ NotificationScheduler.registerCategories(); AnchorTheme.install()
  ├─ WindowGroup { RootView().environment(deepLinks).modelContainer(...) }
+ │    (DEBUG only: -anchor-gallery <page> opens ComponentGallery instead)
  └─ .backgroundTask(.appRefresh(BackgroundRefresh.identifier)) → reconcile reminders
       RootView
        ├─ @State store = LocalSwiftDataStore(context)    → .environment(store)
        ├─ @State undoCoordinator = UndoCoordinator()     → .environment(undoCoordinator)
        ├─ onAppear: SeedData.seedIfNeeded; onboarding gate; NotificationScheduler.refreshSoon
        ├─ scenePhase .active → NotificationScheduler.refreshSoon; .background → BackgroundRefresh.schedule
-       ├─ fullScreenCover(OnboardingView) while no non-deleted UserProfile
+       ├─ fullScreenCover(OnboardingView) while there is no non-deleted UserProfile
        └─ ContentView
             ├─ @State capture = AnchorCapturePresentation → .environment(capture)
-            ├─ TabView: Today · Workout · Tasks · Nutrition · Skincare (DeepLinkInbox can select a tab)
-            ├─ sheet: SettingsView (→ NotificationSettingsView, InsightsView)
-            └─ iOS 26+: tabViewBottomAccessory(TodayBottomBar) on Today
+            ├─ TabView (AppTab)
+            │   ├─ Today    TodayView (own NavigationStack; capture, editor, proposal and suggestion sheets)
+            │   ├─ Plan     NavigationStack(path: [PlanRoute]) → PlanHomeView
+            │   │            → Workout · Nutrition · Skincare · House tasks (PlanRouteDestination)
+            │   ├─ Progress NavigationStack → ProgressHomeView = HistoryView("Progress") → Insights
+            │   └─ Settings SettingsView (own NavigationStack) → NotificationSettingsView
+            │                (DEBUG: → ComponentGallery)
+            └─ tabViewBottomAccessory(TodayBottomBar), shown only on Today
 ```
 
-- Today's toolbar opens `HistoryView` (`TodayView.swift:149-165`).
-- `PlaceholderTabView` was removed in PLAN-002.
+- Deep links: `DeepLinkInbox.requestedRoute` selects Plan and pushes the requested `PlanRoute` (`ContentView.consumeDeepLink`).
+- Today's reminders-off banner pushes `NotificationSettingsView`.
+- `LaunchMode.isUITesting` is true only in DEBUG builds launched with `-ui-testing`. It makes the store in-memory and skips reminder scheduling (`NotificationScheduler.refresh`), so UI tests never open the on-device store (PLAN-004 P2-C).
+- Design and component kit: `Anchor/Theme/` (`AnchorColor`, `AnchorFont`, `AnchorChrome`, `AnchorComponents`). See `docs/design-system.md` and `docs/ui-patterns.md`.
 
 ## Layering (V)
 
@@ -90,7 +108,7 @@ See `MODULES.md` for each component, `PERSISTENCE.md` for the model graph and `D
 
 ## Product scope actually implemented (V) vs README (D)
 
-The README describes "Phase 1 (current)": placeholder tabs and a Settings stub. The code is beyond that. All five tabs are implemented, and the app also has:
+The README describes "Phase 1 (current)": placeholder tabs and a Settings stub. The code is beyond that. The original five areas (Today, Workout, Tasks, Nutrition, Skincare) are implemented. Since PLAN-004 they sit under four tabs: Today, Plan, Progress and Settings. The app also has:
 - quick capture
 - schedule timeline with replan proposals and undo
 - evidence-based suggestions and the Insights view

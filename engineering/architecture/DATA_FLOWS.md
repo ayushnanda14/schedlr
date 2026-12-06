@@ -1,13 +1,13 @@
 # Data Flows
 
-**Status:** Verified baseline. Last verified 2026-12-06 at commit `8da4ee3`.
+**Status:** Verified baseline. Last verified 2026-12-06 at commit `8da4ee3`. Startup and checklist steps touched up for PLAN-004.
 Labels: V = Verified · D = Documented · P = Proposed · U = Unknown.
 
 Each flow below lists the trigger, who owns the state, the operation, what is read and written, any derived values, edge cases, and tests.
 
 ## 1. App launch → seed → onboarding gate (V)
 
-1. **Startup.** `AnchorApp.init` builds the container. The app crashes with `fatalError` if that fails. It then installs the notification delegate and categories.
+1. **Startup.** `AnchorApp.init` builds the container. If that fails, it logs the error and shows `StoreUnavailableView`, deleting nothing (ADR-001; before PLAN-002 this was a `fatalError`). Under `-ui-testing` (DEBUG only) the store is in memory. It then installs the notification delegate and categories.
 2. **Seed.** `RootView.onAppear` creates `LocalSwiftDataStore(context:)` and calls `SeedData.seedIfNeeded`. Errors there are ignored via `try?` (see PERSISTENCE.md).
 3. **Onboarding gate.** `showOnboarding = profiles.isEmpty`. `@Query` filters the profiles to exclude deleted ones.
    - If no profile exists, `OnboardingView` is shown as a `fullScreenCover`.
@@ -17,7 +17,7 @@ Each flow below lists the trigger, who owns the state, the operation, what is re
 
 ## 2. Daily checklist completion → streak (V)
 
-1. **Trigger.** The user taps a checklist `TaskCard` (SmartTodayList on Today) or saves in Nutrition. That calls `store.toggleChecklistItem(itemID:mode:)` (`LocalSwiftDataStore.swift:65`).
+1. **Trigger.** The user taps a checklist `AnchorCheckRow` (SmartTodayList on Today) or saves in Nutrition. That calls `store.toggleChecklistItem(itemID:mode:)` (`LocalSwiftDataStore.swift:65`).
 2. **Toggle on.** If there is no completion event today, it runs `logChecklistCompletion`:
    - It builds an idempotency key from the clock's day and skips if a same-day event already exists.
    - It inserts a `ChecklistCompletionEvent` with `modeAtCompletion`, runs `StreakMath.recompute(item:events:)`, then saves.
