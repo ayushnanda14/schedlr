@@ -118,7 +118,7 @@ extension LocalSwiftDataStore {
         return StatusChange(extendedID: open.id, previousExpectedEndAt: previous)
     }
 
-    func undoStatusChange(_ change: StatusChange) {
+    func undoStatusChange(_ change: StatusChange, defaults: UserDefaults = .standard) {
         let statuses = fetch(StatusEvent.self)
         if let id = change.startedID, let started = statuses.first(where: { $0.id == id }) {
             started.isDeleted = true
@@ -127,6 +127,8 @@ extension LocalSwiftDataStore {
         }
         if let id = change.endedID, let ended = statuses.first(where: { $0.id == id }) {
             ended.endedAt = nil
+            // Reopened on purpose: not ended again at wind-down (TD-018).
+            recordKept(id, defaults: defaults)
             ended.updatedAt = clock.now
             ended.syncStatusRaw = SyncStatus.notSynced.rawValue
         }
@@ -141,6 +143,69 @@ extension LocalSwiftDataStore {
         } else {
             NotificationScheduler.refreshSoon(context: context)
         }
+    }
+
+    /// TD-018: ends the open status at the later of its estimate and the usual wind-down, once that
+    /// has passed, and leaves it for Today to offer Undo. A status you've reopened with Undo is left
+    /// alone (the "Still going?" check-in still applies). Doesn't refresh reminders: callers do.
+    @discardableResult
+    func endForgottenStatusIfNeeded(defaults: UserDefaults = .standard) -> StatusEvent? {
+        guard let open = currentStatus(), !Self.keptStatusIDs(defaults).contains(open.id.uuidString) else { return nil }
+        let windDown = usualNight(containing: open.startedAt).windDownStart
+        guard let end = ForgottenStatus.endAt(
+            startedAt: open.startedAt,
+            expectedEndAt: open.expectedEndAt,
+            occupiesTime: open.kind.occupiesTime,
+            usualWindDownStart: windDown,
+            now: clock.now
+        ) else { return nil }
+        open.endedAt = end
+        open.updatedAt = clock.now
+        open.syncStatusRaw = SyncStatus.notSynced.rawValue
+        guard context.saveLogged("endForgottenStatus") else { return nil }
+        defaults.set(open.id.uuidString, forKey: Self.autoEndedPendingKey)
+        return open
+    }
+
+    /// The status ended on its own that Today hasn't shown yet; clears it once read.
+    func takeAutoEndedStatusNotice(defaults: UserDefaults = .standard) -> StatusEvent? {
+        guard let raw = defaults.string(forKey: Self.autoEndedPendingKey) else { return nil }
+        defaults.removeObject(forKey: Self.autoEndedPendingKey)
+        guard let id = UUID(uuidString: raw) else { return nil }
+        return activeStatuses().first { $0.id == id && $0.endedAt != nil }
+    }
+
+    /// Undo of an automatic end: reopens the status and leaves it open from now on.
+    func keepAutoEndedStatus(id: UUID, defaults: UserDefaults = .standard) {
+        guard let status = activeStatuses().first(where: { $0.id == id }) else { return }
+        status.endedAt = nil
+        status.updatedAt = clock.now
+        status.syncStatusRaw = SyncStatus.notSynced.rawValue
+        recordKept(id, defaults: defaults)
+        save()
+        NotificationScheduler.refreshSoon(context: context)
+    }
+
+    /// The usual (unshifted) night a time belongs to: before this morning's usual wake, that's
+    /// last night, so a status started at 00:30 counts toward the evening before.
+    private func usualNight(containing date: Date) -> SleepWindow {
+        let plan = sleepPlan()
+        let calendar = clock.calendar
+        let previousDay = calendar.date(byAdding: .day, value: -1, to: date) ?? date
+        let lastNight = plan.night(of: previousDay, calendar: calendar)
+        return date < lastNight.wake ? lastNight : plan.night(of: date, calendar: calendar)
+    }
+
+    private func recordKept(_ id: UUID, defaults: UserDefaults) {
+        let kept = (Self.keptStatusIDs(defaults).filter { $0 != id.uuidString } + [id.uuidString]).suffix(20)
+        defaults.set(Array(kept), forKey: Self.keptStatusIDsKey)
+    }
+
+    static let autoEndedPendingKey = "anchor.status.autoEndedPending"
+    static let keptStatusIDsKey = "anchor.status.autoEndKept"
+
+    private static func keptStatusIDs(_ defaults: UserDefaults) -> [String] {
+        defaults.stringArray(forKey: keptStatusIDsKey) ?? []
     }
 
     private func activeStatuses() -> [StatusEvent] {

@@ -13,6 +13,8 @@ struct UndoToken: Identifiable, Equatable {
         case nowAction(NowActionChange)
         /// Goal sessions a plan created (PLAN-006).
         case goalSessions([UUID])
+        /// A status that ended on its own at wind-down (TD-018).
+        case autoEndedStatus(UUID)
     }
 
     var id: UUID

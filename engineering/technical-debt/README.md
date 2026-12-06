@@ -36,7 +36,7 @@ The items below were observed during baseline initialization on 2026-12-06, at c
 | TD-015 | Notification day attribution near midnight; repeat snooze deliveries not recorded | Open | Low |
 | TD-016 | `NotificationPreferences` bedtime fields stored but unused since the sleep schedule | Open | Low |
 | TD-017 | Undo notice and onboarding title squeeze or truncate at the largest text sizes | Resolved | Low |
-| TD-018 | A forgotten open status keeps pushing tonight's bedtime later | Open | Low |
+| TD-018 | A forgotten open status keeps pushing tonight's bedtime later | Resolved | Low |
 | TD-019 | Reading a model's `isDeleted` in Swift code doesn't reflect the stored soft-delete flag | Resolved for soft-deleted types | Medium |
 | TD-020 | The notification ledger is never pruned | Open | Low |
 
@@ -151,6 +151,12 @@ The items below were observed during baseline initialization on 2026-12-06, at c
 - **Remediation (P):** stack the notice's action under the message at accessibility sizes (the `StatusLine` pattern), and let onboarding's title and intro wrap.
 
 ### TD-018: A forgotten open status keeps pushing tonight's bedtime later
+- **Resolution:** your decision, 2026-12-07: "end it at wind-down with undo".
+  - `ForgottenStatus.endAt` (in `Domain/StatusDomain.swift`) ends an open status with an estimate, started before its night's usual wind-down, at the later of its estimate and that wind-down, once that time has passed. A status started after wind-down is left to the check-in.
+  - It is applied by `endForgottenStatusIfNeeded` at the start of every reminder refresh (the background one included) and when Today opens or becomes active.
+  - Today then shows a one-time notice ("Ended Working at 21:45") with Undo. Undo reopens the status and leaves it open from then on; the "Still going?" check-in still applies.
+  - Two UserDefaults keys hold the state: the pending notice and the last 20 statuses kept open.
+  - Tests are in `StatusRepositoryTests`.
 - **Observed:** PLAN-005 review, 2026-12-06.
 - **Evidence:** `StatusEvent.busyInterval(now:)` keeps an open occupying status busy until now once its estimate has passed. `PlannerEngine.busyUntil` then counts it as late work, so the sleep window and the wind-down row move later as the clock runs. The "Still going?" check-in on Today is the only safeguard.
 - **Impact:** a status left open into the evening (forgot to end "Working") makes tonight's protected sleep start later than it should, until you answer the check-in.

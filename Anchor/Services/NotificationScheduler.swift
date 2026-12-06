@@ -108,6 +108,9 @@ enum NotificationScheduler {
             BriefingUpgrade.applyOnce(in: context, defaults: defaults)
         }
         ensureReminderKeys(in: context)
+        // A status forgotten past wind-down ends there first, so it can't move bedtime (TD-018).
+        LocalSwiftDataStore(context: context, clock: FixedAnchorClock(now: now, calendar: calendar))
+            .endForgottenStatusIfNeeded()
         registerCategories(center: center)
         await syncDeliveredHistory(context: context, center: center)
 

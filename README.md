@@ -25,6 +25,17 @@ The engineering docs under [`engineering/`](engineering/README.md) describe the 
 
 If you change `project.yml`, run `xcodegen generate`. It clears the signing team, so set the team again afterwards.
 
+## Keep it on your iPhone with SideStore
+
+A free Apple ID signs apps for 7 days. SideStore re-signs them on the phone, so you don't need Xcode each week.
+
+1. Build the app with `./scripts/build-sidestore-ipa.sh`. This writes `build/Anchor.ipa`, which is unsigned; SideStore signs it with your Apple ID.
+2. Install SideStore once, from a computer, with [iloader](https://github.com/nab138/iloader). It also creates the pairing file.
+3. On the phone, trust your Apple ID under **Settings → General → VPN & Device Management**. Then open SideStore and add `Anchor.ipa` from Files.
+4. Refresh in SideStore before 7 days are up. Its on-device VPN app (LocalDevVPN) has to be on while it refreshes.
+
+SideStore installs Anchor under a different bundle ID than an Xcode build, and each bundle ID has its own data. Data from an Xcode install doesn't carry over, so pick one way to install and keep using it.
+
 ## Tests
 
 ```bash

@@ -203,6 +203,91 @@ final class StatusRepositoryTests: XCTestCase {
 
     // MARK: - Helpers
 
+    // MARK: TD-018, a forgotten status ends at wind-down
+
+    func testForgottenStatusEndsAtTheUsualWindDownWithUndo() throws {
+        let defaults = try freshDefaults()
+        store(at: 17, 0).startStatus(.working, expectedMinutes: 60)
+        XCTAssertNil(store(at: 21, 40).endForgottenStatusIfNeeded(defaults: defaults), "Before wind-down it stays open")
+
+        let ended = try XCTUnwrap(store(at: 23, 0).endForgottenStatusIfNeeded(defaults: defaults))
+        XCTAssertEqual(ended.endedAt, at(21, 45), "Usual wind-down: 22:30 bedtime minus 45 min")
+        XCTAssertNil(store(at: 23, 0).currentStatus())
+        let busy = try XCTUnwrap(ended.busyInterval(now: at(23, 0)))
+        XCTAssertEqual(busy.end, at(21, 45), "No longer busy until now, so bedtime doesn't move")
+
+        let notice = try XCTUnwrap(store(at: 23, 0).takeAutoEndedStatusNotice(defaults: defaults))
+        XCTAssertEqual(notice.id, ended.id)
+        XCTAssertNil(store(at: 23, 0).takeAutoEndedStatusNotice(defaults: defaults), "Shown once")
+
+        store(at: 23, 1).keepAutoEndedStatus(id: ended.id, defaults: defaults)
+        XCTAssertEqual(store(at: 23, 1).currentStatus()?.id, ended.id)
+        XCTAssertNil(store(at: 23, 30).endForgottenStatusIfNeeded(defaults: defaults), "Kept after Undo")
+        XCTAssertTrue(store(at: 23, 30).currentStatusNeedsCheckIn(), "The check-in still applies")
+    }
+
+    func testAStatusPlannedPastWindDownEndsAtItsEstimate() throws {
+        let defaults = try freshDefaults()
+        store(at: 21, 0).startStatus(.working, expectedMinutes: 90)
+        XCTAssertNil(store(at: 22, 15).endForgottenStatusIfNeeded(defaults: defaults), "Its estimate is still ahead")
+        let ended = try XCTUnwrap(store(at: 23, 0).endForgottenStatusIfNeeded(defaults: defaults))
+        XCTAssertEqual(ended.endedAt, at(22, 30))
+    }
+
+    func testAStatusStartedAfterWindDownIsLeftToTheCheckIn() throws {
+        let defaults = try freshDefaults()
+        store(at: 22, 0).startStatus(.working, expectedMinutes: 30)
+        XCTAssertNil(store(at: 23, 0).endForgottenStatusIfNeeded(defaults: defaults))
+        XCTAssertTrue(store(at: 23, 0).currentStatusNeedsCheckIn())
+    }
+
+    func testAStatusStartedAfterMidnightBelongsToTheNightBefore() throws {
+        let defaults = try freshDefaults()
+        let started = at(0, 30)
+        let early = LocalSwiftDataStore(context: context, clock: FixedAnchorClock(now: started, calendar: Self.calendar))
+        early.startStatus(.working, expectedMinutes: 30)
+        // Started after last night's wind-down: deliberate late work, not ended at tonight's.
+        XCTAssertNil(store(at: 23, 0).endForgottenStatusIfNeeded(defaults: defaults))
+        XCTAssertNotNil(store(at: 23, 0).currentStatus())
+    }
+
+    func testUndoingAManualEndKeepsTheStatusOpen() throws {
+        let defaults = try freshDefaults()
+        store(at: 17, 0).startStatus(.working, expectedMinutes: 60)
+        let change = store(at: 22, 0).endCurrentStatus()
+        store(at: 22, 1).undoStatusChange(change, defaults: defaults)
+        XCTAssertNil(store(at: 23, 0).endForgottenStatusIfNeeded(defaults: defaults))
+        XCTAssertNotNil(store(at: 23, 0).currentStatus())
+    }
+
+    func testStatusesWithoutEstimatesAreLeftAlone() throws {
+        let defaults = try freshDefaults()
+        store(at: 20, 0).startStatus(.onBreak, expectedMinutes: nil)
+        XCTAssertNil(store(at: 23, 0).endForgottenStatusIfNeeded(defaults: defaults))
+        XCTAssertNotNil(store(at: 23, 0).currentStatus())
+    }
+
+    func testForgottenStatusRule() {
+        let windDown = at(21, 45)
+        XCTAssertNil(ForgottenStatus.endAt(startedAt: at(9, 0), expectedEndAt: at(10, 0), occupiesTime: true,
+                                           usualWindDownStart: windDown, now: at(21, 44)))
+        XCTAssertEqual(ForgottenStatus.endAt(startedAt: at(9, 0), expectedEndAt: at(10, 0), occupiesTime: true,
+                                             usualWindDownStart: windDown, now: at(21, 45)), windDown)
+        XCTAssertNil(ForgottenStatus.endAt(startedAt: at(9, 0), expectedEndAt: at(10, 0), occupiesTime: false,
+                                           usualWindDownStart: windDown, now: at(23, 0)))
+        XCTAssertNil(ForgottenStatus.endAt(startedAt: at(9, 0), expectedEndAt: nil, occupiesTime: true,
+                                           usualWindDownStart: windDown, now: at(23, 0)))
+        XCTAssertNil(ForgottenStatus.endAt(startedAt: at(22, 0), expectedEndAt: at(22, 30), occupiesTime: true,
+                                           usualWindDownStart: windDown, now: at(23, 0)), "Started after wind-down")
+    }
+
+    private func freshDefaults() throws -> UserDefaults {
+        let name = "anchor.td018.tests"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: name))
+        defaults.removePersistentDomain(forName: name)
+        return defaults
+    }
+
     private func store(at hour: Int, _ minute: Int) -> LocalSwiftDataStore {
         LocalSwiftDataStore(context: context, clock: FixedAnchorClock(now: at(hour, minute), calendar: Self.calendar))
     }

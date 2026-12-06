@@ -49,3 +49,23 @@ enum StatusKind: String, Codable, CaseIterable, Identifiable, Equatable, Sendabl
         }
     }
 }
+
+/// TD-018 (your choice, 2026-12-07): an open status left running past both its estimate and that
+/// night's usual wind-down ends on its own, so a forgotten "Working" can't keep pushing bedtime later.
+enum ForgottenStatus {
+    /// When to end the status, or `nil` to leave it open. A status started before the usual
+    /// wind-down of its night ends at the later of its estimate and that wind-down, once that time
+    /// has passed. A status started after wind-down is deliberate late activity: it's left to the
+    /// "Still going?" check-in. Statuses that don't occupy time, or have no estimate, are left alone.
+    static func endAt(
+        startedAt: Date,
+        expectedEndAt: Date?,
+        occupiesTime: Bool,
+        usualWindDownStart: Date,
+        now: Date
+    ) -> Date? {
+        guard occupiesTime, let expectedEndAt, startedAt < usualWindDownStart else { return nil }
+        let end = max(expectedEndAt, usualWindDownStart)
+        return end <= now ? end : nil
+    }
+}

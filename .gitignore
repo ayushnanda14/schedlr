@@ -13,3 +13,5 @@ xcuserdata/
 .build/
 .swiftpm/
 
+# SideStore IPA (scripts/build-sidestore-ipa.sh)
+/build/

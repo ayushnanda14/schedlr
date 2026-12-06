@@ -219,6 +219,7 @@ struct TodayView: View {
             }
             .onAppear {
                 resetLateNightIfNeeded()
+                showAutoEndedStatus()
                 refreshNotifications()
                 refreshProposal()
                 refreshSuggestion()
@@ -236,6 +237,7 @@ struct TodayView: View {
             .onChange(of: scenePhase) { _, phase in
                 if phase == .active {
                     resetLateNightIfNeeded()
+                    showAutoEndedStatus()
                     refreshMorning()
                     refreshNotifications()
                     // Only the goal offer: the replan proposal keeps its PLAN-005 refresh points.
@@ -933,6 +935,15 @@ struct TodayView: View {
         captureNotice = nil
         refreshProposal()
         Haptics.light()
+    }
+
+    /// TD-018: a status left running past wind-down ends there; say so once, with Undo.
+    private func showAutoEndedStatus() {
+        store.endForgottenStatusIfNeeded()
+        // Another Undo is showing: keep the notice for later rather than replace it.
+        guard undoCoordinator.token == nil, let status = store.takeAutoEndedStatusNotice(), let endedAt = status.endedAt else { return }
+        let time = endedAt.formatted(date: .omitted, time: .shortened)
+        undoCoordinator.register(UndoToken(message: "Ended \(status.title) at \(time)", kind: .autoEndedStatus(status.id)))
     }
 
     private func registerStatusUndo(_ change: StatusChange, message: String) {

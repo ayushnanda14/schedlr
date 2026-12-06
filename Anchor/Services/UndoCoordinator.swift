@@ -39,6 +39,8 @@ final class UndoCoordinator {
             NowActions(store: store).undo(change)
         case .goalSessions(let ids):
             GoalCoordinator(store: store).undo(createdBlockIDs: ids)
+        case .autoEndedStatus(let id):
+            store.keepAutoEndedStatus(id: id)
         }
         self.token = nil
     }
