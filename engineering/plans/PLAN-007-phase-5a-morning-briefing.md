@@ -1,0 +1,222 @@
+# PLAN-007: Phase 5a — Local morning briefing and wake alarm
+
+- **Status:** Draft
+- **Created:** 2026-12-06
+- **Approved:** _(empty until you approve)_
+- **Related:**
+  - PLAN-001 Phase 5. On 2026-12-06 you chose to split it: "Local briefing first". This plan is the iPhone-only part.
+  - Teams, the Windows companion and pushes wait for spikes S-1 and S-2 and for decisions D-01 and D-03. They are not in this plan.
+  - Brief: "Morning Briefing and Alarm", scenario 13, and success criterion 8 ("useful rather than noisy"), in `design_conversation.txt`.
+  - ADR-001: only if P5-E chooses a schema change.
+  - PLAN-005: sleep window and late-work shift. PLAN-006: goals.
+  - PLAN-003: notification planner and reconciliation.
+
+## Goal
+
+When you wake up, Anchor tells you in one screen what today holds, from data already on the phone:
+- how the night went against your sleep plan;
+- your first commitment and the fixed ones;
+- goal sessions;
+- deadlines;
+- house tasks that are due;
+- whether it's a gym day.
+
+It arrives as a morning notification, and optionally as a real **alarm** through AlarmKit, which you turn on yourself. Nothing leaves the device. No Teams content appears. The screen doesn't mention Teams or show a placeholder for it.
+
+## Acceptance criteria
+
+- [ ] **`MorningBriefing`, a pure Domain composer**, builds the briefing for a given morning from the plan, goals, periodic tasks, the gym schedule and the sleep window.
+  - Each item has a kind and a reason.
+  - Items are capped and ordered by urgency (P5-A).
+  - An empty day gives a short, calm briefing, not an empty screen.
+  - It is tested with a fixed clock, including brief scenario 13 (many events), a late-work night, Away mode and an empty day.
+- [ ] **Briefing screen.** Today shows a Morning section until you dismiss it or until midday (P5-D). A full briefing opens from the notification or the alarm. It uses kit components only.
+- [ ] **Morning notification.**
+  - One local notification at briefing time (P5-C).
+  - Part of the existing reconciliation, so it respects the pending cap, quiet hours and permissions.
+  - Its body is a one-line summary computed when it is scheduled. The screen is always computed fresh.
+  - Tapping it opens the briefing.
+- [ ] **Optional wake alarm (P5-B).**
+  - It is off by default.
+  - Turning it on asks for AlarmKit permission and explains what an alarm can and can't do.
+  - One alarm at briefing time, with "Open briefing" as its second button.
+  - It is rescheduled whenever the plan or sleep schedule changes, and removed when it is turned off or in Away mode.
+  - Denied permission is shown in Settings with a way to fix it.
+- [ ] **Settings:**
+  - Briefing on or off.
+  - The time rule (P5-C).
+  - The alarm toggle with its permission state.
+  - "Skip in Away mode."
+- [ ] **Honest copy (PLAN-001 §6).**
+  - The UI says the alarm rings even in silent mode, if that holds on your device (S-3).
+  - It says the briefing can't include anything the phone doesn't know.
+  - It never says "monitoring".
+- [ ] **Persistence per P5-E, with tests.** If the schema changes: V4 under ADR-001, with V3 frozen, a V3 fixture, and migration tests from every fixture.
+- [ ] **Tests:**
+  - Unit tests for the composer, the scheduler entries, the alarm planner (pure: which alarm, when, or none) and settings.
+  - UI tests: open the briefing from Today and dismiss it; turn the alarm toggle on and see the permission state (in-memory launch, no real alarm).
+- [ ] **Accessibility QA:** AX5, dark mode, VoiceOver labels on the briefing and Settings.
+- [ ] Unit tests stay green apart from TD-012.
+- [ ] **Device check by you, which is spike S-3:**
+  - The alarm under silent mode and Focus.
+  - The alarm while the app is closed.
+  - The alarm on a locked phone.
+  - The notification's timing.
+
+## Current state (evidence, verified 2026-12-06 at `c5fc6f8`)
+
+- **Verified: no briefing exists.** `NotificationKind` covers gym, movement, bedtime, periodicTask, periodicTaskBatch and timeBlock (`Domain/NotificationPlanning.swift`). There is no morning kind and no briefing view.
+- **Verified: the inputs all exist locally:**
+  - `SleepSchedule`, with wake, bedtime, minimum sleep, wind-down and max late shift.
+  - `SleepPlan.night(of:workEndsAt:calendar:)`, which moves wake after late work (`Domain/SleepWindow.swift`).
+  - Today's blocks and exceptions through `TodayComposer` and `ScheduleRepository`.
+  - `PlanTask.deadline`.
+  - Goal sessions and progress through `GoalRepository`.
+  - Periodic tasks that are due.
+  - Gym split by weekday.
+- **Verified: notifications.**
+  - One-shot requests over a 7-day horizon (`NotificationPlanner.horizonDays = 7`), capped at 48 pending (`pendingCap`), and reconciled on every refresh (`NotificationScheduler.refresh`).
+  - Quiet hours default to 22:00–06:00 (`NotificationPreferences`).
+  - Categories and actions are in `NotificationPlanning.swift`.
+  - Deep links go through `DeepLinkInbox`.
+- **Verified: AlarmKit in the installed SDK (iPhoneSimulator 26.5).**
+  - `AlarmManager.shared` provides `requestAuthorization()`, `authorizationState`, `schedule(id:configuration:)`, `cancel(id:)`, `alarms` and `alarmUpdates`.
+  - `AlarmConfiguration.alarm(schedule:attributes:stopIntent:secondaryIntent:sound:)`.
+  - `Alarm.Schedule` has fixed and relative forms (with recurrence).
+  - `AlarmAttributes` is an `ActivityKit.ActivityAttributes`.
+  - Buttons run `LiveActivityIntent`s from AppIntents.
+  - `AlarmError.maximumLimitReached` exists.
+- **Documented** (Apple docs, WWDC25-230, not yet verified here):
+  - an `NSAlarmKitUsageDescription` Info.plist string is required;
+  - alarms break through silent mode and Focus;
+  - a widget extension is needed for countdown and paused Live Activity presentations.
+- **Unknown, to settle in step 1 and the device check:**
+  - whether an alert-only alarm needs a widget extension;
+  - exact behaviour on a locked device (forum reports of late alarms);
+  - whether the app can be opened directly from the alarm's second button.
+- **Verified: the app's Info.plist comes from `project.yml`** (`info.properties`). It has no AlarmKit key today, and there are no entitlements.
+
+## Impact
+
+- **Direct:**
+  - New `Domain/MorningBriefing.swift` (composer and value types).
+  - New `Domain/BriefingAlarmPlanner.swift` (pure: which alarm, when).
+  - New `Services/BriefingAlarmScheduler.swift` (the only AlarmKit caller, behind a small client protocol like `NotificationCenterClient` so tests use a fake).
+  - New `Views/Briefing/`.
+  - A `NotificationKind.morningBriefing` entry in the planner.
+  - Settings rows.
+  - `project.yml` (Info.plist usage string).
+  - AppIntents for "Open briefing" (system framework, not a dependency).
+- **Indirect:**
+  - `NotificationScheduler.refresh` builds one more input.
+  - `DeepLinkInbox` gets a briefing route.
+  - TodayView gets a Morning section.
+  - The bridge's action handling gets the new category.
+- **Persistence:** depends on P5-E. Option 1 is V4 with defaulted fields on `NotificationPreferences` (lightweight, additive). Option 2 is no schema change. Existing data is never deleted.
+- **Dates/time:**
+  - The briefing time follows wake, and wake may shift after late work.
+  - A pre-scheduled notification and alarm can only reflect the plan as of the last refresh. An overnight change made while the app isn't running can't move them. This is a stated limit.
+  - Daylight-saving mornings use wall-clock times, as the sleep window does.
+- **Notifications/permissions/privacy:**
+  - A **new permission**: AlarmKit. It is asked only when you turn the alarm on.
+  - No network, no new background mode, no entitlement, no time-sensitive interruption level (that needs D-03).
+  - The notification text contains plan titles on the lock screen, as other reminders already do.
+- **Accessibility/UX:**
+  - First launch: the briefing is on, the alarm is off.
+  - States to handle: empty day, Away mode, permission denied, and an alarm that failed to schedule.
+
+## Options considered
+
+### Option A — Notification by default, alarm as an opt-in, briefing computed live (recommended)
+- **Benefits:**
+  - Calm by default.
+  - The alarm is available for mornings you want it, with your explicit permission.
+  - One source of truth: the screen recomputes from the plan.
+- **Costs:** two delivery paths to keep in step (notification and alarm), both behind pure planners with tests.
+
+### Option B — Alarm only, replacing the notification
+- **Benefits:** one path.
+- **Costs:**
+  - It forces an alarm on everyone, or leaves no briefing for people who don't want one.
+  - It replaces your normal alarm clock without being asked.
+- **Why not chosen:** too intrusive for a default.
+
+### Option C — In-app briefing only, with no scheduled delivery
+- **Benefits:** no new permission or scheduling.
+- **Costs:** it doesn't meet "when you wake up". You have to remember to open it.
+- **Why not chosen:** misses the goal.
+
+## Decisions required
+
+| Decision | Recommendation | Status |
+|---|---|---|
+| **P5-A Content and size** | At most 6 items, in this order: (1) the night: "You slept from 23:40; wake moved to 7:30 after late work", shown only when something changed; (2) the first fixed commitment and how long until it starts; (3) deadlines today or tomorrow; (4) goal sessions today with kind and topic; (5) due house tasks as one line ("3 house tasks due"); (6) gym day and split. More than 6 gives "+N more in Today". An empty day says "Nothing fixed today. Your goals: …", or just "A clear day." No streaks, no missed counts. | Awaiting you |
+| **P5-B Delivery** | Option A: a morning notification, on by default; an AlarmKit alarm, off by default, enabled in Settings with its permission prompt there. The alarm uses the system's default sound. No "call-like" sound (CallKit misuse; PLAN-001 §3). | Awaiting you |
+| **P5-C Briefing time** | At your planned wake (`SleepSchedule` wake), moved later after late work exactly as the sleep window moves it, never earlier. You can add an offset (0–60 min after wake). The alternative is a fixed clock time you choose. | Awaiting you |
+| **P5-D Where it shows** | A "Morning" section at the top of Today from wake until 12:00, or until you tap Done, plus a full-screen sheet opened from the notification or alarm. No new tab. | Awaiting you |
+| **P5-E Settings storage** | Schema **V4** adds defaulted fields to `NotificationPreferences`: `briefingEnabled` (true), `briefingOffsetMinutes` (0), `briefingAlarmEnabled` (false), `briefingSkipsAway` (true). This is a lightweight migration under ADR-001, consistent with other reminder settings. The alternative is `@AppStorage`, with no migration but settings split across two stores. Leave TD-013 and TD-016 fields alone, to keep V4 purely additive. | Awaiting you |
+| **P5-F Away mode** | No briefing and no alarm while in Away mode (configurable). Your simulator is in Away mode today. | Awaiting you |
+| **AlarmKit usage string** | Add `NSAlarmKitUsageDescription` to `project.yml` ("Anchor can wake you with an alarm for your morning briefing. You choose when; you can turn it off in Settings.") This is a permission prompt, not an entitlement or capability. | Needs your OK (new permission) |
+
+No new ADR is expected:
+- V4 follows ADR-001.
+- AlarmKit is local and on-device, within the local-only principle.
+
+If step 1 finds that the alarm needs a **widget extension target**, I'll stop and ask before adding a target, because that changes the project's targets.
+
+## Implementation steps
+
+Two milestones. **M1** (steps 1–4) adds no visible UI apart from Settings, and can be checked through tests. **M2** (steps 5–8) adds the screens.
+
+1. **AlarmKit check (simulator).**
+   - Add the usage string.
+   - A Debug-only path schedules an alert-only alarm 1 minute ahead and confirms authorization, scheduling, the alert and the second button opening the app.
+   - Find out whether an extension is needed. If one is, stop and ask.
+   - Remove the Debug path or keep it behind `-ui-testing`.
+2. **Schema V4 (if P5-E is approved).** Freeze V3. Generate the v3 fixture before any model change. Add the defaulted fields and a lightweight V3→V4 stage. Migration tests from v0, v0-init, v1, v2 and v3.
+3. **`MorningBriefing` composer and `BriefingAlarmPlanner`** (pure). Tests with a fixed clock, including scenario 13, a late-work night, an empty day, Away mode, a daylight-saving morning, and an offset that crosses quiet hours.
+4. **Delivery:**
+   - The morning notification enters `NotificationPlanner` (horizon, cap and reconciliation tests).
+   - `BriefingAlarmScheduler` runs behind a client protocol with a fake for tests: schedule, move, cancel, denied, and maximum limit.
+   - Settings rows.
+5. **Briefing UI:** the Morning section in Today and the full sheet. A deep link from the notification and from the alarm's App Intent.
+6. **Copy and states:** permission denied, failed to schedule, empty day, Away mode. Platform limits are stated in Settings.
+7. **QA:** UI tests, AX5, dark mode, VoiceOver labels, gallery, reviewer agent.
+8. **Docs:**
+   - PERSISTENCE (V4), MODULES, DATA_FLOWS (briefing flow), QUALITY and SYSTEM (the permission).
+   - ADR-001 amendment line, if V4.
+   - Change record, changelog, plans index.
+   - A PLAN-001 note that Phase 5 is split.
+
+## Validation
+
+- `xcodebuild test -project Anchor.xcodeproj -scheme Anchor -destination 'platform=iOS Simulator,name=iPhone 17,OS=26.5'`, with DerivedData outside the repo. Expected: everything passes apart from the two TD-012 `CaptureInterpreterTests`.
+- **New tests:**
+  - `MorningBriefingTests`, `BriefingAlarmPlannerTests` and `BriefingAlarmSchedulerTests` (with a fake client);
+  - notification planner cases;
+  - `SchemaMigrationTests`, if V4;
+  - two UI tests.
+- **Simulator:** an alarm 1 minute ahead (step 1), the briefing screen, AX5 and dark mode.
+- **Cannot be verified here** (your device check, which is spike S-3):
+  - the alarm under silent mode, Focus and the lock screen, and while the app is closed;
+  - the real wake time after a late-work evening;
+  - whether the briefing is useful on a real morning.
+
+## Risks and rollback
+
+- **An alarm that doesn't ring is worse than none.** AlarmKit is new, and there are forum reports of late alarms on locked devices.
+  - Until your device check passes, Settings says "Use your usual alarm as well."
+  - The notification still arrives either way.
+- **Stale times.** The alarm and notification can only move when the app runs (opened, background refresh, or after a status change). A late night logged after the last refresh won't move the alarm. This is stated in Settings. The earlier time rings.
+- **Noise.** One notification a day, capped content, and you can turn both off.
+- **Schema (if V4).** Additive only, tested from all fixtures. Back up before the first launch. A Phase 4 build has the bridge guard, so after a rollback it shows the error screen rather than losing data. It won't open a V4 store at all (verified at step 2 with a rollback test).
+- **New permission.** It is asked only on your tap, and denial leaves everything else working.
+- **Rollback:** branch delete before merge. After the first device launch, data rollback needs the backup if V4 was added.
+
+## Progress log
+
+_(Empty until approved.)_
+
+## Outcome
+
+_(Filled at Done.)_
