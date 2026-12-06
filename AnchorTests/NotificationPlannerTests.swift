@@ -209,6 +209,28 @@ final class NotificationPlannerTests: XCTestCase {
         XCTAssertEqual(planned.last?.identifier, "anchor.bedtime.night.20260916")
     }
 
+    /// PLAN-010: a night you've already gone to bed gets no bedtime cue; later nights still do.
+    func testANightYouWentToBedHasNoBedtimeCue() {
+        let planned = planner.plan(
+            now: now, mode: .normal, lateNight: false, preferences: only(\.bedtimeEnabled), gymDays: [], tasks: [],
+            bedtimeAnsweredDays: [now]
+        )
+        XCTAssertEqual(planned.count, NotificationPlanner.horizonDays - 1)
+        XCTAssertEqual(planned.first?.identifier, "anchor.bedtime.night.20260911")
+    }
+
+    func testABedtimeSnoozeGoesOnceYouveGoneToBed() {
+        let snooze = ScheduledNotification(
+            identifier: "\(NotificationPlanner.snoozePrefix)anchor.bedtime.night.20260910",
+            title: "", body: "", threadIdentifier: "",
+            payload: NotificationPayload(kind: .bedtime, reason: "", relatedIDs: [], plannedAt: now, categoryID: ""),
+            fireAt: now
+        )
+        XCTAssertEqual(planner.staleSnoozes(pending: [snooze], blocks: [], gymSuppressedDays: [], tasks: [],
+                                            bedtimeAnsweredDays: [now]), [snooze.identifier])
+        XCTAssertTrue(planner.staleSnoozes(pending: [snooze], blocks: [], gymSuppressedDays: [], tasks: []).isEmpty)
+    }
+
     func testLateNightSoftensOnlyTonightsBedtime() {
         let planned = planner.plan(
             now: now, mode: .normal, lateNight: true, preferences: only(\.bedtimeEnabled), gymDays: [], tasks: []

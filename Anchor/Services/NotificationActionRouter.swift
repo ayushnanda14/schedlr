@@ -31,8 +31,12 @@ struct NotificationActionRouter {
             record(outcome: .started, request: request, now: now)
             return .openWorkout
         case .windDown:
-            // Acknowledged only; there is no sleep model yet (Phase 2).
             record(outcome: .completed, request: request, now: now)
+            // Logs going to bed, as the button on Today does (PLAN-010), but only at bedtime: a
+            // reminder left in Notification Center and tapped next morning only acknowledges.
+            if store.isBedtime(now) {
+                store.goToBed()
+            }
             return .completed(title: request.title)
         case .view:
             record(outcome: .opened, request: request, now: now)

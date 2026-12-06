@@ -150,7 +150,12 @@ extension LocalSwiftDataStore {
     /// alone (the "Still going?" check-in still applies). Doesn't refresh reminders: callers do.
     @discardableResult
     func endForgottenStatusIfNeeded(defaults: UserDefaults = .standard) -> StatusEvent? {
-        guard let open = currentStatus(), !Self.keptStatusIDs(defaults).contains(open.id.uuidString) else { return nil }
+        guard let open = currentStatus() else { return nil }
+        if open.kind == .asleep {
+            endSleepAtWakeIfNeeded(open)
+            return nil
+        }
+        guard !Self.keptStatusIDs(defaults).contains(open.id.uuidString) else { return nil }
         let windDown = usualNight(containing: open.startedAt).windDownStart
         guard let end = ForgottenStatus.endAt(
             startedAt: open.startedAt,
@@ -188,12 +193,67 @@ extension LocalSwiftDataStore {
 
     /// The usual (unshifted) night a time belongs to: before this morning's usual wake, that's
     /// last night, so a status started at 00:30 counts toward the evening before.
-    private func usualNight(containing date: Date) -> SleepWindow {
-        let plan = sleepPlan()
+    func usualNight(containing date: Date) -> SleepWindow {
+        sleepPlan().night(of: usualNightDay(containing: date), calendar: clock.calendar)
+    }
+
+    /// The start of the day whose evening that night begins on.
+    func usualNightDay(containing date: Date) -> Date {
         let calendar = clock.calendar
         let previousDay = calendar.date(byAdding: .day, value: -1, to: date) ?? date
-        let lastNight = plan.night(of: previousDay, calendar: calendar)
-        return date < lastNight.wake ? lastNight : plan.night(of: date, calendar: calendar)
+        let lastNight = sleepPlan().night(of: previousDay, calendar: calendar)
+        return calendar.startOfDay(for: date < lastNight.wake ? previousDay : date)
+    }
+
+    // MARK: Going to bed (PLAN-010)
+
+    /// Logs going to bed now: ends any open status (Undo restores it) and stops tonight's
+    /// bedtime cue. Does nothing if you're already in bed.
+    @discardableResult
+    func goToBed() -> StatusChange {
+        if currentStatus()?.kind == .asleep { return StatusChange() }
+        return startStatus(.asleep, expectedMinutes: nil)
+    }
+
+    /// Whether `date` is bedtime: from half an hour before the usual wind-down to the usual wake.
+    /// A bedtime reminder acted on outside it (say, the next morning from Notification Center)
+    /// doesn't log going to bed.
+    func isBedtime(_ date: Date) -> Bool {
+        let night = usualNight(containing: date)
+        return date >= night.windDownStart.addingTimeInterval(-30 * 60) && date < night.wake
+    }
+
+    /// When you went to bed on the night `now` belongs to, if you've said so.
+    func inBedSince(now: Date) -> Date? {
+        let night = usualNightDay(containing: now)
+        return bedtimes(since: night).first { usualNightDay(containing: $0.startedAt) == night }?.startedAt
+    }
+
+    /// The nights (start of their evening's day) you logged going to bed, from `start` on.
+    func bedLoggedNights(since start: Date) -> Set<Date> {
+        Set(bedtimes(since: start).map { usualNightDay(containing: $0.startedAt) })
+    }
+
+    /// The days whose bedtime cue (fired at the usual wind-down) is no longer needed, because
+    /// you've already gone to bed that night.
+    func bedtimeCueDaysAnswered(since start: Date) -> Set<Date> {
+        Set(bedtimes(since: start).map { clock.calendar.startOfDay(for: usualNight(containing: $0.startedAt).windDownStart) })
+    }
+
+    /// Going-to-bed statuses that started from `start` on, earliest first.
+    func bedtimes(since start: Date) -> [StatusEvent] {
+        activeStatuses()
+            .filter { $0.kind == .asleep && $0.startedAt >= start }
+            .sorted { $0.startedAt < $1.startedAt }
+    }
+
+    private func endSleepAtWakeIfNeeded(_ status: StatusEvent) {
+        let wake = usualNight(containing: status.startedAt).wake
+        guard wake <= clock.now else { return }
+        status.endedAt = max(wake, status.startedAt)
+        status.updatedAt = clock.now
+        status.syncStatusRaw = SyncStatus.notSynced.rawValue
+        context.saveLogged("endSleepAtWake")
     }
 
     private func recordKept(_ id: UUID, defaults: UserDefaults) {

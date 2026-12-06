@@ -400,6 +400,19 @@ final class LocalSwiftDataStore: DataStore {
             ))
         }
 
+        // Going to bed (PLAN-010), against the usual bedtime of that night.
+        for status in bedtimes(since: .distantPast) {
+            let night = sleepPlan().night(of: usualNightDay(containing: status.startedAt), calendar: clock.calendar)
+            facts.append(HistoryEntry(
+                id: status.id,
+                filter: .all,
+                date: status.startedAt,
+                title: "Went to bed",
+                detail: "\(BedtimeLog.comparison(wentToBed: status.startedAt, usualBedtime: night.bedtime)) · usual \(night.bedtime.formatted(date: .omitted, time: .shortened))",
+                systemImage: "bed.double"
+            ))
+        }
+
         return composer.compose(facts, filter: filter)
     }
 

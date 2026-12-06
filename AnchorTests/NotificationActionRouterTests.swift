@@ -57,6 +57,40 @@ final class NotificationActionRouterTests: XCTestCase {
         XCTAssertEqual(store.completionDates(forTaskID: periodic.id).count, 1)
     }
 
+    /// PLAN-010: "Wind down" on the bedtime cue logs going to bed.
+    func testWindDownLogsGoingToBed() throws {
+        clock = FixedAnchorClock(now: date(year: 2026, month: 9, day: 10, hour: 22, minute: 0), calendar: calendar)
+        store = LocalSwiftDataStore(context: container.mainContext, clock: clock)
+        let router = NotificationActionRouter(store: store, preferences: .default, calendar: calendar)
+        _ = router.handle(
+            NotificationActionRequest(
+                actionIdentifier: NotificationActionID.windDown.rawValue,
+                kind: .bedtime,
+                relatedIDs: [],
+                requestIdentifier: "anchor.bedtime.night.20260910",
+                title: "Wind down",
+                body: ""
+            ),
+            now: clock.now
+        )
+        XCTAssertEqual(store.currentStatus()?.kind, .asleep)
+        XCTAssertEqual(store.inBedSince(now: clock.now), clock.now)
+    }
+
+    func testWindDownTappedNextMorningOnlyAcknowledges() throws {
+        // The fixed clock is 09:00: long after last night's wake, long before tonight's wind-down.
+        let router = NotificationActionRouter(store: store, preferences: .default, calendar: calendar)
+        _ = router.handle(
+            NotificationActionRequest(
+                actionIdentifier: NotificationActionID.windDown.rawValue,
+                kind: .bedtime, relatedIDs: [], requestIdentifier: "anchor.bedtime.night.20260909",
+                title: "Wind down", body: ""
+            ),
+            now: clock.now
+        )
+        XCTAssertNil(store.currentStatus())
+    }
+
     func testSnoozeReturnsALaterFireDate() throws {
         let router = NotificationActionRouter(store: store, preferences: .default, calendar: calendar)
         let result = router.handle(

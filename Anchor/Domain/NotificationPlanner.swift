@@ -33,6 +33,7 @@ struct NotificationPlanner {
         blocks: [TimelineBlockReminder] = [],
         gymSuppressedDays: Set<Date> = [],
         briefings: [BriefingReminder] = [],
+        bedtimeAnsweredDays: Set<Date> = [],
         limit: Int = NotificationPlanner.pendingCap
     ) -> [PlannedNotification] {
         guard preferences.anyEnabled else { return [] }
@@ -55,7 +56,9 @@ struct NotificationPlanner {
             planned.append(contentsOf: blockNotifications(now: now, blocks: blocks))
         }
         if preferences.bedtimeEnabled {
-            planned.append(contentsOf: bedtimeNotifications(now: now, lateNight: lateNight, preferences: preferences))
+            planned.append(contentsOf: bedtimeNotifications(
+                now: now, lateNight: lateNight, preferences: preferences, answeredDays: bedtimeAnsweredDays
+            ))
         }
         if preferences.periodicTasksEnabled, !away {
             planned.append(contentsOf: taskNotifications(now: now, mode: mode, preferences: preferences, tasks: tasks))
@@ -115,8 +118,10 @@ struct NotificationPlanner {
         pending: [ScheduledNotification],
         blocks: [TimelineBlockReminder],
         gymSuppressedDays: Set<Date>,
-        tasks: [TaskReminder]
+        tasks: [TaskReminder],
+        bedtimeAnsweredDays: Set<Date> = []
     ) -> [String] {
+        let bedtimeAnswered = Set(bedtimeAnsweredDays.map { calendar.startOfDay(for: $0) })
         let suppressed = Set(gymSuppressedDays.map { calendar.startOfDay(for: $0) })
         let doneBlocks = Set(blocks.filter(\.isDone).map(\.id))
         let notDueTasks = Set(tasks.filter { !$0.isDueTodayOrOverdue }.map(\.id))
@@ -131,7 +136,10 @@ struct NotificationPlanner {
                 return related.contains(where: doneBlocks.contains)
             case .periodicTask:
                 return related.contains(where: notDueTasks.contains)
-            case .bedtime, .movement, .periodicTaskBatch, .morningBriefing, .unknown:
+            case .bedtime:
+                let day = snooze.payload.plannedAt.map { calendar.startOfDay(for: $0) }
+                return day.map(bedtimeAnswered.contains) == true
+            case .movement, .periodicTaskBatch, .morningBriefing, .unknown:
                 return false
             }
         }.map(\.identifier)
@@ -267,12 +275,16 @@ struct NotificationPlanner {
     private func bedtimeNotifications(
         now: Date,
         lateNight: Bool,
-        preferences: NotificationPreferenceSnapshot
+        preferences: NotificationPreferenceSnapshot,
+        answeredDays: Set<Date>
     ) -> [PlannedNotification] {
-        horizon(from: now, days: Self.horizonDays).compactMap { day in
+        let answered = Set(answeredDays.map { calendar.startOfDay(for: $0) })
+        return horizon(from: now, days: Self.horizonDays).compactMap { day in
             // Bedtime is the wind-down cue and may sit at the quiet-hours boundary.
             let fire = dateOnDay(day, hour: preferences.bedtimeHour, minute: preferences.bedtimeMinute)
             guard fire > now else { return nil }
+            // Already in bed that night (PLAN-010).
+            guard !answered.contains(calendar.startOfDay(for: fire)) else { return nil }
             // Late-night mode lasts for today only, so later nights get the normal cue.
             let lighter = lateNight && calendar.isDate(day, inSameDayAs: now)
             return PlannedNotification(

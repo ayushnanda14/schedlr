@@ -37,6 +37,8 @@ struct TodayView: View {
 
     @State private var gymExpanded = false
     @State private var captureNotice: String?
+    /// "Going to bed" tapped before tonight's wind-down: asks first (PLAN-010).
+    @State private var confirmEarlyBed = false
     @State private var editingItem: TodayTimelineItem?
     @State private var activeProposal: PlanProposal?
     @State private var previewProposal: PlanProposal?
@@ -586,6 +588,14 @@ struct TodayView: View {
         }
 
         let night = ProposalCoordinator(repository: store, clock: store.clock).tonight(now: now)
+        // After midnight, before the usual wake, "tonight" is the night already under way.
+        let afterMidnight = store.usualNightDay(containing: now) < store.clock.calendar.startOfDay(for: now)
+        if night.windDownStart <= now || afterMidnight {
+            VStack(alignment: .leading, spacing: AnchorSpacing.xs) {
+                AnchorSectionHeader(title: "Tonight")
+                windDownRow(afterMidnight ? store.usualNight(containing: now) : night, now: now, identifier: "today.tonight")
+            }
+        }
         if !snapshot.later.isEmpty || night.windDownStart > now {
             VStack(alignment: .leading, spacing: AnchorSpacing.xs) {
                 AnchorSectionHeader(title: "Later")
@@ -593,7 +603,8 @@ struct TodayView: View {
                     timelineRow(item, state: .upcoming)
                 }
                 if night.windDownStart > now {
-                    windDownRow(night)
+                    // After midnight the night under way has the button; this evening's row doesn't.
+                    windDownRow(night, now: now, offersBed: !afterMidnight)
                 }
             }
         }
@@ -648,14 +659,55 @@ struct TodayView: View {
         .contextMenu { shiftMenu(item) }
     }
 
-    /// Tonight's protected sleep, so the end of the plannable day is visible (PLAN-005).
-    private func windDownRow(_ night: SleepWindow) -> some View {
+    /// Tonight's protected sleep, so the end of the plannable day is visible (PLAN-005), with
+    /// "Going to bed" (PLAN-010). Once you've gone to bed it says since when.
+    @ViewBuilder
+    private func windDownRow(_ night: SleepWindow, now: Date, offersBed: Bool = true, identifier: String = "today.windDown") -> some View {
         let time = { (date: Date) in date.formatted(date: .omitted, time: .shortened) }
         let detail = night.bedtimeMoved
             ? "Bed \(time(night.bedtime)), later after a late finish"
             : "Bed \(time(night.bedtime)) · up \(time(night.wake))"
-        return AnchorTimeBlockRow(time: time(night.windDownStart), title: "Wind-down", detail: detail, state: .upcoming)
-            .accessibilityIdentifier("today.windDown")
+        if !offersBed {
+            AnchorTimeBlockRow(time: time(night.windDownStart), title: "Wind-down", detail: detail, state: .upcoming)
+            .accessibilityIdentifier(identifier)
+        } else if let since = store.inBedSince(now: now) {
+            AnchorTimeBlockRow(time: time(since), title: "In bed", detail: "Usual bed \(time(night.bedtime))", state: .current)
+                .accessibilityIdentifier("today.inBed")
+        } else {
+            AnchorTimeBlockRow(
+                time: time(night.windDownStart),
+                title: "Wind-down",
+                detail: detail,
+                state: night.windDownStart > now ? .upcoming : .current
+            ) {
+                Button("Going to bed") {
+                    if now < night.windDownStart {
+                        confirmEarlyBed = true
+                    } else {
+                        goToBed()
+                    }
+                }
+                .buttonStyle(.anchorQuiet)
+                .accessibilityIdentifier("today.goingToBed")
+            }
+            .accessibilityIdentifier(identifier)
+            .confirmationDialog(
+                "Going to bed now?",
+                isPresented: $confirmEarlyBed,
+                titleVisibility: .visible
+            ) {
+                Button("Yes, going to bed") { goToBed() }
+                Button("Not yet", role: .cancel) {}
+            } message: {
+                Text("It's before wind-down (\(time(night.windDownStart))). Anchor will log your bedtime now and skip tonight's bedtime reminder.")
+            }
+        }
+    }
+
+    private func goToBed() {
+        let change = store.goToBed()
+        let time = store.clock.now.formatted(date: .omitted, time: .shortened)
+        registerStatusUndo(change, message: "In bed at \(time)")
     }
 
     private func timelineRow(_ item: TodayTimelineItem, state: AnchorTimeState) -> some View {

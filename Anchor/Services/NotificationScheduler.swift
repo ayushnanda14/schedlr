@@ -109,8 +109,8 @@ enum NotificationScheduler {
         }
         ensureReminderKeys(in: context)
         // A status forgotten past wind-down ends there first, so it can't move bedtime (TD-018).
-        LocalSwiftDataStore(context: context, clock: FixedAnchorClock(now: now, calendar: calendar))
-            .endForgottenStatusIfNeeded()
+        let statusStore = LocalSwiftDataStore(context: context, clock: FixedAnchorClock(now: now, calendar: calendar))
+        statusStore.endForgottenStatusIfNeeded()
         registerCategories(center: center)
         await syncDeliveredHistory(context: context, center: center)
 
@@ -138,6 +138,10 @@ enum NotificationScheduler {
             blocks: timelineBlocks(in: horizon, context: context, skipEvents: events),
             gymSuppressedDays: gymSuppressedDays(context: context, skipEvents: events, calendar: calendar),
             briefings: briefings,
+            // A night you've already gone to bed gets no bedtime cue (PLAN-010).
+            bedtimeAnsweredDays: statusStore.bedtimeCueDaysAnswered(
+                since: calendar.date(byAdding: .day, value: -2, to: start) ?? start
+            ),
             center: center,
             now: now,
             calendar: calendar,
@@ -194,6 +198,7 @@ enum NotificationScheduler {
         blocks: [TimelineBlockReminder] = [],
         gymSuppressedDays: Set<Date> = [],
         briefings: [BriefingReminder] = [],
+        bedtimeAnsweredDays: Set<Date> = [],
         center: any NotificationCenterClient = SystemNotificationCenter.shared,
         now: Date = Date(),
         calendar: Calendar = .current,
@@ -224,7 +229,8 @@ enum NotificationScheduler {
                 tasks: taskReminders,
                 blocks: blocks,
                 gymSuppressedDays: gymSuppressedDays,
-                briefings: briefings
+                briefings: briefings,
+                bedtimeAnsweredDays: bedtimeAnsweredDays
             )
         } else {
             planned = []
@@ -236,7 +242,8 @@ enum NotificationScheduler {
             pending: pending,
             blocks: blocks,
             gymSuppressedDays: gymSuppressedDays,
-            tasks: taskReminders
+            tasks: taskReminders,
+            bedtimeAnsweredDays: bedtimeAnsweredDays
         )
         let remove = changes.remove + staleSnoozes
         if !remove.isEmpty {

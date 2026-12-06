@@ -11,6 +11,9 @@ enum StatusKind: String, Codable, CaseIterable, Identifiable, Equatable, Sendabl
     case runningLate
     case unavailable
     case custom
+    /// "Going to bed" (PLAN-010). Not offered in the status sheet; set from Today or the bedtime
+    /// reminder, and ended at the usual wake.
+    case asleep
 
     var id: String { rawValue }
 
@@ -25,6 +28,7 @@ enum StatusKind: String, Codable, CaseIterable, Identifiable, Equatable, Sendabl
         case .runningLate: return "Running late"
         case .unavailable: return "Unavailable"
         case .custom: return "Something else"
+        case .asleep: return "In bed"
         }
     }
 
@@ -35,7 +39,7 @@ enum StatusKind: String, Codable, CaseIterable, Identifiable, Equatable, Sendabl
     var occupiesTime: Bool {
         switch self {
         case .working, .meeting, .studying, .exercising, .travelling, .unavailable, .custom, .runningLate: return true
-        case .onBreak: return false
+        case .onBreak, .asleep: return false
         }
     }
 
@@ -45,7 +49,7 @@ enum StatusKind: String, Codable, CaseIterable, Identifiable, Equatable, Sendabl
     var continuesCurrentItem: Bool {
         switch self {
         case .working, .studying, .exercising: return true
-        case .meeting, .onBreak, .travelling, .runningLate, .unavailable, .custom: return false
+        case .meeting, .onBreak, .travelling, .runningLate, .unavailable, .custom, .asleep: return false
         }
     }
 }
@@ -67,5 +71,17 @@ enum ForgottenStatus {
         guard occupiesTime, let expectedEndAt, startedAt < usualWindDownStart else { return nil }
         let end = max(expectedEndAt, usualWindDownStart)
         return end <= now ? end : nil
+    }
+}
+
+/// How a logged bedtime compares with the usual one (PLAN-010), for History.
+enum BedtimeLog {
+    /// "On time", or how much earlier or later than the usual bedtime, to the minute; within
+    /// five minutes counts as on time.
+    static func comparison(wentToBed: Date, usualBedtime: Date) -> String {
+        let minutes = Int((wentToBed.timeIntervalSince(usualBedtime) / 60).rounded())
+        if abs(minutes) <= 5 { return "On time" }
+        let amount = DurationFormatting.string(abs(minutes))
+        return minutes > 0 ? "\(amount) later than usual" : "\(amount) earlier than usual"
     }
 }
