@@ -13,7 +13,7 @@ struct AnchorApp: App {
 
     init() {
         let schema = AnchorSchema.make()
-        let config = ModelConfiguration(schema: schema, isStoredInMemoryOnly: false)
+        let config = ModelConfiguration(schema: schema, isStoredInMemoryOnly: LaunchMode.isUITesting)
         do {
             let container = try ModelContainer(
                 for: schema,

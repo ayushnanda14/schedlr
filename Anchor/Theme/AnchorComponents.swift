@@ -385,7 +385,9 @@ struct AnchorNotice: View {
             .frame(maxWidth: .infinity, minHeight: 48, alignment: .leading)
             AnchorHairline()
         }
-        .accessibilityElement(children: .combine)
+        // With an action, keep the button separately reachable (VoiceOver, UI tests);
+        // without one, read the notice as a single element.
+        .accessibilityElement(children: actionTitle == nil ? .combine : .contain)
     }
 
     private var iconColor: Color {

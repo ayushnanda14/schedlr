@@ -31,7 +31,7 @@ This phase changes **appearance, layout and navigation only**. Data and behavior
   - Contracts 1–3 in `product-context.md` still hold.
 - [ ] Every screen uses the kit: fewer cards, consistent spacing and typography, and one accent.
 - [ ] The deployment target is iOS 26 and the `#available` fallbacks for iOS 26.0 are removed.
-- [ ] There is a UI test target. It covers launch to Today, completing and undoing a checklist item, quick capture, switching tabs, and opening Notifications from the banner.
+- [x] There is a UI test target. It covers launch to Today, completing and undoing a checklist item, quick capture, switching tabs, and opening Notifications from the banner.
 - [ ] `docs/accessibility-qa.md` passes: VoiceOver labels, the largest Dynamic Type size with no clipped primary actions, dark mode, Reduce Motion, and empty states.
 - [ ] **No SwiftData schema change.** Unit tests stay green, apart from TD-012.
 - [ ] Device check by you: a day of normal use.
@@ -348,6 +348,29 @@ This phase changes **appearance, layout and navigation only**. Data and behavior
     - Quick capture checked in the simulator, empty and with a parsed draft; it was cancelled, nothing saved.
     - Not checked by screenshot: onboarding (needs a fresh profile), the editor, the preview, the suggestion sheets, and the store screen (step 8 QA).
   - **Step 6 is complete.** `anchorSurface` is still used by `CompactGymLogger` when `showsChrome` is true. Today passes false, so no screen shows a card any more. The helper stays until step 8 confirms nothing needs it.
+
+- 2026-12-06, step 7 (UI tests, P2-C):
+  - **`LaunchMode.isUITesting`** (new, `Utilities/LaunchMode.swift`). It is Debug-only, so a release build always reports false.
+    - With `-ui-testing`, `AnchorApp` opens the container in memory, seeded by the normal first-launch path.
+    - `NotificationScheduler.refresh` returns at entry: it never prompts, and never adds or removes reminders.
+  - **`AnchorUITests` target** in `project.yml`, added to the `Anchor` scheme's test action. The project was regenerated with the signing team restored.
+  - **Flows covered** (`AnchorUITests.swift`):
+    - launch → onboarding → Today
+    - completing a checklist item, then Undo
+    - quick capture adds a block
+    - switching tabs, including Plan → Workout
+    - the reminders-off banner opens Notifications
+  - **Accessibility fix found by the tests:** `AnchorNotice` merged its Undo/Review button into one element. With an action it now uses `.contain`, so VoiceOver and UI tests reach the button.
+  - **Identifier:** `onboarding.continue` added.
+  - **Validation:**
+    - Unit tests: 177, 1 skipped, 2 failures (TD-012 only).
+    - UI tests: 5 run, 5 passed, 0 skipped (about 65 s).
+    - Afterwards, the simulator's real Anchor data was unchanged.
+  - **Notes:**
+    - The full scheme test now takes about 70 s longer. For unit tests only, add `-only-testing:AnchorTests`.
+    - The banner test skips itself if notifications are allowed on the simulator.
+    - The checklist test opens the "Later today" fold if the current window has no items.
+    - Deep-link routing through the tabs is still covered only by the unit test of the inbox write. A UI test would need a notification response, which XCUITest can't deliver.
 
 ## Outcome
 

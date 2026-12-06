@@ -140,6 +140,8 @@ enum NotificationScheduler {
         calendar: Calendar = .current,
         mayRequestAuthorization: Bool = true
     ) async {
+        // UI tests must not prompt, or add or remove real reminders on the simulator.
+        guard !LaunchMode.isUITesting else { return }
         let planner = NotificationPlanner(calendar: calendar)
         let taskReminders = tasks.map { taskReminder($0, now: now, calendar: calendar) }
         let snapshot = preferences?.snapshot ?? .default

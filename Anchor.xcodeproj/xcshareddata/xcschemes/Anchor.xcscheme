@@ -50,6 +50,17 @@
                ReferencedContainer = "container:Anchor.xcodeproj">
             </BuildableReference>
          </TestableReference>
+         <TestableReference
+            skipped = "NO"
+            parallelizable = "NO">
+            <BuildableReference
+               BuildableIdentifier = "primary"
+               BlueprintIdentifier = "D011BFA9AE291E77AF01C012"
+               BuildableName = "AnchorUITests.xctest"
+               BlueprintName = "AnchorUITests"
+               ReferencedContainer = "container:Anchor.xcodeproj">
+            </BuildableReference>
+         </TestableReference>
       </Testables>
       <CommandLineArguments>
       </CommandLineArguments>

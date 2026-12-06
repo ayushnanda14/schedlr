@@ -1,0 +1,108 @@
+import XCTest
+
+/// PLAN-004 step 7: the acceptance flows, run against a fresh in-memory store (`-ui-testing`,
+/// P2-C). Each test launches a new app, so no test depends on another's data, and the
+/// simulator's real Anchor data is never opened.
+final class AnchorUITests: XCTestCase {
+    private var app: XCUIApplication!
+
+    override func setUpWithError() throws {
+        continueAfterFailure = false
+        app = XCUIApplication()
+        app.launchArguments = ["-ui-testing"]
+        app.launch()
+        finishOnboardingIfShown()
+    }
+
+    // MARK: - Flows
+
+    func testLaunchLandsOnToday() {
+        XCTAssertTrue(app.tabBars.buttons["Today"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.tabBars.buttons["Today"].isSelected)
+        XCTAssertTrue(app.buttons["today.add"].exists, "Quick capture should be on Today")
+        XCTAssertTrue(app.descendants(matching: .any)["today.glance"].exists, "Glance figures should show")
+    }
+
+    func testCompleteAndUndoChecklistItem() throws {
+        let row = try firstUnfinishedChecklistRow()
+        let title = row.label
+        row.tap()
+
+        let undo = app.buttons["Undo"]
+        XCTAssertTrue(undo.waitForExistence(timeout: 5), "Completing should offer Undo")
+        // A completed item may fold into "Done earlier", so only Undo is checked here.
+
+        undo.tap()
+        let restored = app.buttons.matching(NSPredicate(format: "label == %@ AND value == %@", title, "Not done")).firstMatch
+        XCTAssertTrue(restored.waitForExistence(timeout: 5), "Undo should restore \(title) as not done")
+    }
+
+    func testQuickCaptureAddsABlock() {
+        app.buttons["today.add"].tap()
+        let field = app.textViews["capture.text"].exists ? app.textViews["capture.text"] : app.textFields["capture.text"]
+        XCTAssertTrue(field.waitForExistence(timeout: 5))
+        field.tap()
+        field.typeText("Stretch 11:30pm 20 min")
+
+        // Ambiguous drafts offer "Save as commitment" / "Save as task" instead of Save.
+        let commitment = app.buttons["capture.saveCommitment"]
+        let save = commitment.waitForExistence(timeout: 5) ? commitment : app.buttons["capture.save"]
+        XCTAssertTrue(save.waitForExistence(timeout: 5))
+        let enabled = expectation(for: NSPredicate(format: "isEnabled == true"), evaluatedWith: save)
+        wait(for: [enabled], timeout: 5)
+        save.tap()
+
+        XCTAssertTrue(app.staticTexts["Stretch"].waitForExistence(timeout: 5), "The block should appear on Today")
+    }
+
+    func testSwitchingTabs() {
+        app.tabBars.buttons["Plan"].tap()
+        XCTAssertTrue(app.buttons["plan.workout"].waitForExistence(timeout: 5))
+
+        app.buttons["plan.workout"].tap()
+        XCTAssertTrue(app.navigationBars["Workout"].waitForExistence(timeout: 5))
+
+        app.tabBars.buttons["Progress"].tap()
+        XCTAssertTrue(app.descendants(matching: .any)["progress.glance"].waitForExistence(timeout: 5))
+
+        app.tabBars.buttons["Settings"].tap()
+        XCTAssertTrue(app.navigationBars["Settings"].waitForExistence(timeout: 5))
+
+        app.tabBars.buttons["Today"].tap()
+        XCTAssertTrue(app.buttons["today.add"].waitForExistence(timeout: 5))
+    }
+
+    func testRemindersBannerOpensNotificationSettings() throws {
+        let banner = app.buttons["today.remindersOff"]
+        guard banner.waitForExistence(timeout: 5) else {
+            throw XCTSkip("Reminders are allowed on this simulator, so Today shows no banner.")
+        }
+        banner.tap()
+        XCTAssertTrue(app.navigationBars["Notifications"].waitForExistence(timeout: 5))
+    }
+
+    // MARK: - Helpers
+
+    private func finishOnboardingIfShown() {
+        let proceed = app.buttons["onboarding.continue"]
+        if proceed.waitForExistence(timeout: 5) {
+            proceed.tap()
+        }
+    }
+
+    /// The first checklist row that isn't done, opening the "Later today" fold if the
+    /// current time-of-day window has none.
+    private func firstUnfinishedChecklistRow() throws -> XCUIElement {
+        let notDone = NSPredicate(format: "value == %@", "Not done")
+        var row = app.buttons.matching(notDone).firstMatch
+        if !row.waitForExistence(timeout: 5) {
+            let fold = app.buttons.matching(NSPredicate(format: "label BEGINSWITH[c] %@", "Later today")).firstMatch
+            if fold.exists { fold.tap() }
+            row = app.buttons.matching(notDone).firstMatch
+        }
+        guard row.waitForExistence(timeout: 5) else {
+            throw XCTSkip("No unfinished checklist item is visible at this time of day.")
+        }
+        return row
+    }
+}

@@ -46,6 +46,7 @@ targets:
     scheme:
       testTargets:
         - AnchorTests
+        - AnchorUITests
   AnchorTests:
     type: bundle.unit-test
     platform: iOS
@@ -62,3 +63,17 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.ayushnanda.AnchorTests
         GENERATE_INFOPLIST_FILE: YES
+  # UI tests launch the app with `-ui-testing`: an in-memory store, no notification prompts
+  # (PLAN-004 P2-C). They never open the on-device store.
+  AnchorUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources:
+      - path: AnchorUITests
+    dependencies:
+      - target: Anchor
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.ayushnanda.AnchorUITests
+        GENERATE_INFOPLIST_FILE: YES
+        TEST_TARGET_NAME: Anchor

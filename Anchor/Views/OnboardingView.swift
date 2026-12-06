@@ -43,6 +43,7 @@ struct OnboardingView: View {
                     onComplete(age, sex)
                 }
                 .buttonStyle(AnchorButtonStyle(kind: .primary, fullWidth: true))
+                .accessibilityIdentifier("onboarding.continue")
             }
             .padding(AnchorSpacing.xl)
             .background(AnchorScreenBackground())
