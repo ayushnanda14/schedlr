@@ -7,6 +7,8 @@ final class NotificationPreferences {
     var movementEnabled: Bool = true
     var bedtimeEnabled: Bool = true
     var periodicTasksEnabled: Bool = true
+    /// Start reminders for planned timeline blocks (TD-014; schema V2).
+    var blockRemindersEnabled: Bool = true
     var quietHoursEnabled: Bool = true
     var quietHoursStartHour: Int = 22
     var quietHoursStartMinute: Int = 0
@@ -107,7 +109,8 @@ final class NotificationPreferences {
             movementEndHour: movementEndHour,
             movementEndMinute: movementEndMinute,
             batchLowPriority: batchLowPriority,
-            snoozeMinutes: max(5, snoozeMinutes)
+            snoozeMinutes: max(5, snoozeMinutes),
+            blockRemindersEnabled: blockRemindersEnabled
         )
     }
 }

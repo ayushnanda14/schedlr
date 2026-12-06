@@ -139,6 +139,9 @@ struct NotificationSettingsView: View {
                 )
             }
 
+            Toggle("Planned blocks", isOn: boolBinding(\.blockRemindersEnabled, on: prefs))
+                .accessibilityHint("A reminder 10 minutes before each block on your timeline")
+
             Toggle("Movement breaks", isOn: boolBinding(\.movementEnabled, on: prefs))
             Toggle("Batch low-priority reminders", isOn: boolBinding(\.batchLowPriority, on: prefs))
 

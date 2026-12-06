@@ -108,6 +108,7 @@ struct NotificationPreferenceSnapshot: Equatable, Sendable {
     var movementEndMinute: Int
     var batchLowPriority: Bool
     var snoozeMinutes: Int
+    var blockRemindersEnabled: Bool = true
 
     static let `default` = NotificationPreferenceSnapshot(
         gymEnabled: true,

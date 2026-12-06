@@ -49,8 +49,10 @@ struct NotificationPlanner {
             ))
         }
         // Blocks are times the user planned, so they are reminded in every mode and aren't moved
-        // by quiet hours.
-        planned.append(contentsOf: blockNotifications(now: now, blocks: blocks))
+        // by quiet hours. They can be turned off on their own (TD-014).
+        if preferences.blockRemindersEnabled {
+            planned.append(contentsOf: blockNotifications(now: now, blocks: blocks))
+        }
         if preferences.bedtimeEnabled {
             planned.append(contentsOf: bedtimeNotifications(now: now, lateNight: lateNight, preferences: preferences))
         }

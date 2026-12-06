@@ -1,8 +1,8 @@
 # PLAN-005: Phase 3 — Status, interruptions and sleep-protected replanning
 
-- **Status:** Draft
+- **Status:** In progress
 - **Created:** 2026-12-06
-- **Approved:** _(date and your words; empty until you approve)_
+- **Approved:** 2026-12-06, by you: "Approve as recommended" (P3-A…P3-G as recommended, including P3-F). Branch `phase-3-status-sleep` from local `main`.
 - **Related:**
   - PLAN-001 Phase 3 (amendment 1: old Phase 2 plus the Now status control and quick actions) and D-04.
   - Brief §3B, §3C and §5, and test scenarios 1–6 and 14 in `design_conversation.txt`.
@@ -79,7 +79,7 @@ When the day doesn't go to plan, Anchor should say what to do now, and protect s
   - Two **new** models only. Existing models are untouched: the bedtime fields stay, now read through the sleep schedule. That is lightweight under ADR-001.
   - The existing on-device store migrates V1 → V2 with no data rewritten.
   - First-launch backfill creates `SleepSchedule` from the current bedtime setting.
-  - Rollback: an older build can't open a V2 store. This is the known ADR-001 trade-off; the Phase 0 rollback test covers the pre-versioning case only.
+  - Rollback (verified in step 1): a Phase 0–2 build still opens a V2 store and keeps every V1 record. Only V2-only records (statuses, the sleep schedule) are lost (`testRollbackToV1BuildKeepsV1RecordsAndDropsV2OnlyRecords`).
 - **Dates and time:**
   - Sleep crosses midnight: the window runs from tonight's bedtime to tomorrow's wake time.
   - The day boundary for "today's" statuses stays local midnight.
@@ -215,6 +215,31 @@ When the day doesn't go to plan, Anchor should say what to do now, and protect s
 - **Status fatigue: too many taps.** One-tap open, defaults on the chips, and "Not sure".
 - **Sleep math across midnight and DST.** Pure `SleepWindow` with an injected clock and explicit DST tests.
 - **Scope.** This is the largest phase so far, so the milestones are committed and checked separately (P3-G).
+
+## Progress log
+
+- 2026-12-06, step 1 (schema V2):
+  - **V1 fixture first:** `AnchorTests/Fixtures/AnchorStore-v1.store`, generated with the V1 schema before any model changed.
+  - **V1 frozen:** the 27 definitions were copied unchanged into `Models/AnchorSchemaV1.swift` (nested in `AnchorSchemaV1`). The frozen `UserProfile` keeps its `SyncableRecord` conformance because its methods call `markDirty`.
+  - **V2:**
+    - New `StatusEvent`: kind, custom title, start, expected end, end, block ID.
+    - New `SleepSchedule`: bedtime, wake time, minimum sleep, wind-down, maximum late shift.
+    - `NotificationPreferences.blockRemindersEnabled`, default on (P3-F / TD-014). It is honoured by `NotificationPlanner`, with a "Planned blocks" toggle in Notification settings.
+    - A lightweight V1→V2 stage.
+  - **Found and fixed: older store shapes.**
+    - With two versions, SwiftData refuses a store that matches neither ("Cannot use staged migration with an unknown model version"). The first build's 20-model store failed; under the V1-only plan it used to open.
+    - New `AnchorStoreOpener` (used by the app and the tests): if the staged open fails, it opens once through `AnchorV1BridgePlan` (V1 only, exactly what Phase 0–2 builds did), then retries the full plan.
+    - It never deletes anything. If both opens fail, the error screen shows as before.
+  - **Tests:**
+    - `testV1StoreMigratesToV2`.
+    - `testInitCommitStoreOpensThroughBridge`.
+    - `testRollbackToV1BuildKeepsV1RecordsAndDropsV2OnlyRecords`.
+    - The schema count test now covers V1 = 27 and V2 = 29.
+  - **Simulator store:** unit tests run inside the app, so the first test run opened your simulator store with V2, earlier than planned. Checked read-only with sqlite afterwards:
+    - The new tables exist, and block reminders defaulted to on.
+    - The profile, the 3 activities (Deep work ×2, Reading), the timeline blocks and the 25 exercises are intact.
+    - A copy is in the session scratchpad.
+  - **Validation:** unit tests 180, 1 skipped, 2 failures (TD-012 only). Migration tests 7 of 7 pass.
 
 ## Outcome
 
