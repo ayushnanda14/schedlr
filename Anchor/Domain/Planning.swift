@@ -10,34 +10,31 @@ enum ProposalStatus: String, Equatable {
 enum PlanChangeKind: String, Equatable {
     case moved
     case deferred
+    /// No free slot today or tomorrow; listed so you can decide (PLAN-005).
+    case unfit
 }
 
+/// What the planner may use. The plannable day runs from wake time to the start of wind-down
+/// (PLAN-005); it replaced the fixed 6:00–23:00 day and the separate 22:00 quiet hours and 45-min
+/// sleep buffer, which the wind-down now covers.
 struct PlanningPolicy: Equatable, Sendable {
-    var dayStartHour: Int
-    var dayEndHour: Int
+    var sleep: SleepPlan
     var buffer: BufferPolicy
 
     var gapMinutes: Int { buffer.minimumGapMinutes }
 
-    static let `default` = PlanningPolicy(
-        dayStartHour: 6,
-        dayEndHour: 23,
-        buffer: .default
-    )
+    static let `default` = PlanningPolicy(sleep: .default, buffer: .default)
+
+    init(sleep: SleepPlan = .default, buffer: BufferPolicy = .default) {
+        self.sleep = sleep
+        self.buffer = buffer
+    }
 }
 
 struct BufferPolicy: Equatable, Sendable {
     var minimumGapMinutes: Int
-    var sleepBufferMinutes: Int
-    var quietHoursStartHour: Int
-    var quietHoursEndHour: Int
 
-    static let `default` = BufferPolicy(
-        minimumGapMinutes: 15,
-        sleepBufferMinutes: 45,
-        quietHoursStartHour: 22,
-        quietHoursEndHour: 6
-    )
+    static let `default` = BufferPolicy(minimumGapMinutes: 15)
 }
 
 enum SchedulePressureState: String, Equatable {
@@ -148,6 +145,9 @@ struct PlanChange: Identifiable, Equatable, Sendable {
     var beforeEndAt: Date
     var afterStartAt: Date?
     var afterEndAt: Date?
+
+    /// A move to an earlier time, e.g. out of tonight's sleep window.
+    var isEarlier: Bool { afterStartAt.map { $0 < beforeStartAt } ?? false }
 }
 
 struct PlanProposal: Identifiable, Equatable, Sendable {
@@ -155,18 +155,32 @@ struct PlanProposal: Identifiable, Equatable, Sendable {
     var status: ProposalStatus
     var reason: String
     var triggerTitle: String?
+    /// Moves and deferrals that Accept applies.
     var changes: [PlanChange]
+    /// Items with no free slot today or tomorrow. Accept leaves them where they are.
+    var unfit: [PlanChange] = []
 }
 
 enum ExplanationFormatter {
+    static func reason(triggerTitle: String?, changes: [PlanChange], unfit: [PlanChange]) -> String {
+        let base = changes.isEmpty ? nil : reason(triggerTitle: triggerTitle, changes: changes)
+        guard !unfit.isEmpty else { return base ?? "The remaining day is tight." }
+        let doesNotFit = unfit.count == 1
+            ? "\(unfit[0].title) doesn't fit today or tomorrow."
+            : "\(unfit.count) items don't fit today or tomorrow."
+        guard let base else { return doesNotFit }
+        return "\(base) \(doesNotFit)"
+    }
+
     static func reason(triggerTitle: String?, changes: [PlanChange]) -> String {
         let moved = changes.filter { $0.kind == .moved }.map(\.title)
         let deferred = changes.filter { $0.kind == .deferred }.map(\.title)
         if let triggerTitle, !moved.isEmpty, deferred.isEmpty {
+            let direction = changes.allSatisfy(\.isEarlier) ? "earlier" : "later"
             if moved.count == 1 {
-                return "This overlaps \(triggerTitle). I can move \(moved[0]) later today."
+                return "This overlaps \(triggerTitle). I can move \(moved[0]) \(direction) today."
             }
-            return "This overlaps \(triggerTitle). I can move \(moved.count) flexible items later today."
+            return "This overlaps \(triggerTitle). I can move \(moved.count) flexible items \(direction) today."
         }
         if !deferred.isEmpty, moved.isEmpty {
             if deferred.count == 1 {

@@ -9,13 +9,10 @@ struct AvailabilityCalculator {
         self.policy = policy
     }
 
+    /// The rest of today that can be planned: from now (or wake time) to tonight's wind-down.
     func window(on now: Date) -> DateInterval {
-        let day = calendar.startOfDay(for: now)
-        let start = calendar.date(bySettingHour: policy.dayStartHour, minute: 0, second: 0, of: day) ?? day
-        let end = calendar.date(bySettingHour: policy.dayEndHour, minute: 0, second: 0, of: day)
-            ?? calendar.date(byAdding: .day, value: 1, to: day)
-            ?? now
-        return DateInterval(start: max(start, now), end: max(end, now.addingTimeInterval(60)))
+        let day = policy.sleep.plannableDay(on: now, calendar: calendar)
+        return DateInterval(start: max(day.start, now), end: max(day.end, now.addingTimeInterval(60)))
     }
 
     func occupancyBlocks(
@@ -27,7 +24,6 @@ struct AvailabilityCalculator {
         var intervals: [(title: String, interval: DateInterval)] = []
         intervals.append(contentsOf: exceptions.map { ("Exception · \($0.title)", DateInterval(start: $0.startAt, end: $0.endAt)) })
         intervals.append(contentsOf: constraints.map { ($0.title, DateInterval(start: $0.startAt, end: $0.endAt)) })
-        intervals.append(contentsOf: protectedBuffers(in: window).map { ("Quiet hours", $0) })
 
         return intervals.compactMap { item in
             let clipped = clip(item.interval, to: window)
@@ -78,7 +74,7 @@ struct AvailabilityCalculator {
         )
         let flexiblePlanned = flexibleScheduled + max(unscheduledFlexibleMinutes, 0)
         let flexibleCount = movable.count + max(unscheduledFlexibleCount, 0)
-        let bufferMinutes = policy.buffer.minimumGapMinutes + policy.buffer.sleepBufferMinutes
+        let bufferMinutes = policy.buffer.minimumGapMinutes + policy.sleep.windDownMinutes
         let remaining = usable - flexiblePlanned
 
         let state: SchedulePressureState
@@ -99,23 +95,6 @@ struct AvailabilityCalculator {
             flexibleItemCount: flexibleCount,
             state: state
         )
-    }
-
-    func protectedBuffers(in window: DateInterval) -> [DateInterval] {
-        var intervals: [DateInterval] = []
-        if let quietStart = calendar.date(
-            bySettingHour: policy.buffer.quietHoursStartHour,
-            minute: 0,
-            second: 0,
-            of: calendar.startOfDay(for: window.start)
-        ) {
-            intervals.append(DateInterval(start: quietStart, end: window.end))
-        }
-        if policy.buffer.sleepBufferMinutes > 0 {
-            let sleepStart = window.end.addingTimeInterval(TimeInterval(-policy.buffer.sleepBufferMinutes * 60))
-            intervals.append(DateInterval(start: max(sleepStart, window.start), end: window.end))
-        }
-        return intervals.filter { $0.duration > 0 }
     }
 
     func clip(_ interval: DateInterval, to window: DateInterval) -> DateInterval {

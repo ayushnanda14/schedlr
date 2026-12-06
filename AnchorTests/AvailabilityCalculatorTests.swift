@@ -120,6 +120,12 @@ final class AvailabilityCalculatorTests: XCTestCase {
         XCTAssertGreaterThanOrEqual(gap, 15)
     }
 
+    func testWindowRunsToWindDownNotElevenPM() {
+        XCTAssertEqual(calculator.window(on: now).end, date(year: 2026, month: 9, day: 10, hour: 21, minute: 45))
+        let early = date(year: 2026, month: 9, day: 10, hour: 5, minute: 0)
+        XCTAssertEqual(calculator.window(on: early).start, date(year: 2026, month: 9, day: 10, hour: 7, minute: 0))
+    }
+
     func testTimeZoneBoundaryKeepsIntervalPositive() {
         var newYork = Calendar(identifier: .gregorian)
         newYork.timeZone = TimeZone(identifier: "America/New_York")!

@@ -250,6 +250,18 @@ When the day doesn't go to plan, Anchor should say what to do now, and protect s
   - **UI:** Settings → Sleep (`SleepSettingsView`): bedtime, wake time, minimum sleep, wind-down, late-work shift, and the wind-down time. Checked in the simulator at the standard size: it showed the backfilled 22:30–07:00, 7 h, 45 min, and 21:45.
   - **Tests:** 14 new. `SleepWindowTests` (11: normal night, late work within and past the cap, wake moving for minimum sleep, work past the cap, early work end, bedtime after midnight, wind-down wrap, Europe/London spring-forward night, plannable day, late start after late work), plus 2 seed tests (backfill once from the reminder, clamping) and 1 scheduler test (reminder fires at wind-down).
   - **Validation:** unit tests 194, 1 skipped, 2 failures (TD-012 `CaptureInterpreterTests` only).
+- 2026-12-06, step 3 (engine):
+  - **Window:** `PlanningPolicy` now carries the `SleepPlan`. The engine and `AvailabilityCalculator` plan from wake time to wind-down (07:00–21:45 by default) instead of 06:00–23:00. The old fixed 22:00 "quiet hours" occupancy and the separate 45-min sleep buffer are gone; wind-down replaces both. In practice the default evening ends at 21:45 instead of 22:00, and mornings start at 07:00 instead of 06:00. The "tight" threshold is now the gap plus wind-down (45 min by default, same as before).
+  - **Sleep is immovable:** last night (until wake) and tonight are "Sleep" blocks, so a flexible item planned inside them is moved out.
+  - **Late evenings:** an evening commitment that runs past wind-down moves tonight's bedtime (P3-D) and so tomorrow's first slot. Only commitments that start before bedtime plus the late-shift cap count, so an early flight tomorrow doesn't move bedtime. The coordinator passes the real end time, without the 15-min padding.
+  - **Deferral:** first fit in tomorrow's free time after wake, avoiding tomorrow's blocks, exceptions and hard constraints, and items deferred earlier in the same proposal. It used to use the same clock time tomorrow without looking.
+  - **Doesn't fit:** `PlanProposal.unfit` lists items with no slot today or tomorrow. The wording adds "X doesn't fit today or tomorrow." Accept leaves them alone. The preview lists them under "Doesn't fit" and hides Apply when there is nothing to apply. Full UI is step 7.
+  - **Choices made during implementation, flagged for review:**
+    - When nothing fits after the conflict, the engine now takes the latest free slot before it instead of the earliest slot of the day. So "Read 22:00" moves to 20:30, not to the next free minute in the morning.
+    - Moves to an earlier time say "earlier today" instead of "later today", in the reason and in the preview.
+  - **Refactor:** `ProposalCoordinator` builds today's and tomorrow's inputs through one helper. `ScheduleRepository.sleepPlan()` reads the live schedule, or the defaults.
+  - **Tests:** 12 new. `PlannerEngineTests` +9 (sleep item moved earlier, nothing lands in sleep, tomorrow's first free slot, late evening moves tomorrow's start, early flight ignored, unfit, deferred items don't stack, later bedtime keeps an item, combined wording). `AvailabilityCalculatorTests` +1 (window is wake to wind-down). `ProposalCoordinatorTests` +2 (stored schedule sets the limit; deferral avoids tomorrow's stored commitment). Existing planner, availability and capture tests pass unchanged.
+  - **Validation:** unit tests 206, 1 skipped, 2 failures (TD-012 only).
 
 ## Outcome
 

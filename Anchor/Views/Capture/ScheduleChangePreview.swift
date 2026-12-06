@@ -16,19 +16,29 @@ struct ScheduleChangePreview: View {
                         .foregroundStyle(AnchorColor.textSecondary)
                         .listRowBackground(Color.clear)
                 }
-                AnchorFormSection("Changes") {
-                    ForEach(proposal.changes) { change in
-                        VStack(alignment: .leading, spacing: 4) {
-                            Text(change.title)
-                                .font(AnchorFont.subheadlineEmphasized)
-                            Text("\(rangeLabel(change.beforeStartAt, change.beforeEndAt)) → \(afterLabel(change))")
-                                .font(AnchorFont.footnote)
-                                .foregroundStyle(AnchorColor.textSecondary)
-                            Text(change.kind == .deferred ? "Move to tomorrow" : "Move later today")
-                                .font(AnchorFont.micro)
-                                .foregroundStyle(AnchorColor.textSecondary)
+                if !proposal.changes.isEmpty {
+                    AnchorFormSection("Changes") {
+                        ForEach(proposal.changes) { change in
+                            VStack(alignment: .leading, spacing: 4) {
+                                Text(change.title)
+                                    .font(AnchorFont.subheadlineEmphasized)
+                                Text("\(rangeLabel(change.beforeStartAt, change.beforeEndAt)) → \(afterLabel(change))")
+                                    .font(AnchorFont.footnote)
+                                    .foregroundStyle(AnchorColor.textSecondary)
+                                Text(change.kind == .deferred ? "Move to tomorrow" : (change.isEarlier ? "Move earlier today" : "Move later today"))
+                                    .font(AnchorFont.micro)
+                                    .foregroundStyle(AnchorColor.textSecondary)
+                            }
+                            .accessibilityElement(children: .combine)
                         }
-                        .accessibilityElement(children: .combine)
+                    }
+                }
+                if !proposal.unfit.isEmpty {
+                    AnchorFormSection("Doesn't fit", footer: "No free time today or tomorrow before wind-down. These stay where they are.") {
+                        ForEach(proposal.unfit) { item in
+                            Text(item.title)
+                                .font(AnchorFont.subheadlineEmphasized)
+                        }
                     }
                 }
             }
@@ -42,12 +52,14 @@ struct ScheduleChangePreview: View {
                     }
                     .accessibilityIdentifier("proposal.preview.dismiss")
                 }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Apply") {
-                        onApply()
-                        dismiss()
+                if !proposal.changes.isEmpty {
+                    ToolbarItem(placement: .confirmationAction) {
+                        Button("Apply") {
+                            onApply()
+                            dismiss()
+                        }
+                        .accessibilityIdentifier("proposal.preview.apply")
                     }
-                    .accessibilityIdentifier("proposal.preview.apply")
                 }
             }
         }

@@ -13,6 +13,8 @@ protocol ScheduleRepository: AnyObject {
     func timeBlock(id: UUID) -> TimeBlock?
     func fetchExceptions(overlapping interval: DateInterval) -> [DayException]
     func exception(id: UUID) -> DayException?
+    /// The live sleep schedule as plain values, or the defaults if there is none yet (PLAN-005).
+    func sleepPlan() -> SleepPlan
 
     @discardableResult func createActivity(_ draft: ActivityDraft) throws -> Activity
     @discardableResult func createPlanTask(_ draft: PlanTaskDraft) throws -> PlanTask
@@ -28,6 +30,13 @@ protocol ScheduleRepository: AnyObject {
 }
 
 extension LocalSwiftDataStore: ScheduleRepository {
+    func sleepPlan() -> SleepPlan {
+        fetch(SleepSchedule.self)
+            .filter { !isSoftDeleted($0) }
+            .min { $0.createdAt < $1.createdAt }?
+            .plan ?? .default
+    }
+
     func fetchActivities() -> [Activity] {
         fetch(Activity.self).filter { !isSoftDeleted($0) }.sorted { $0.createdAt < $1.createdAt }
     }

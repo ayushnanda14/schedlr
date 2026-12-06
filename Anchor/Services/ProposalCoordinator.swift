@@ -5,17 +5,71 @@ struct ProposalCoordinator {
     let repository: any ScheduleRepository
     let clock: any AnchorClock
     let engine: PlannerEngine
+    private let calculator: AvailabilityCalculator
 
     init(repository: any ScheduleRepository, clock: any AnchorClock) {
         self.repository = repository
         self.clock = clock
-        self.engine = PlannerEngine(calendar: clock.calendar)
+        let policy = PlanningPolicy(sleep: repository.sleepPlan())
+        self.engine = PlannerEngine(calendar: clock.calendar, policy: policy)
+        self.calculator = AvailabilityCalculator(calendar: clock.calendar, policy: policy)
     }
 
     func makeProposal(now: Date) -> PlanProposal? {
         let calendar = clock.calendar
         let start = calendar.startOfDay(for: now)
         let end = calendar.date(byAdding: .day, value: 1, to: start) ?? now
+        let dayAfter = calendar.date(byAdding: .day, value: 1, to: end) ?? end
+        let today = inputs(in: DateInterval(start: start, end: end))
+        let tomorrow = inputs(in: DateInterval(start: end, end: dayAfter))
+
+        let occupancy = calculator.occupancyBlocks(now: now, exceptions: today.exceptions, constraints: today.constraints)
+            + calculator.paddedImmovable(today.blocks.filter(\.isImmovable) + today.exceptions)
+        let tomorrowOccupancy = tomorrow.blocks
+            + tomorrow.exceptions
+            + tomorrow.constraints
+            + calculator.paddedImmovable(tomorrow.blocks.filter(\.isImmovable) + tomorrow.exceptions)
+        // Unpadded, so late work moves bedtime by the real end time, not the end plus the gap.
+        let tonightBusyUntil = engine.busyUntil(
+            tonight: now,
+            immovable: today.blocks.filter(\.isImmovable) + today.exceptions + today.constraints
+        )
+        return engine.propose(
+            now: now,
+            blocks: today.blocks,
+            extraOccupancy: occupancy,
+            tomorrow: tomorrowOccupancy,
+            tonightBusyUntil: tonightBusyUntil
+        )
+    }
+
+    func currentPressure(now: Date) -> SchedulePressure {
+        let calendar = clock.calendar
+        let start = calendar.startOfDay(for: now)
+        let end = calendar.date(byAdding: .day, value: 1, to: start) ?? now
+        let dayInterval = DateInterval(start: start, end: end)
+        let tasks = repository.fetchPlanTasks(includeClosed: false)
+        let scheduledIDs = Set(repository.fetchTimeBlocks(overlapping: dayInterval).compactMap(\.planTaskID))
+        let unscheduled = tasks.filter { !scheduledIDs.contains($0.id) }
+        let today = inputs(in: dayInterval)
+        let occupancy = calculator.occupancyBlocks(now: now, exceptions: today.exceptions, constraints: today.constraints)
+            + calculator.paddedImmovable(today.blocks.filter(\.isImmovable) + today.exceptions)
+        return calculator.pressure(
+            now: now,
+            blocks: today.blocks,
+            unscheduledFlexibleMinutes: unscheduled.reduce(0) { $0 + $1.estimatedDurationMinutes },
+            unscheduledFlexibleCount: unscheduled.count,
+            extraOccupancy: occupancy
+        )
+    }
+
+    private struct DayInputs {
+        var blocks: [PlanningBlock]
+        var exceptions: [PlanningBlock]
+        var constraints: [PlanningBlock]
+    }
+
+    private func inputs(in interval: DateInterval) -> DayInputs {
         let activities = Dictionary(
             repository.fetchActivities().map { ($0.id, $0) },
             uniquingKeysWith: { first, _ in first }
@@ -24,8 +78,7 @@ struct ProposalCoordinator {
             repository.fetchPlanTasks(includeClosed: false).map { ($0.id, $0) },
             uniquingKeysWith: { first, _ in first }
         )
-        let dayInterval = DateInterval(start: start, end: end)
-        let blocks = repository.fetchTimeBlocks(overlapping: dayInterval).map { block in
+        let blocks = repository.fetchTimeBlocks(overlapping: interval).map { block in
             let title: String
             let priority: PlanTaskPriority
             if let activityID = block.activityID, let activity = activities[activityID] {
@@ -48,83 +101,13 @@ struct ProposalCoordinator {
                 priority: priority
             )
         }
-        let calculator = AvailabilityCalculator(calendar: calendar)
-        let exceptionBlocks = repository.fetchExceptions(overlapping: dayInterval).map { exception in
-            PlanningBlock(
-                id: exception.id,
-                title: exception.title,
-                startAt: exception.startAt,
-                endAt: exception.endAt,
-                isLocked: true,
-                kind: .commitment,
-                priority: .urgent
-            )
-        }
-        let constraintBlocks = repository.fetchConstraints(overlapping: dayInterval).filter(\.isHard).map { constraint in
-            PlanningBlock(
-                id: constraint.id,
-                title: constraint.title,
-                startAt: constraint.startAt,
-                endAt: constraint.endAt,
-                isLocked: true,
-                kind: .commitment,
-                priority: .urgent
-            )
-        }
-        let occupancy = calculator.occupancyBlocks(now: now, exceptions: exceptionBlocks, constraints: constraintBlocks)
-            + calculator.paddedImmovable(blocks.filter(\.isImmovable) + exceptionBlocks)
-        return engine.propose(now: now, blocks: blocks, extraOccupancy: occupancy)
-    }
-
-    func currentPressure(now: Date) -> SchedulePressure {
-        let calendar = clock.calendar
-        let start = calendar.startOfDay(for: now)
-        let end = calendar.date(byAdding: .day, value: 1, to: start) ?? now
-        let dayInterval = DateInterval(start: start, end: end)
-        let tasks = repository.fetchPlanTasks(includeClosed: false)
-        let scheduledIDs = Set(repository.fetchTimeBlocks(overlapping: dayInterval).compactMap(\.planTaskID))
-        let unscheduled = tasks.filter { !scheduledIDs.contains($0.id) }
-        let activities = Dictionary(repository.fetchActivities().map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
-        let taskByID = Dictionary(tasks.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
-        let blocks = repository.fetchTimeBlocks(overlapping: dayInterval).map { block -> PlanningBlock in
-            let title: String
-            let priority: PlanTaskPriority
-            if let activityID = block.activityID, let activity = activities[activityID] {
-                title = activity.title
-                priority = .normal
-            } else if let taskID = block.planTaskID, let task = taskByID[taskID] {
-                title = task.title
-                priority = task.priority
-            } else {
-                title = "Item"
-                priority = .normal
-            }
-            return PlanningBlock(
-                id: block.id,
-                title: title,
-                startAt: block.startAt,
-                endAt: block.endAt,
-                isLocked: block.isLocked || block.kind == .commitment,
-                kind: block.kind,
-                priority: priority
-            )
-        }
-        let calculator = AvailabilityCalculator(calendar: calendar)
-        let exceptionBlocks = repository.fetchExceptions(overlapping: dayInterval).map {
+        let exceptions = repository.fetchExceptions(overlapping: interval).map {
             PlanningBlock(id: $0.id, title: $0.title, startAt: $0.startAt, endAt: $0.endAt, isLocked: true, kind: .commitment, priority: .urgent)
         }
-        let constraintBlocks = repository.fetchConstraints(overlapping: dayInterval).filter(\.isHard).map {
+        let constraints = repository.fetchConstraints(overlapping: interval).filter(\.isHard).map {
             PlanningBlock(id: $0.id, title: $0.title, startAt: $0.startAt, endAt: $0.endAt, isLocked: true, kind: .commitment, priority: .urgent)
         }
-        let occupancy = calculator.occupancyBlocks(now: now, exceptions: exceptionBlocks, constraints: constraintBlocks)
-            + calculator.paddedImmovable(blocks.filter(\.isImmovable) + exceptionBlocks)
-        return calculator.pressure(
-            now: now,
-            blocks: blocks,
-            unscheduledFlexibleMinutes: unscheduled.reduce(0) { $0 + $1.estimatedDurationMinutes },
-            unscheduledFlexibleCount: unscheduled.count,
-            extraOccupancy: occupancy
-        )
+        return DayInputs(blocks: blocks, exceptions: exceptions, constraints: constraints)
     }
 
     func apply(_ proposal: PlanProposal) throws -> PlanProposal {

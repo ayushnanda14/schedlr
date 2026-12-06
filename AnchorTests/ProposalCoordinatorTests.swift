@@ -48,6 +48,68 @@ final class ProposalCoordinatorTests: XCTestCase {
         XCTAssertEqual(restored?.provenance, .manual)
     }
 
+    // MARK: - Sleep window (PLAN-005 step 3)
+
+    func testStoredSleepScheduleSetsTheEveningLimit() throws {
+        let read = try task("Read", hour: 22, minutes: 30)
+        let sleep = SeedData.ensureSleepSchedule(in: container.mainContext)
+        sleep.bedtimeHour = 23
+        sleep.bedtimeMinute = 30
+        try container.mainContext.save()
+        XCTAssertNil(
+            ProposalCoordinator(repository: store, clock: clock).makeProposal(now: clock.now),
+            "Wind-down starts at 22:45, after Read ends"
+        )
+
+        sleep.bedtimeHour = 22
+        sleep.bedtimeMinute = 30
+        try container.mainContext.save()
+        let proposal = try XCTUnwrap(ProposalCoordinator(repository: store, clock: clock).makeProposal(now: clock.now))
+        XCTAssertEqual(proposal.changes.first?.id, read.id, "Wind-down now starts at 21:45")
+        XCTAssertEqual(proposal.triggerTitle, "Sleep")
+        XCTAssertLessThanOrEqual(try XCTUnwrap(proposal.changes.first?.afterEndAt), date(year: 2026, month: 9, day: 10, hour: 21, minute: 45))
+    }
+
+    func testDeferredItemAvoidsTomorrowsStoredCommitment() throws {
+        let sleep = SeedData.ensureSleepSchedule(in: container.mainContext)
+        sleep.bedtimeHour = 23
+        sleep.bedtimeMinute = 30
+        try container.mainContext.save()
+        try commitment(day: 10, from: 9, to: 22)
+        try commitment(day: 11, from: 7, to: 8)
+        let laundry = try task("Laundry", hour: 12, minutes: 60)
+
+        let proposal = try XCTUnwrap(ProposalCoordinator(repository: store, clock: clock).makeProposal(now: clock.now))
+
+        let change = try XCTUnwrap(proposal.changes.first { $0.id == laundry.id })
+        XCTAssertEqual(change.kind, .deferred)
+        // Tomorrow's 07:00–08:00 commitment plus its 15 min gap.
+        XCTAssertEqual(change.afterStartAt, date(year: 2026, month: 9, day: 11, hour: 8, minute: 15))
+    }
+
+    @discardableResult
+    private func task(_ title: String, hour: Int, minutes: Int) throws -> TimeBlock {
+        let task = try store.createPlanTask(PlanTaskDraft(title: title, estimatedDurationMinutes: minutes))
+        let start = date(year: 2026, month: 9, day: 10, hour: hour, minute: 0)
+        return try store.createTimeBlock(TimeBlockDraft(
+            startAt: start,
+            endAt: start.addingTimeInterval(TimeInterval(minutes * 60)),
+            kind: .task,
+            planTaskID: task.id
+        ))
+    }
+
+    private func commitment(day: Int, from startHour: Int, to endHour: Int) throws {
+        let activity = try store.createActivity(ActivityDraft(title: "Commitment \(day)"))
+        try store.createTimeBlock(TimeBlockDraft(
+            startAt: date(year: 2026, month: 9, day: day, hour: startHour, minute: 0),
+            endAt: date(year: 2026, month: 9, day: day, hour: endHour, minute: 0),
+            kind: .commitment,
+            activityID: activity.id,
+            isLocked: true
+        ))
+    }
+
     private func parsed(_ text: String) -> CaptureDraft {
         let interpreter = CaptureInterpreter(calendar: calendar)
         guard case .parsed(let draft) = interpreter.interpret(text, now: clock.now) else {
