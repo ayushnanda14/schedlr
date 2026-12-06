@@ -1,0 +1,150 @@
+# PLAN-006: Phase 4 — Goals and interview preparation
+
+- **Status:** Draft
+- **Created:** 2026-12-06
+- **Approved:** _(empty until you approve)_
+- **Related:**
+  - PLAN-001 Phase 4 and amendment 1, which adds the Goals tab: Today · Plan · Goals · Progress · Settings.
+  - Brief §3D (interview preparation and personal development), §9 navigation, §10 data model, and success criterion 6 in `design_conversation.txt`.
+  - ADR-001: this plan introduces schema **V3**, and V2 must be frozen first.
+  - PLAN-005: the planner, sleep window, proposals (P3-B, confirmation only) and Now actions this builds on.
+
+## Goal
+
+Long-term goals become part of the day instead of a list you have to remember:
+- **Create a goal** (interview preparation, fitness, reading or anything else) and break it into topics and milestones.
+- **Give it a weekly target**, for example "4 sessions of 60 min, mornings preferred", instead of a fixed timetable.
+- **Anchor proposes where those sessions go.** It finds free time this week around sleep, commitments and what's already planned. Nothing is added until you accept (P3-B).
+- **Interview preparation** gets topic-based study, revision of topics you studied a while ago, and mock interviews.
+- **Missed sessions are recovered without guilt.** The week's target is what counts. Anchor offers a later slot once; it doesn't pile up a backlog or show what you missed.
+- **Progress** shows each goal's week (2 of 4 sessions), topics covered and milestones.
+- **Workout becomes a fitness goal**, with its schedule taken from your gym weekdays. Workout logging, sessions and set history stay exactly as they are.
+
+## Acceptance criteria
+
+- [ ] **Schema V3** under ADR-001: V2 frozen first, lightweight changes only, a V2 fixture, and migration tests from every fixture (v0, v0-init, v1, v2). Existing data opens unchanged.
+- [ ] **Goals tab** between Plan and Progress. It has an empty state and a create flow, with an interview-preparation preset whose topics you can edit.
+- [ ] **A goal has** a title, kind, weekly target (sessions × minutes), preferred time of day, optional fixed weekdays, optional end date, topics and milestones.
+- [ ] **Goal planning is deterministic and tested** with a fixed clock (`GoalPlanner` tests):
+  - It spreads sessions across the week's remaining days, at most one session per goal per day unless the target needs more.
+  - It respects the preferred time of day, falling back to any free time.
+  - It never plans inside protected sleep, a commitment or an existing block.
+  - It reports what doesn't fit this week instead of overfilling a day.
+  - A missed session creates no backlog. The remaining target is spread over the days left.
+- [ ] **Proposals only:** goal sessions reach the day through an offer you accept ("Plan this week" on a goal, and a row in Today when a session fits today and the week is behind). Accepting creates time blocks linked to the goal. Undo removes them.
+- [ ] **Interview preparation:** a study session can target a topic. Finishing it records when the topic was studied. Topics studied 3, 7 and 21 days ago are offered for revision. A mock interview is a session kind with a short note afterwards.
+- [ ] **Progress:** this week's sessions against the target, total time, topics by state and milestones, on the goal screen and in the Progress tab. No missed counts and no red.
+- [ ] **Workout as a fitness goal:** created once on update from `GymScheduleDay` (non-rest weekdays) and `gymHour`. The Workout screen, `WorkoutSession`, `SetLog` and the gym reminder keep working unchanged.
+- [ ] **Unit tests** for the goal domain, planner, repository and migration. **UI tests:** create a goal from the preset and accept its proposed week; finish a topic session.
+- [ ] **Accessibility QA** of the new screens: AX5, dark mode, VoiceOver labels.
+- [ ] Unit tests stay green apart from TD-012.
+- [ ] **Device check by you.**
+
+## Current state (evidence, verified 2026-12-06 at `a5d25fe`)
+
+- **No goal, milestone, topic or recurrence model exists.** The only mention of "recurring" is the house-tasks copy (`TasksView.swift:46`, `PlanHomeView.swift:29`). V
+- **Scheduling records** (`Models/ScheduleModels.swift`): `Activity`, `PlanTask` (estimate, deadline, priority, flexibility), `TimeBlock` (`activityID` / `planTaskID` as UUID links, `isLocked`, `provenance`) and `ScheduleChangeEvent`. Links are UUID fields, not relationships. V
+- **How blocks are created:** only through Quick capture (`CaptureCoordinator`), Now's "plan the rest" (`NowActions.scheduleRest`) and the UI-test fixture. There is no screen for creating a block directly. V
+- **Planner** (`Domain/PlannerEngine.swift`):
+  - `propose` only moves movable blocks that collide with immovable ones.
+  - `freeSlot(duration:now:occupying:tomorrow:…)` finds one free slot today or tomorrow, inside the sleep window.
+  - There is no multi-day placement and no notion of a weekly target. V
+- **Completion** is `ActivityCompletionEvent`, keyed by `timeBlockID` (`ActivityEventRepository.logActivityCompletion`). Done-for-now shortens the block to the actual end. So actual minutes per block can be derived. V
+- **Workout:**
+  - `GymScheduleDay` maps each weekday to a split; weekdays with no row are rest days (`Utilities/GymDay.swift`).
+  - `NotificationPreferences.gymHour` (default 7) drives the gym reminder when no exercise block exists that day (DATA_FLOWS §6).
+  - `WorkoutSession` → `SetLog` (cascade) holds logged sets. The Plan tab's Workout row opens the Workout screen. V
+- **Navigation:** `ContentView.swift` has four tabs: Today, Plan, Progress, Settings. Progress hosts History plus a link to Insights. V
+- **Schema:** current is `AnchorSchemaV2`, which lists the live top-level types. V1 is frozen as nested copies. Fixtures: v0, v0-init, v1 (`AnchorTests/Fixtures/`). V
+- **Notification actions:** there are no study-specific actions. Goal sessions as time blocks get the existing block reminder. V
+- **Discrepancy:** PLAN-001 Phase 4 says goals come "through a schema migration (V2)", and its exit says "a migration test from V1". V2 was used by PLAN-005, so this phase is V3 and must test from V2 (and the older fixtures). This plan supersedes that wording. D
+
+## Impact
+
+- **Direct:**
+  - `Models/`: new `Goal`, `GoalTopic`, `GoalMilestone`. `TimeBlock` gains optional `goalID`, `goalTopicID` and `goalSessionKindRaw`. `AnchorSchemaV2` frozen into nested copies, `AnchorSchemaV3` added, a lightweight V2→V3 stage.
+  - `Domain/`: new `GoalDomain` (kinds, weekly target, topic state, revision due dates, week progress) and `GoalPlanner` (week distribution). It reuses `PlannerEngine`'s free-interval and sleep logic, which becomes internal rather than private.
+  - `Services/`: new `GoalRepository` (CRUD, linking, progress queries), `GoalCoordinator` (builds week proposals from repository data, applies and undoes them), and a one-time fitness-goal seeding step in `SeedData`.
+  - `Views/`: new `Goals/` (list, goal detail, create/edit, topic list, mock-interview note). `ContentView` adds the tab. Today gets the goal-session offer row. Progress gets a goals section.
+- **Indirect:**
+  - `TodayComposer`: goal-linked blocks show the goal and topic as their subtitle.
+  - `ProposalCoordinator` needs no change: goal blocks are ordinary movable task blocks, so existing replanning moves them.
+  - `NotificationPlanner`: no change. Goal blocks get block reminders like any other block.
+  - Completion (Done, Done for now): when the block has a topic, the topic's last-studied date is updated.
+- **Persistence:**
+  - Three new models and three optional `TimeBlock` fields: lightweight.
+  - Rollback to a Phase 3 build: V2 can't open a V3 store unless the build has the V3 schema. **Back up before the first launch**, as with V2.
+  - The fitness goal is created once and records that it did, so it is never duplicated. It reads `GymScheduleDay` and doesn't change it.
+  - Nothing is deleted or rewritten.
+- **Dates/time:**
+  - "This week" is Monday to Sunday from the injected clock's calendar (`firstWeekday` from the locale, Proposed; see P4-B).
+  - Revision intervals count calendar days. Sessions never cross into protected sleep.
+  - Day boundaries and late-work bedtime come from `SleepWindow`, as in Phase 3.
+- **Notifications/permissions/privacy:** none new. Goals and topics are local personal data. No network, no new permissions.
+- **Accessibility/UX states:** empty Goals tab, a goal with no topics, a week that's already full, nothing fits, a finished goal (past its end date), AX5, dark mode, VoiceOver.
+
+## Options considered
+
+### Option A — Weekly target + proposed sessions as time blocks (recommended)
+- A goal holds "N sessions × M minutes per week" plus a preferred time of day. `GoalPlanner` proposes concrete blocks for the days left this week. You accept them and they become ordinary `TimeBlock`s linked to the goal.
+- **Benefits:** matches the brief ("distribute across available time rather than an unrealistic fixed timetable"). Reuses the planner, replanning, Now actions, reminders and completion. Progress is derived from completed blocks, so there's one source of truth.
+- **Costs:** a new placement algorithm with tests. Accepted blocks can go stale if you change the target (handled: re-planning only adds what's missing).
+- **Risks:** too many proposals. Mitigated: one offer row at a time in Today, and planning a week is an explicit tap.
+
+### Option B — Full recurrence rules (RRULE-style) that generate fixed blocks
+- Each goal gets a recurrence rule, and blocks are generated on a fixed timetable.
+- **Why not:** this is the fixed timetable the brief warns against. It adds a rule editor, exceptions and series editing for little gain over a weekly target. The brief's `RecurrenceRule` need is met by the weekly target with optional fixed weekdays (used by the fitness goal). Recorded as a deviation from the brief's model list.
+
+### Option C — Goals as lists only, with sessions added by hand
+- **Why not:** fails "long-term goals are integrated into daily scheduling" (success criterion 6) and the Phase 4 exit ("the planner distributes goal work").
+
+## Decisions required
+
+| Decision | Recommendation | Status |
+|---|---|---|
+| **P4-A Scope of goal kinds** | One generic `Goal` with kinds: interview preparation, fitness, learning/reading, other. Interview prep adds topics, revision and mock interviews; the others use the same weekly target and milestones. | Awaiting approval |
+| **P4-B Cadence model** | A weekly target (sessions × minutes), a preferred time of day (morning, afternoon, evening, any) and optional fixed weekdays. No RRULE (Option A). Weeks start on the locale's first weekday. | Awaiting approval |
+| **P4-C How sessions reach the day** | Proposals only (D-04 level 2): "Plan this week" on a goal previews the sessions and adds them on Accept; Today shows one row "A 60 min DSA session fits at 7:30. Add it?" when the goal is behind for the week. Both undoable. Nothing is added automatically. | Awaiting approval |
+| **P4-D Missed sessions** | No backlog and no "missed" counts. A session whose time passed without completion simply doesn't count; the week's remaining target is re-spread over the days left. If you missed one, Today offers a later slot once; if you ignore it, it goes away. A new week starts clean. | Awaiting approval |
+| **P4-E Topics and revision** | Topic states: not started, learning, revise, confident (you set "confident"). Finishing a session on a topic records it. A topic is offered for revision 3, 7 and 21 days after it was studied, unless confident. Mock interview is a session kind with an optional note afterwards (how it went, what to work on). | Awaiting approval |
+| **P4-F Workout migration** | A "Fitness" goal is created once from your gym weekdays (fixed weekdays) and `gymHour` (preferred time). Its sessions are exercise blocks, so the existing gym reminder ("10 min before the first exercise block") applies. `GymScheduleDay` stays the split source and the Workout screen is unchanged. Changing gym weekdays in Settings updates the goal's fixed weekdays. Nothing is deleted. | Awaiting approval |
+| **P4-G Navigation and Progress** | Goals tab between Plan and Progress (already decided in amendment 1). The Plan tab keeps the Workout row for logging. Progress gains a "Goals" section above History with each goal's week. | Awaiting approval |
+| **P4-H Dead fields** | Leave TD-013 and TD-016 fields alone in V3, to keep this migration purely additive. | Awaiting approval |
+
+The interview-preparation preset's topic list is **Proposed**: arrays and strings, linked lists, trees and graphs, dynamic programming, system design basics, system design practice, behavioural stories, and mock interviews. You can edit or remove any of them. I don't know your actual interview timeline or focus (Unknown); the preset asks for an optional target date.
+
+No new ADR is needed: V3 follows ADR-001, and its amendment section gets one line when it ships. If you reject P4-C in favour of automatic placement, that changes D-04 and needs an ADR first.
+
+## Implementation steps
+
+Two milestones. **M1** (steps 1–4) has no UI change and can be reviewed on its own through tests. **M2** (steps 5–9) adds the screens.
+
+1. **Schema V3.** Freeze V2 into `AnchorSchemaV2` nested copies (ADR-001 rule 2). Generate the v2 fixture with the existing generator before any model change. Add `Goal`, `GoalTopic`, `GoalMilestone` and the optional `TimeBlock` fields as V3, with a lightweight V2→V3 stage. Migration and rollback tests from v0, v0-init, v1 and v2.
+2. **Goal domain** (`Domain/GoalDomain.swift`, pure): kinds, `WeeklyTarget`, preferred time windows, topic state and revision due dates, week bounds, and `GoalWeekProgress` from completed blocks. Tests.
+3. **GoalPlanner** (`Domain/GoalPlanner.swift`, pure): given goals, the week's remaining days, occupancy per day and the sleep policy, propose sessions. Rules from the acceptance criteria. Tests with a fixed clock, including late-work evenings, a full week, two goals competing, fixed weekdays, and a missed session.
+4. **Repository and coordinator** (`GoalRepository`, `GoalCoordinator`): CRUD with soft delete, linking blocks, progress queries, building a week proposal from real data, apply and undo, topic study on completion, and the one-time fitness-goal seeding. Tests with the in-memory store.
+5. **Goals tab**: list with empty state, create/edit with the interview preset, goal detail (week progress, Plan this week, topics, milestones). Kit components only.
+6. **Today**: the goal-session offer row (P4-C/P4-D), goal and topic subtitles on goal blocks, and the mock-interview note after Done.
+7. **Progress**: the goals section.
+8. **Workout link**: the fitness goal's detail links to the Workout screen; Settings gym weekdays keep the goal in step.
+9. **QA and close**: UI tests, AX5, dark mode, VoiceOver labels, gallery, reviewer agent, docs (PERSISTENCE, MODULES, DATA_FLOWS, QUALITY, ADR-001 amendment line, change record, plans index).
+
+## Validation
+
+- `xcodebuild test -project Anchor.xcodeproj -scheme Anchor -destination 'platform=iOS Simulator,name=iPhone 17,OS=26.5'`, with DerivedData outside the repo. Expected: everything passes apart from the two TD-012 `CaptureInterpreterTests`.
+- New tests: `SchemaMigrationTests` (v2 fixture and V3), `GoalDomainTests`, `GoalPlannerTests`, `GoalRepositoryTests`, `GoalCoordinatorTests`, and two UI tests.
+- Simulator, in-memory launch: create a goal from the preset, plan the week, finish a session, check progress, the Today offer row, AX5 and dark mode.
+- **Cannot be verified here:** your real store opening V3 on device, and a real week of use. Both are part of your device check.
+
+## Risks and rollback
+
+- **Schema change on your device.** Additive only, tested from all fixtures. Back up before the first launch. A Phase 3 build cannot open the migrated store.
+- **Too much proposing.** One offer at a time in Today; planning a week is your tap. If it still feels noisy, the Today row can be turned off per goal.
+- **Fitness goal and gym weekdays drift apart.** The goal reads them; Settings writes both. A test covers it.
+- **Planner placement feels wrong** (e.g. a study session right after a meeting). The preferred-time rule and the 15-minute gap after commitments (`BufferPolicy.minimumGapMinutes`) apply; any bad placement is still only a proposal.
+- **Scope.** If M2 grows, the Progress section (step 7) can move to a follow-up without breaking the rest.
+- **Rollback:** the branch is merged only after your approval. Code rollback before merge is a branch delete; after the first device launch, data rollback needs the backup.
+
+## Outcome
+
+_(Filled at Done.)_
