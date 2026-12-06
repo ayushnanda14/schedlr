@@ -399,6 +399,8 @@ This phase changes **appearance, layout and navigation only**. Data and behavior
     - VoiceOver reading order and Reduce Motion on a device.
     - House task rows, and the weight chart with two or more weigh-ins.
 
+- 2026-12-06, merge: at your request ("Merge now"), `main` was fast-forwarded locally from `fbd4c06` to the Phase 2 tip, bringing in Phases 0, 1 and 2 (33 commits). This came before the device checks, which P1-D/P2-D had put first. Nothing was pushed. The device checks are still pending.
+
 ## Outcome
 
 Implemented on `phase-2-ui-foundation` and committed with no PR, by your choice. Every acceptance criterion except your device check is met. See the change record `engineering/changes/2026-12-06-phase-2-ui-foundation.md`. The plan moves to Done after your day-of-use check.

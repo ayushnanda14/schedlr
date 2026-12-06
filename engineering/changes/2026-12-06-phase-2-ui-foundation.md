@@ -79,4 +79,5 @@ The app had grown screen by screen: cards inside cards, five tabs, a vermillion 
 - VoiceOver order and Reduce Motion are verified in source only.
 - TD-012 (capture parsing) is still open. QA also showed "Morning reading 3:45am 60 min" parsed as "Morning reading 60 mi" with 30 min.
 - Settings-style forms use the system font inside `Form` while custom screens use Lato. This is optional polish.
-- Still pending from earlier phases: your device checks for Phases 0 and 1, merging Phases 0–2 into `main` locally (P1-D), and D-03 (developer account, time-sensitive capability).
+- **Merged:** Phases 0–2 were fast-forwarded into `main` locally on 2026-12-06, at your request ("Merge now"), before the device checks (P1-D had placed the merge after them). Nothing was pushed.
+- Still pending: your device checks for Phases 0, 1 and 2, and D-03 (developer account, time-sensitive capability).
