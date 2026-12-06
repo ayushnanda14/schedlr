@@ -1,6 +1,5 @@
 import SwiftUI
 import SwiftData
-import Charts
 
 struct NutritionView: View {
     @Environment(LocalSwiftDataStore.self) private var store
@@ -18,27 +17,28 @@ struct NutritionView: View {
         checklistItems.first { $0.title == "Hit protein target" }
     }
 
-    private var recentEntries: [WeightEntry] {
-        Array(weightEntries.suffix(8))
-    }
-
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 14) {
+            VStack(alignment: .leading, spacing: AnchorSpacing.section) {
+                AnchorPageHeader(eyebrow: "Routine", title: "Nutrition", detail: "Targets follow your latest weigh-in.")
                 if let profile {
-                    targetsCard(profile)
-                    proteinToggle
-                    weightCard(profile)
-                    chartCard
+                    targets(profile)
+                    VStack(alignment: .leading, spacing: 0) {
+                        AnchorHairline()
+                        proteinToggle
+                        AnchorHairline()
+                    }
+                    weighIn(profile)
                 }
             }
-            .padding(.horizontal, 16)
-            .padding(.top, 8)
-            .padding(.bottom, 20)
+            .padding(.horizontal, AnchorSpacing.xl)
+            .padding(.top, AnchorSpacing.sm)
+            .padding(.bottom, AnchorSpacing.xl)
         }
         .scrollDismissesKeyboard(.interactively)
         .background(AnchorScreenBackground())
         .navigationTitle("Nutrition")
+        .anchorHeaderOwnsTitle()
         .anchorTabRoot()
         .onAppear {
             if let profile {
@@ -47,115 +47,65 @@ struct NutritionView: View {
         }
     }
 
-    private func targetsCard(_ profile: UserProfile) -> some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text("Today's targets")
-                .font(AnchorFont.title)
-                .foregroundStyle(AnchorColor.textPrimary)
-
-            HStack {
-                targetTile(
-                    title: "Protein",
-                    value: String(format: "%.0f g", NutritionMath.proteinTargetG(weightKg: profile.weightKg))
-                )
-                targetTile(
-                    title: "Calories",
-                    value: String(format: "%.0f", NutritionMath.calorieTarget(profile: profile))
-                )
-            }
+    private func targets(_ profile: UserProfile) -> some View {
+        AnchorMetricStrip {
+            AnchorMetric(
+                label: "Protein",
+                value: String(format: "%.0f", NutritionMath.proteinTargetG(weightKg: profile.weightKg)),
+                unit: "g",
+                context: "Daily target"
+            )
+            AnchorMetric(
+                label: "Calories",
+                value: String(format: "%.0f", NutritionMath.calorieTarget(profile: profile)),
+                unit: "kcal",
+                context: "Daily target"
+            )
         }
-        .padding(12)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .anchorSurface(.hero)
-    }
-
-    private func targetTile(title: String, value: String) -> some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Text(title)
-                .font(AnchorFont.caption)
-                .foregroundStyle(AnchorColor.textSecondary)
-            Text(value)
-                .font(AnchorFont.heading)
-                .foregroundStyle(AnchorColor.textPrimary)
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     @ViewBuilder
     private var proteinToggle: some View {
         if let proteinItem, let profile {
-            TaskCard(
-                icon: "fork.knife",
+            AnchorCheckRow(
                 title: "Hit protein target",
-                subtitle: String(format: "%.0f g today", NutritionMath.proteinTargetG(weightKg: profile.weightKg)),
-                isComplete: proteinItem.isCompletedToday()
+                detail: String(format: "%.0f g today", NutritionMath.proteinTargetG(weightKg: profile.weightKg)),
+                isDone: proteinItem.isCompletedToday(),
+                detailIsAttention: false
             ) {
                 store.toggleChecklistItem(itemID: proteinItem.id, mode: profile.currentMode)
             }
         }
     }
 
-    private func weightCard(_ profile: UserProfile) -> some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text("Weight")
-                .font(AnchorFont.title)
-                .foregroundStyle(AnchorColor.textPrimary)
-            Text("Log a weekly weigh-in. This also updates your protein and calorie targets.")
-                .font(AnchorFont.caption)
+    /// The weekly weigh-in. The weight trend itself lives in Progress.
+    private func weighIn(_ profile: UserProfile) -> some View {
+        VStack(alignment: .leading, spacing: AnchorSpacing.sm) {
+            AnchorSectionHeader(title: "Weigh-in")
+            Text("Log a weekly weigh-in. It updates your protein and calorie targets; the trend is in Progress.")
+                .font(AnchorFont.footnote)
                 .foregroundStyle(AnchorColor.textSecondary)
-
-            HStack {
+                .fixedSize(horizontal: false, vertical: true)
+            HStack(spacing: AnchorSpacing.sm) {
                 TextField("kg", text: $weightInput)
                     .keyboardType(.decimalPad)
                     .anchorField()
+                    .frame(maxWidth: 120)
                 Text("kg")
+                    .font(AnchorFont.subheadline)
                     .foregroundStyle(AnchorColor.textSecondary)
+                Spacer(minLength: 0)
                 Button("Save") { saveWeight(profile: profile) }
-                    .buttonStyle(.bordered)
-                    .frame(minHeight: 44)
+                    .buttonStyle(.anchorSecondary)
                     .disabled(parsedWeight == nil)
                     .accessibilityIdentifier(AnchorAID.nutritionSave)
             }
-        }
-        .padding(12)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .anchorSurface(.raised)
-    }
-
-    @ViewBuilder
-    private var chartCard: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text("Trend")
-                .font(AnchorFont.title)
-                .foregroundStyle(AnchorColor.textPrimary)
-
-            if recentEntries.count < 2 {
-                Text("Log at least two weigh-ins to see a trend.")
-                    .font(AnchorFont.subheadline)
+            if let latest = weightEntries.last {
+                Text("Last logged \(latest.date.formatted(date: .abbreviated, time: .omitted)): \(String(format: "%.1f", latest.weightKg)) kg")
+                    .font(AnchorFont.footnote)
                     .foregroundStyle(AnchorColor.textSecondary)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.vertical, 24)
-            } else {
-                Chart(recentEntries, id: \.persistentModelID) { entry in
-                    LineMark(
-                        x: .value("Date", entry.date),
-                        y: .value("kg", entry.weightKg)
-                    )
-                    .interpolationMethod(.catmullRom)
-                    .foregroundStyle(AnchorColor.textPrimary)
-                    PointMark(
-                        x: .value("Date", entry.date),
-                        y: .value("kg", entry.weightKg)
-                    )
-                    .foregroundStyle(AnchorColor.accentStrong)
-                }
-                .chartYAxisLabel("kg")
-                .frame(height: 200)
             }
         }
-        .padding(12)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .anchorSurface(.raised)
     }
 
     private var parsedWeight: Double? {

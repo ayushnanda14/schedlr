@@ -1,17 +1,31 @@
 import SwiftUI
+import SwiftData
+import Charts
 
 struct HistoryView: View {
     var title = "History"
     @Environment(LocalSwiftDataStore.self) private var store
     @State private var range: HistoryRange = .fourWeeks
     @State private var filter: HistoryFilter = .all
+    @State private var showWeightDetail = false
+    @Query(
+        filter: #Predicate<WeightEntry> { $0.isDeleted == false },
+        sort: \WeightEntry.date
+    ) private var weightEntries: [WeightEntry]
+
+    private var weightTrend: WeightTrend {
+        WeightTrend(points: weightEntries.map { .init(date: $0.date, kg: $0.weightKg) })
+    }
 
     var body: some View {
         let snapshot = store.historySnapshot(range: range, filter: filter)
+        let counts = store.heatmapCounts(weeks: 12)
         ScrollView {
-            VStack(alignment: .leading, spacing: 16) {
+            VStack(alignment: .leading, spacing: AnchorSpacing.section) {
+                AnchorPageHeader(title: title)
+                glance(counts: counts)
                 rangePicker
-                heatmap
+                heatmap(counts: counts)
                 if !snapshot.categorySummaries.isEmpty {
                     summaries(snapshot)
                 }
@@ -30,12 +44,16 @@ struct HistoryView: View {
                 filterChips
                 eventList(snapshot)
             }
-            .padding(.horizontal, 16)
-            .padding(.top, 8)
-            .padding(.bottom, 20)
+            .padding(.horizontal, AnchorSpacing.xl)
+            .padding(.top, AnchorSpacing.sm)
+            .padding(.bottom, AnchorSpacing.xl)
         }
         .background(AnchorScreenBackground())
+        .anchorDetailSheet(isPresented: $showWeightDetail, title: "Weight") {
+            weightDetail
+        }
         .navigationTitle(title)
+        .anchorHeaderOwnsTitle()
         .navigationBarTitleDisplayMode(.inline)
         .toolbarBackground(AnchorColor.background, for: .navigationBar)
         .accessibilityIdentifier(AnchorAID.historyRoot)
@@ -54,19 +72,88 @@ struct HistoryView: View {
         .accessibilityIdentifier(AnchorAID.historyRange)
     }
 
-    private var heatmap: some View {
-        let counts = store.heatmapCounts(weeks: 12)
+    /// Glance figures: weight (tap for the trend) and active days over the last 12 weeks.
+    private func glance(counts: [Date: Int]) -> some View {
         let activeDays = counts.values.filter { $0 > 0 }.count
-        return VStack(alignment: .leading, spacing: 8) {
-            AnchorSectionLabel(title: "Last 12 weeks")
-            ConsistencyHeatmap(counts: counts)
-            Text(activeDays == 1 ? "1 day with logged activity" : "\(activeDays) days with logged activity")
-                .font(AnchorFont.caption)
-                .foregroundStyle(AnchorColor.textSecondary)
+        let trend = weightTrend
+        return Button {
+            showWeightDetail = true
+        } label: {
+            AnchorMetricStrip {
+                AnchorMetric(
+                    label: "Weight",
+                    value: trend.latest.map { String(format: "%.1f", $0.kg) } ?? "–",
+                    unit: trend.latest == nil ? nil : "kg",
+                    context: trend.changeText.map { "\($0) in 4 weeks" } ?? (trend.latest == nil ? "Log a weigh-in in Nutrition" : "Trend after 4 weeks")
+                )
+                AnchorMetric(
+                    label: "Active days",
+                    value: "\(activeDays)",
+                    context: "Last 12 weeks"
+                )
+            }
+            .contentShape(Rectangle())
         }
-        .padding(12)
+        .buttonStyle(.plain)
+        .accessibilityHint("Shows your weight trend")
+        .accessibilityIdentifier("progress.glance")
+    }
+
+    @ViewBuilder
+    private var weightDetail: some View {
+        let recent = Array(weightEntries.suffix(12))
+        VStack(alignment: .leading, spacing: AnchorSpacing.lg) {
+            if recent.count < 2 {
+                AnchorEmptyState(
+                    systemImage: "scalemass",
+                    title: "Not enough weigh-ins yet",
+                    message: "Log at least two weigh-ins in Plan → Nutrition to see a trend."
+                )
+            } else {
+                Chart(recent, id: \.persistentModelID) { entry in
+                    LineMark(x: .value("Date", entry.date), y: .value("kg", entry.weightKg))
+                        .interpolationMethod(.catmullRom)
+                        .foregroundStyle(AnchorColor.textPrimary)
+                    PointMark(x: .value("Date", entry.date), y: .value("kg", entry.weightKg))
+                        .foregroundStyle(AnchorColor.accentStrong)
+                        .symbolSize(24)
+                }
+                .chartYScale(domain: .automatic(includesZero: false))
+                .chartYAxisLabel("kg")
+                .frame(height: 220)
+                .accessibilityLabel("Weight trend, last \(recent.count) weigh-ins")
+                VStack(alignment: .leading, spacing: 0) {
+                    AnchorSectionHeader(title: "Weigh-ins")
+                    ForEach(recent.reversed(), id: \.persistentModelID) { entry in
+                        AnchorHairline()
+                        HStack {
+                            Text(entry.date.formatted(date: .abbreviated, time: .omitted))
+                                .font(AnchorFont.body)
+                                .foregroundStyle(AnchorColor.textPrimary)
+                            Spacer()
+                            Text(String(format: "%.1f kg", entry.weightKg))
+                                .font(AnchorFont.body.monospacedDigit())
+                                .foregroundStyle(AnchorColor.textSecondary)
+                        }
+                        .padding(.vertical, AnchorSpacing.md)
+                        .accessibilityElement(children: .combine)
+                    }
+                }
+            }
+            Text("Targets in Nutrition follow your latest weigh-in. Weekly weigh-ins at the same time of day give the steadiest trend.")
+                .font(AnchorFont.footnote)
+                .foregroundStyle(AnchorColor.textSecondary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+    }
+
+    private func heatmap(counts: [Date: Int]) -> some View {
+        let activeDays = counts.values.filter { $0 > 0 }.count
+        return VStack(alignment: .leading, spacing: AnchorSpacing.sm) {
+            AnchorSectionHeader(title: "Last 12 weeks")
+            ConsistencyHeatmap(counts: counts)
+        }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .anchorSurface(.hero)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Activity in the last 12 weeks")
         .accessibilityValue(activeDays == 1 ? "1 day with logged activity" : "\(activeDays) days with logged activity")
@@ -80,7 +167,7 @@ struct HistoryView: View {
                 ForEach(snapshot.categorySummaries) { summary in
                     VStack(alignment: .leading, spacing: 2) {
                         Text("\(summary.count)")
-                            .font(AnchorFont.heading)
+                            .font(AnchorFont.heading.monospacedDigit())
                             .foregroundStyle(AnchorColor.textPrimary)
                         Text(summary.filter.displayName)
                             .font(AnchorFont.caption)
@@ -93,9 +180,7 @@ struct HistoryView: View {
                 }
             }
         }
-        .padding(12)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .anchorSurface(.raised)
         .accessibilityIdentifier(AnchorAID.historySummaries)
     }
 
@@ -105,19 +190,18 @@ struct HistoryView: View {
             ForEach(snapshot.cadence) { item in
                 VStack(alignment: .leading, spacing: 2) {
                     Text(item.title)
-                        .font(AnchorFont.bodyEmphasized)
+                        .font(AnchorFont.body)
                         .foregroundStyle(AnchorColor.textPrimary)
                     Text(item.detail)
-                        .font(AnchorFont.caption)
+                        .font(AnchorFont.footnote)
                         .foregroundStyle(AnchorColor.textSecondary)
                 }
+                .padding(.vertical, AnchorSpacing.sm)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .accessibilityElement(children: .combine)
             }
         }
-        .padding(12)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .anchorSurface(.raised)
         .accessibilityIdentifier(AnchorAID.historyCadence)
     }
 
@@ -127,19 +211,18 @@ struct HistoryView: View {
             ForEach(snapshot.workoutProgression) { item in
                 VStack(alignment: .leading, spacing: 2) {
                     Text(item.name)
-                        .font(AnchorFont.bodyEmphasized)
+                        .font(AnchorFont.body)
                         .foregroundStyle(AnchorColor.textPrimary)
                     Text(item.detail)
-                        .font(AnchorFont.caption)
+                        .font(AnchorFont.footnote)
                         .foregroundStyle(AnchorColor.textSecondary)
                 }
+                .padding(.vertical, AnchorSpacing.sm)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .accessibilityElement(children: .combine)
             }
         }
-        .padding(12)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .anchorSurface(.raised)
         .accessibilityIdentifier(AnchorAID.historyWorkout)
     }
 
@@ -150,9 +233,7 @@ struct HistoryView: View {
                 .font(AnchorFont.subheadline)
                 .foregroundStyle(AnchorColor.textPrimary)
         }
-        .padding(12)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .anchorSurface(.raised)
         .accessibilityElement(children: .combine)
         .accessibilityIdentifier(AnchorAID.historySchedule)
     }
@@ -172,13 +253,12 @@ struct HistoryView: View {
                         .font(AnchorFont.caption)
                         .foregroundStyle(AnchorColor.textSecondary)
                 }
+                .padding(.vertical, AnchorSpacing.sm)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .accessibilityElement(children: .combine)
             }
         }
-        .padding(12)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .anchorSurface(.raised)
         .accessibilityIdentifier(AnchorAID.historyReflections)
     }
 
@@ -212,12 +292,13 @@ struct HistoryView: View {
                 .font(AnchorFont.subheadline)
                 .foregroundStyle(AnchorColor.textSecondary)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.vertical, 16)
+                .padding(.vertical, AnchorSpacing.lg)
                 .accessibilityIdentifier(AnchorAID.historyEmpty)
         } else {
-            LazyVStack(alignment: .leading, spacing: 8) {
+            LazyVStack(alignment: .leading, spacing: 0) {
                 ForEach(snapshot.entries) { entry in
                     historyRow(entry)
+                    AnchorHairline()
                 }
             }
         }
@@ -254,26 +335,27 @@ private struct HistoryRowLabel: View {
     var body: some View {
         HStack(alignment: .top, spacing: 12) {
             Image(systemName: entry.systemImage)
-                .frame(width: 28, height: 28)
+                .font(AnchorFont.subheadline)
+                .frame(width: 24, height: 24)
                 .foregroundStyle(AnchorColor.textSecondary)
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
                 Text(entry.title)
-                    .font(AnchorFont.subheadlineEmphasized)
+                    .font(AnchorFont.body)
                     .foregroundStyle(AnchorColor.textPrimary)
                 Text(entry.detail)
-                    .font(AnchorFont.caption)
+                    .font(AnchorFont.footnote)
                     .foregroundStyle(AnchorColor.textSecondary)
             }
             Spacer(minLength: 0)
             Text(entry.date.formatted(.relative(presentation: .named)))
-                .font(AnchorFont.caption)
+                .font(AnchorFont.footnote)
                 .foregroundStyle(AnchorColor.textSecondary)
         }
-        .padding(12)
+        .padding(.vertical, AnchorSpacing.md)
         .frame(maxWidth: .infinity, alignment: .leading)
         .frame(minHeight: 44)
-        .anchorSurface(.raised)
+        .contentShape(Rectangle())
         .accessibilityElement(children: .combine)
         .accessibilityLabel("\(entry.title), \(entry.context.displayName)")
         .accessibilityValue("\(entry.detail), \(entry.date.formatted(.relative(presentation: .named)))")
@@ -357,7 +439,8 @@ struct WorkoutHistoryDetailView: View {
                     }
                 }
             }
-            .padding(16)
+            .padding(.horizontal, AnchorSpacing.xl)
+            .padding(.vertical, AnchorSpacing.sm)
         }
         .background(AnchorScreenBackground())
         .navigationTitle(session.date.formatted(date: .abbreviated, time: .omitted))
@@ -387,7 +470,8 @@ struct PeriodicTaskHistoryDetailView: View {
                     }
                 }
             }
-            .padding(16)
+            .padding(.horizontal, AnchorSpacing.xl)
+            .padding(.vertical, AnchorSpacing.sm)
         }
         .background(AnchorScreenBackground())
         .navigationTitle(title)

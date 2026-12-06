@@ -60,6 +60,7 @@ struct ExerciseHistoryView: View {
         }
         .background(AnchorScreenBackground())
         .navigationTitle(exercise.name)
+        .anchorHeaderOwnsTitle()
         .navigationBarTitleDisplayMode(.inline)
     }
 }

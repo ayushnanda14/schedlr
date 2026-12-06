@@ -6,14 +6,12 @@ struct PeriodicTaskRow: View {
     let onMarkDone: () -> Void
 
     var body: some View {
-        TaskCard(
-            icon: "house",
+        AnchorCheckRow(
             title: task.title,
-            subtitle: subtitle,
-            isComplete: Calendar.current.isDateInToday(task.lastCompletedDate ?? .distantPast),
-            prominence: task.isSeverelyOverdue ? .primary : .standard,
-            isSevere: task.isSeverelyOverdue,
-            action: onMarkDone
+            detail: subtitle,
+            isDone: Calendar.current.isDateInToday(task.lastCompletedDate ?? .distantPast),
+            detailIsAttention: task.isSeverelyOverdue,
+            toggle: onMarkDone
         )
     }
 

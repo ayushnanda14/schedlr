@@ -25,47 +25,52 @@ struct TasksView: View {
     }
 
     var body: some View {
-        Group {
-            if profile?.currentMode == .away {
-                ContentUnavailableView(
-                    "Tasks paused",
-                    systemImage: "airplane",
-                    description: Text("House tasks are paused while you're away. They'll come back when you switch out of Away mode.")
-                )
-            } else if visibleTasks.isEmpty {
-                ContentUnavailableView(
-                    "No tasks for this mode",
-                    systemImage: "checklist",
-                    description: Text("Periodic house tasks show up in Living Alone mode.")
-                )
-            } else {
-                ScrollView {
-                    VStack(alignment: .leading, spacing: 10) {
-                        if let token = undoCoordinator.token {
-                            UndoBanner(message: token.message) {
-                                undoCoordinator.undo(using: store)
-                            }
-                        }
+        ScrollView {
+            VStack(alignment: .leading, spacing: AnchorSpacing.section) {
+                AnchorPageHeader(eyebrow: "Home", title: "House tasks", detail: headerDetail)
+                if let token = undoCoordinator.token {
+                    UndoBanner(message: token.message) {
+                        undoCoordinator.undo(using: store)
+                    }
+                }
+                if profile?.currentMode == .away {
+                    AnchorEmptyState(
+                        systemImage: "airplane",
+                        title: "Paused while you're away",
+                        message: "House tasks come back when you switch out of Away mode."
+                    )
+                } else if visibleTasks.isEmpty {
+                    AnchorEmptyState(
+                        systemImage: "house",
+                        title: "No tasks for this mode",
+                        message: "Recurring house tasks show up in Living Alone mode."
+                    )
+                } else {
+                    VStack(alignment: .leading, spacing: 0) {
                         ForEach(visibleTasks, id: \.persistentModelID) { task in
-                            PeriodicTaskRow(
-                                task: task,
-                                showsDueDate: true
-                            ) {
+                            PeriodicTaskRow(task: task, showsDueDate: true) {
                                 markDone(task)
                             }
+                            AnchorHairline()
                         }
                     }
-                    .padding(.horizontal, 16)
-                    .padding(.top, 8)
-                    .padding(.bottom, 20)
                 }
-                .background(AnchorScreenBackground())
-                .anchorHardScrollEdge(.bottom)
             }
+            .padding(.horizontal, AnchorSpacing.xl)
+            .padding(.top, AnchorSpacing.sm)
+            .padding(.bottom, AnchorSpacing.xl)
         }
         .background(AnchorScreenBackground())
         .navigationTitle("House tasks")
+        .anchorHeaderOwnsTitle()
         .anchorTabRoot()
+    }
+
+    private var headerDetail: String? {
+        let overdue = visibleTasks.filter(\.isOverdue).count
+        guard !visibleTasks.isEmpty else { return nil }
+        if overdue == 0 { return "Nothing overdue" }
+        return overdue == 1 ? "1 overdue" : "\(overdue) overdue"
     }
 
     private func markDone(_ task: PeriodicTask) {

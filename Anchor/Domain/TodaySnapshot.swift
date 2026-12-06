@@ -53,6 +53,8 @@ extension TodayTimelineItem {
 }
 
 /// Short, calm wording for times on Today: "45 min", "1 h", "1 h 30 min".
+/// Same wording as `DurationFormatting.string`, but unclamped: Today shows remaining time,
+/// which can be a minute or two.
 enum TodayFormat {
     static func duration(minutes: Int) -> String {
         let minutes = max(minutes, 0)

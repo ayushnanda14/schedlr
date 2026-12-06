@@ -57,16 +57,18 @@ struct SkincareView: View {
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 14) {
+            VStack(alignment: .leading, spacing: AnchorSpacing.section) {
+                AnchorPageHeader(eyebrow: "Routine", title: "Skincare", detail: "Tonight: \(selectedActive.displayName)")
                 amSection
                 pmSection
             }
-            .padding(.horizontal, 16)
-            .padding(.top, 8)
-            .padding(.bottom, 20)
+            .padding(.horizontal, AnchorSpacing.xl)
+            .padding(.top, AnchorSpacing.sm)
+            .padding(.bottom, AnchorSpacing.xl)
         }
         .background(AnchorScreenBackground())
         .navigationTitle("Skincare")
+        .anchorHeaderOwnsTitle()
         .anchorTabRoot()
         .anchorHardScrollEdge([.bottom])
         .onAppear {
@@ -77,85 +79,102 @@ struct SkincareView: View {
     }
 
     private var amSection: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text("Morning")
-                .font(AnchorFont.section)
-                .foregroundStyle(AnchorColor.textSecondary)
+        VStack(alignment: .leading, spacing: 0) {
+            AnchorSectionHeader(title: "Morning")
             ForEach(morningSteps, id: \.persistentModelID) { step in
+                AnchorHairline()
                 stepToggle(step, highlighted: step.id == highlightedMorningStepID)
             }
+            AnchorHairline()
         }
     }
 
     private var pmSection: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text("Evening")
-                .font(AnchorFont.section)
-                .foregroundStyle(AnchorColor.textSecondary)
+        VStack(alignment: .leading, spacing: 0) {
+            AnchorSectionHeader(title: "Evening")
 
             ForEach(eveningSteps.filter { $0.key == "skincare.pm.cleanser" }, id: \.persistentModelID) { step in
+                AnchorHairline()
                 stepToggle(step, highlighted: step.id == highlightedEveningStepID)
             }
 
-            VStack(alignment: .leading, spacing: 8) {
-                Text("Active")
-                    .font(AnchorFont.subheadlineEmphasized)
+            AnchorHairline()
+            activeRow
+
+            if shouldWarnSpacing {
+                AnchorNotice(
+                    systemImage: "exclamationmark.circle",
+                    message: "Same strong active two nights in a row. Adapalene and benzoyl peroxide usually need spacing while you ramp up.",
+                    tone: .attention
+                )
+            }
+
+            ForEach(eveningSteps.filter { $0.key != "skincare.pm.cleanser" }, id: \.persistentModelID) { step in
+                AnchorHairline()
+                stepToggle(step, highlighted: false)
+            }
+
+            AnchorHairline()
+            Toggle(isOn: Binding(
+                get: { tonightLog?.irritationFlag ?? false },
+                set: { newValue in
+                    store.upsertSkincareNightLog { log in
+                        log.irritationFlag = newValue
+                    }
+                }
+            )) {
+                Text("Irritation today")
+                    .font(AnchorFont.body)
                     .foregroundStyle(AnchorColor.textPrimary)
+            }
+            .tint(AnchorColor.accentStrong)
+            .padding(.vertical, AnchorSpacing.sm)
+            .frame(minHeight: 44)
+            AnchorHairline()
+        }
+    }
+
+    private var activeRow: some View {
+        HStack(alignment: .center, spacing: AnchorSpacing.md) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text("Active")
+                    .font(AnchorFont.body)
+                    .foregroundStyle(AnchorColor.textPrimary)
+                Text("Suggested tonight: \(recommendedActive.displayName)")
+                    .font(AnchorFont.footnote)
+                    .foregroundStyle(AnchorColor.textSecondary)
+            }
+            Spacer(minLength: AnchorSpacing.sm)
+            Menu {
                 Picker("Active", selection: activeBinding) {
                     ForEach(SkincareActive.allCases) { active in
                         Text(active.displayName).tag(active)
                     }
                 }
-                .pickerStyle(.menu)
-
-                Text("Suggested tonight: \(recommendedActive.displayName)")
-                    .font(AnchorFont.caption)
-                    .foregroundStyle(AnchorColor.textSecondary)
-
-                if shouldWarnSpacing {
-                    Text("Same strong active two nights in a row. Adapalene and benzoyl peroxide usually need spacing while you ramp up.")
+            } label: {
+                HStack(spacing: 4) {
+                    Text(selectedActive.displayName)
+                    Image(systemName: "chevron.up.chevron.down")
                         .font(AnchorFont.caption)
-                        .foregroundStyle(AnchorColor.attention)
+                        .accessibilityHidden(true)
                 }
             }
-            .padding(12)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(AnchorColor.surface)
-            .overlay(
-                RoundedRectangle(cornerRadius: AnchorRadius.surface, style: .continuous)
-                    .strokeBorder(AnchorColor.border, lineWidth: 1)
-            )
-            .clipShape(RoundedRectangle(cornerRadius: AnchorRadius.surface, style: .continuous))
-
-            ForEach(eveningSteps.filter { $0.key != "skincare.pm.cleanser" }, id: \.persistentModelID) { step in
-                stepToggle(step, highlighted: false)
-            }
-
-            Toggle(
-                "Irritation today",
-                isOn: Binding(
-                    get: { tonightLog?.irritationFlag ?? false },
-                    set: { newValue in
-                        store.upsertSkincareNightLog { log in
-                            log.irritationFlag = newValue
-                        }
-                    }
-                )
-            )
-            .tint(AnchorColor.accentStrong)
-            .padding(12)
-            .background(AnchorColor.surface)
-            .overlay(
-                RoundedRectangle(cornerRadius: AnchorRadius.surface, style: .continuous)
-                    .strokeBorder(AnchorColor.border, lineWidth: 1)
-            )
-            .clipShape(RoundedRectangle(cornerRadius: AnchorRadius.surface, style: .continuous))
+            .buttonStyle(.anchorQuiet)
+            .accessibilityLabel("Active")
+            .accessibilityValue(selectedActive.displayName)
         }
+        .padding(.vertical, AnchorSpacing.sm)
+        .frame(minHeight: 44)
     }
 
+    /// The next unfinished step carries a quiet "Next" marker instead of a highlighted border.
     private func stepToggle(_ step: RoutineStep, highlighted: Bool) -> some View {
         let complete = store.isRoutineStepCompleteToday(stepID: step.id)
-        return Button {
+        return AnchorCheckRow(
+            title: step.title,
+            trailing: (highlighted && !complete) ? "Next" : nil,
+            isDone: complete
+        ) {
             store.toggleRoutineStep(stepID: step.id)
             if !complete, step.category == .skincarePM, tonightLog == nil {
                 store.upsertSkincareNightLog { log in
@@ -165,49 +184,7 @@ struct SkincareView: View {
                 }
             }
             syncTodayChecklist()
-        } label: {
-            HStack(spacing: 12) {
-                Image(systemName: skincareIcon(for: step.title))
-                    .font(AnchorFont.body)
-                    .foregroundStyle((highlighted && !complete) ? AnchorColor.accentStrong : AnchorColor.textSecondary)
-                    .frame(width: 28, height: 28)
-
-                Text(step.title)
-                    .font(AnchorFont.bodyEmphasized)
-                    .foregroundStyle(AnchorColor.textPrimary)
-                    .strikethrough(complete)
-                    .multilineTextAlignment(.leading)
-
-                Spacer(minLength: 0)
-
-                Image(systemName: complete ? "checkmark.circle.fill" : "circle")
-                    .font(.title3)
-                    .foregroundStyle(complete ? AnchorColor.accentStrong : AnchorColor.textSecondary)
-                    .accessibilityHidden(true)
-            }
-            .padding(10)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .frame(minHeight: 44)
-            .background(AnchorColor.surface)
-            .overlay(
-                RoundedRectangle(cornerRadius: AnchorRadius.surface, style: .continuous)
-                    .strokeBorder(
-                        (highlighted && !complete) ? AnchorColor.accentStrong : AnchorColor.border,
-                        lineWidth: 1
-                    )
-            )
-            .clipShape(RoundedRectangle(cornerRadius: AnchorRadius.surface, style: .continuous))
         }
-        .buttonStyle(.plain)
-        .accessibilityLabel(step.title)
-        .accessibilityValue(complete ? "Complete" : "Not complete")
-        .accessibilityHint(complete ? "Marks as not done" : "Marks as done")
-    }
-
-    private func skincareIcon(for title: String) -> String {
-        if title.localizedCaseInsensitiveContains("vitamin") { return "sparkle" }
-        if title.localizedCaseInsensitiveContains("sunscreen") { return "sun.max" }
-        return "drop"
     }
 
     private var activeBinding: Binding<SkincareActive> {

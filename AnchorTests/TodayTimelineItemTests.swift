@@ -61,3 +61,44 @@ final class TodayGlanceTests: XCTestCase {
         XCTAssertEqual(item.durationMinutes, 90)
     }
 }
+
+final class WeightTrendTests: XCTestCase {
+    private let calendar = Calendar(identifier: .gregorian)
+
+    private func day(_ offset: Int) -> Date {
+        calendar.date(byAdding: .day, value: offset, to: Date(timeIntervalSince1970: 1_800_000_000))!
+    }
+
+    func testEmptyHasNoLatestOrChange() {
+        let trend = WeightTrend(points: [], calendar: calendar)
+        XCTAssertNil(trend.latest)
+        XCTAssertNil(trend.changeText)
+    }
+
+    func testChangeComparesAgainstLastWeighInOutsideWindow() {
+        let trend = WeightTrend(points: [
+            .init(date: day(-40), kg: 86.0),
+            .init(date: day(-30), kg: 85.5),
+            .init(date: day(-7), kg: 85.0),
+            .init(date: day(0), kg: 84.3)
+        ], windowDays: 28, calendar: calendar)
+        XCTAssertEqual(trend.latest?.kg, 84.3)
+        XCTAssertEqual(trend.comparedTo, day(-30))
+        XCTAssertEqual(trend.changeText, "\u{2212}1.2 kg")
+    }
+
+    func testNoChangeWhenEverythingIsRecent() {
+        let trend = WeightTrend(points: [
+            .init(date: day(-3), kg: 85.0),
+            .init(date: day(0), kg: 85.4)
+        ], calendar: calendar)
+        XCTAssertNil(trend.change)
+    }
+
+    func testGainAndFlatWording() {
+        let gain = WeightTrend(points: [.init(date: day(-30), kg: 80), .init(date: day(0), kg: 80.44)], calendar: calendar)
+        XCTAssertEqual(gain.changeText, "+0.4 kg")
+        let flat = WeightTrend(points: [.init(date: day(-30), kg: 80), .init(date: day(0), kg: 80.02)], calendar: calendar)
+        XCTAssertEqual(flat.changeText, "No change")
+    }
+}

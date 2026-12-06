@@ -145,6 +145,8 @@ struct AnchorCheckRow: View {
     /// Quiet trailing context, such as a streak length.
     var trailing: String?
     var isDone: Bool
+    /// Whether an unfinished item's detail reads as attention (due, overdue) or quiet context.
+    var detailIsAttention = true
     var toggle: () -> Void
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -174,7 +176,7 @@ struct AnchorCheckRow: View {
                     if let detail {
                         Text(detail)
                             .font(AnchorFont.footnote)
-                            .foregroundStyle(isDone ? AnchorColor.textSecondary : AnchorColor.attention)
+                            .foregroundStyle(isDone || !detailIsAttention ? AnchorColor.textSecondary : AnchorColor.attention)
                     }
                 }
                 Spacer(minLength: 0)
@@ -533,6 +535,21 @@ struct AnchorPageHeader<Accessory: View>: View {
             accessory()
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+extension View {
+    /// For screens whose `AnchorPageHeader` repeats the navigation title: hides the small
+    /// centred bar title so the name isn't shown twice. `navigationTitle` still names the
+    /// screen for VoiceOver and the back button.
+    func anchorHeaderOwnsTitle() -> some View {
+        toolbar {
+            ToolbarItem(placement: .principal) {
+                Color.clear
+                    .frame(width: 1, height: 1)
+                    .accessibilityHidden(true)
+            }
+        }
     }
 }
 

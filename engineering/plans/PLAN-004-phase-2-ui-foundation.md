@@ -284,6 +284,43 @@ This phase changes **appearance, layout and navigation only**. Data and behavior
   - **Validation:** tests 173, 1 skipped, 2 failures (TD-012 only). Checked in the simulator in light mode only (rest day, Upper A selected). No sets were logged.
   - **Remaining in step 6:** House tasks (`TasksView`, `PeriodicTaskRow`, `TaskCard`), Skincare, Nutrition (plus the weight-trend split), Progress (History, Insights), Settings and Notifications, onboarding, capture and the schedule editor, suggestion sheets, `StoreUnavailableView`.
 
+- 2026-12-06, step 6, area 2 (Plan routines and Progress):
+  - **Kit:**
+    - `AnchorCheckRow` gains `detailIsAttention`; it defaults to the old behaviour.
+    - `anchorHeaderOwnsTitle()` hides the small bar title when the page header repeats it. The title stays for VoiceOver and the back button.
+    - `TaskCard` is removed. Its last two users, house tasks and the protein row, now use `AnchorCheckRow`.
+    - `ChecklistIcon` was unused and is removed with it.
+  - **House tasks:**
+    - A page header with an overdue count, and rows between hairlines.
+    - Empty and Away states use `AnchorEmptyState`.
+    - The detail is ochre only when a task is severely overdue, as before.
+  - **Skincare:**
+    - Morning and Evening sections with check rows. The next step carries a quiet "Next" instead of a highlighted border.
+    - The active choice is a row with a quiet menu, and the spacing warning is an attention notice.
+    - Irritation is a plain toggle row.
+  - **Nutrition:**
+    - Targets are an `AnchorMetricStrip`, followed by the protein check row and a Weigh-in section.
+    - The weigh-in shows the last logged date and weight.
+  - **Weight trend split (deferred from step 4):**
+    - The chart moved from Nutrition to Progress.
+    - Progress opens with glance figures: Weight (latest, plus the change over 4 weeks) and Active days (12 weeks).
+    - Tapping them opens a Weight sheet with the chart, the weigh-ins and a short explanation.
+    - The new `WeightTrend` (Domain) is covered by 4 tests.
+  - **History / Progress:** cards removed. Sections sit under tracked headers, and history rows sit between hairlines.
+  - **Duplicate code:** `TodayFormat.duration` repeats `DurationFormatting.string` but without its 5-minute clamp, so both are kept. A comment explains why.
+  - **Logic:** no model or store logic changed.
+  - **Validation:**
+    - Tests: 177, 1 skipped, 2 failures (TD-012 only).
+    - Checked in the simulator, light mode:
+      - Skincare, Nutrition and Progress.
+      - The Weight sheet, empty state only.
+      - The House tasks empty state.
+  - **Not checked:**
+    - House task rows (they need Living Alone mode).
+    - The weight chart (it needs two or more weigh-ins; simulator data has none).
+    - Dark mode and large text for these screens (step 8 QA).
+  - **Seen, not changed:** Nutrition's field shows the profile weight (85.0), but Progress shows "–" until a weigh-in is logged. Profile weight isn't a weigh-in, so the glance doesn't invent one.
+
 ## Outcome
 
 _(filled at Done)_
