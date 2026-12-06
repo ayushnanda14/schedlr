@@ -12,21 +12,21 @@ struct ScheduleChangePreview: View {
             List {
                 Section {
                     Text(proposal.reason)
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
+                        .font(AnchorFont.subheadline)
+                        .foregroundStyle(AnchorColor.textSecondary)
                         .listRowBackground(Color.clear)
                 }
-                Section("Changes") {
+                AnchorFormSection("Changes") {
                     ForEach(proposal.changes) { change in
                         VStack(alignment: .leading, spacing: 4) {
                             Text(change.title)
-                                .font(.subheadline.weight(.medium))
+                                .font(AnchorFont.subheadlineEmphasized)
                             Text("\(rangeLabel(change.beforeStartAt, change.beforeEndAt)) → \(afterLabel(change))")
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
+                                .font(AnchorFont.footnote)
+                                .foregroundStyle(AnchorColor.textSecondary)
                             Text(change.kind == .deferred ? "Move to tomorrow" : "Move later today")
-                                .font(.caption2)
-                                .foregroundStyle(.secondary)
+                                .font(AnchorFont.micro)
+                                .foregroundStyle(AnchorColor.textSecondary)
                         }
                         .accessibilityElement(children: .combine)
                     }

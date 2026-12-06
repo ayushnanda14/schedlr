@@ -47,8 +47,8 @@ struct QuickCaptureSheet: View {
 
                         if let errorMessage {
                             Text(errorMessage)
-                                .font(.footnote)
-                                .foregroundStyle(.secondary)
+                                .font(AnchorFont.footnote)
+                                .foregroundStyle(AnchorColor.textSecondary)
                         }
 
                         if let draft {
@@ -59,8 +59,8 @@ struct QuickCaptureSheet: View {
                             }
                         } else if !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                             Text("Add a title to save this.")
-                                .font(.footnote)
-                                .foregroundStyle(.secondary)
+                                .font(AnchorFont.footnote)
+                                .foregroundStyle(AnchorColor.textSecondary)
                         }
                     }
                     .padding()
@@ -115,14 +115,14 @@ struct QuickCaptureSheet: View {
                                 dismissKeyboard()
                                 save(intent: .commitment)
                             }
-                            .buttonStyle(.bordered)
+                            .buttonStyle(AnchorButtonStyle(kind: .primary, fullWidth: true))
                             .disabled(draft.title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                             .accessibilityIdentifier("capture.saveCommitment")
                             Button("Save as task") {
                                 dismissKeyboard()
                                 save(intent: .flexibleTask)
                             }
-                            .buttonStyle(.bordered)
+                            .buttonStyle(AnchorButtonStyle(kind: .secondary, fullWidth: true))
                             .disabled(draft.title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                             .accessibilityIdentifier("capture.saveTask")
                         }
@@ -131,17 +131,23 @@ struct QuickCaptureSheet: View {
                         dismissKeyboard()
                         showingDetails.toggle()
                     }
-                    .font(.subheadline)
+                    .buttonStyle(.anchorQuiet)
                     .disabled(draft == nil)
                     .accessibilityIdentifier("capture.editDetails")
                 }
-                .padding()
+                .padding(.horizontal, AnchorSpacing.xl)
+                .padding(.vertical, AnchorSpacing.md)
                 .frame(maxWidth: .infinity)
-                .background(.ultraThinMaterial)
+                .background(alignment: .top) {
+                    AnchorColor.background
+                        .overlay(alignment: .top) { AnchorHairline() }
+                        .ignoresSafeArea()
+                }
             }
         }
         .presentationDetents([.medium, .large])
         .presentationDragIndicator(.visible)
+        .presentationBackground(AnchorColor.background)
         .onAppear {
             reinterpret(text)
             focus = .text
@@ -158,15 +164,15 @@ struct QuickCaptureSheet: View {
     private var exceptionPresets: some View {
         VStack(alignment: .leading, spacing: 8) {
             Text("Add an exception")
-                .font(.caption)
-                .foregroundStyle(.secondary)
+                .font(AnchorFont.caption)
+                .foregroundStyle(AnchorColor.textSecondary)
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 8) {
                     ForEach(DayExceptionPreset.all) { preset in
                         Button(preset.kind.displayName) {
                             applyExceptionPreset(preset)
                         }
-                        .font(.caption)
+                        .font(AnchorFont.caption)
                         .padding(.horizontal, 10)
                         .padding(.vertical, 6)
                         .anchorChoiceChip(selected: draft?.exceptionKind == preset.kind)
@@ -213,16 +219,16 @@ struct QuickCaptureSheet: View {
     private func chipRow(_ draft: CaptureDraft) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             Text("Anchor understood")
-                .font(.caption)
-                .foregroundStyle(.secondary)
+                .font(AnchorFont.caption)
+                .foregroundStyle(AnchorColor.textSecondary)
             FlowChips(items: chips(for: draft)) { chip in
                 dismissKeyboard()
                 showingDetails = true
                 _ = chip
             }
             Text("Inferred details stay visible so you can change them before saving.")
-                .font(.caption)
-                .foregroundStyle(.secondary)
+                .font(AnchorFont.caption)
+                .foregroundStyle(AnchorColor.textSecondary)
         }
     }
 
@@ -251,11 +257,11 @@ struct QuickCaptureSheet: View {
                 }
             } else {
                 Text("This occupies time today. It does not change your routine mode.")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+                    .font(AnchorFont.caption)
+                    .foregroundStyle(AnchorColor.textSecondary)
             }
         }
-        .font(.subheadline)
+        .font(AnchorFont.subheadline)
     }
 
     private func chips(for draft: CaptureDraft) -> [CaptureChip] {
@@ -464,11 +470,11 @@ private struct FlowChips: View {
                         Text(item.label)
                         if item.inferred {
                             Text("inferred")
-                                .font(.caption2)
-                                .foregroundStyle(.secondary)
+                                .font(AnchorFont.micro)
+                                .foregroundStyle(AnchorColor.textSecondary)
                         }
                     }
-                    .font(.caption)
+                    .font(AnchorFont.caption)
                     .padding(.horizontal, 10)
                     .padding(.vertical, 6)
                     .background(item.inferred ? AnchorColor.accentSoft : AnchorColor.surfaceMuted)

@@ -8,7 +8,7 @@ struct OnboardingView: View {
 
     var body: some View {
         NavigationStack {
-            VStack(alignment: .leading, spacing: 24) {
+            VStack(alignment: .leading, spacing: AnchorSpacing.section) {
                 VStack(alignment: .leading, spacing: 10) {
                     Text("Welcome to Anchor")
                         .font(AnchorFont.display)
@@ -18,12 +18,10 @@ struct OnboardingView: View {
                         .foregroundStyle(AnchorColor.textSecondary)
                 }
 
-                VStack(alignment: .leading, spacing: 16) {
-                    Text("About you")
-                        .font(AnchorFont.section)
-                        .foregroundStyle(AnchorColor.textPrimary)
+                VStack(alignment: .leading, spacing: AnchorSpacing.md) {
+                    AnchorSectionHeader(title: "About you")
                     Stepper("Age: \(age)", value: $age, in: 16...80)
-                        .font(AnchorFont.bodyEmphasized)
+                        .font(AnchorFont.body)
                     Picker("Sex", selection: $sex) {
                         ForEach(Sex.allCases) { option in
                             Text(option.displayName).tag(option)
@@ -32,24 +30,21 @@ struct OnboardingView: View {
                     .pickerStyle(.segmented)
                     .labelsHidden()
                     .accessibilityLabel("Sex")
+                    Text("Weight defaults to 85 kg and height to 179 cm. You can change these later in Settings.")
+                        .font(AnchorFont.footnote)
+                        .foregroundStyle(AnchorColor.textSecondary)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
-                .padding(16)
-                .anchorSurface(.raised)
 
-                Text("Weight defaults to 85 kg and height to 179 cm. You can change these later in Settings.")
-                    .font(AnchorFont.caption)
-                    .foregroundStyle(AnchorColor.textSecondary)
 
                 Spacer()
 
                 Button("Continue") {
                     onComplete(age, sex)
                 }
-                .font(AnchorFont.bodyEmphasized)
-                .frame(maxWidth: .infinity, minHeight: 52)
-                .buttonStyle(.bordered)
+                .buttonStyle(AnchorButtonStyle(kind: .primary, fullWidth: true))
             }
-            .padding(24)
+            .padding(AnchorSpacing.xl)
             .background(AnchorScreenBackground())
             .navigationBarTitleDisplayMode(.inline)
         }

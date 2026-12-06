@@ -8,7 +8,7 @@ struct StoreUnavailableView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: AnchorSpacing.md) {
                 Image(systemName: "externaldrive.badge.exclamationmark")
-                    .font(.system(size: 40))
+                    .font(.system(size: 28, weight: .light))
                     .foregroundStyle(AnchorColor.attention)
                     .accessibilityHidden(true)
 
@@ -30,7 +30,7 @@ struct StoreUnavailableView: View {
                     .foregroundStyle(AnchorColor.textSecondary)
                     .textSelection(.enabled)
             }
-            .padding(AnchorSpacing.lg)
+            .padding(AnchorSpacing.xl)
             .frame(maxWidth: .infinity, alignment: .leading)
         }
         .background(AnchorColor.background.ignoresSafeArea())

@@ -17,7 +17,7 @@ struct DurationPicker: View {
                             minutes = preset
                         } label: {
                             Text(DurationFormatting.string(preset))
-                                .font(.caption)
+                                .font(AnchorFont.caption)
                                 .padding(.horizontal, 10)
                                 .padding(.vertical, 6)
                                 .anchorChoiceChip(selected: minutes == preset)
@@ -32,7 +32,7 @@ struct DurationPicker: View {
                 Stepper("\(hours) h", value: hoursBinding, in: 0...18)
                 Stepper("\(minutePart) min", value: minutePartBinding, in: 0...55, step: 5)
             }
-            .font(.subheadline)
+            .font(AnchorFont.subheadline)
         }
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Duration")

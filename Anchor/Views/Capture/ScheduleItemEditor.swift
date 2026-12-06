@@ -45,7 +45,7 @@ struct ScheduleItemEditor: View {
 
     var body: some View {
         NavigationStack {
-            Form {
+            AnchorForm {
                 Section {
                     TextField("Title", text: $title)
                         .focused($titleFocused)
@@ -67,8 +67,8 @@ struct ScheduleItemEditor: View {
                 if let errorMessage {
                     Section {
                         Text(errorMessage)
-                            .font(.footnote)
-                            .foregroundStyle(.secondary)
+                            .font(AnchorFont.footnote)
+                            .foregroundStyle(AnchorColor.textSecondary)
                     }
                 }
                 Section {

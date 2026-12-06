@@ -29,17 +29,17 @@ struct SuggestionEditSheet: View {
 
     var body: some View {
         NavigationStack {
-            Form {
+            AnchorForm {
                 Section {
                     Text(suggestion.reason)
                     Text(suggestion.confidenceCopy)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
+                        .font(AnchorFont.footnote)
+                        .foregroundStyle(AnchorColor.textSecondary)
                 }
 
                 switch suggestion.editTarget {
                 case .gymReminderTime:
-                    Section("Gym reminder") {
+                    AnchorFormSection("Gym reminder") {
                         Stepper(
                             "\(gymHour):00",
                             value: $gymHour,
@@ -48,7 +48,7 @@ struct SuggestionEditSheet: View {
                         .accessibilityIdentifier("evidence.edit.gymHour")
                     }
                 case .notificationSettings:
-                    Section("Snooze") {
+                    AnchorFormSection("Snooze") {
                         Stepper(
                             "\(snoozeMinutes) minutes",
                             value: $snoozeMinutes,
@@ -60,8 +60,8 @@ struct SuggestionEditSheet: View {
                 case .insightsOnly:
                     Section {
                         Text("This stays a preference. Anchor will not move evenings on its own.")
-                            .font(.subheadline)
-                            .foregroundStyle(.secondary)
+                            .font(AnchorFont.subheadline)
+                            .foregroundStyle(AnchorColor.textSecondary)
                     }
                 }
             }

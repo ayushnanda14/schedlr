@@ -333,6 +333,22 @@ This phase changes **appearance, layout and navigation only**. Data and behavior
     - Settings checked in the simulator, light mode.
     - Notifications and Insights not checked by screenshot (step 8 QA).
 
+- 2026-12-06, step 6, area 4 (sheets, onboarding, store screen):
+  - **Forms:** the schedule item editor, the schedule change preview and the suggestion edit sheet use `AnchorForm` and `AnchorFormSection`.
+  - **Quick capture:**
+    - The sheet sits on the warm page background.
+    - The action bar is a hairline over the page instead of material.
+    - "Save as commitment" is primary (ink), "Save as task" is secondary, and "Edit details" is quiet.
+    - System fonts are replaced with Lato tokens.
+  - **Onboarding:** no card, a tracked "About you" label, and a full-width ink Continue.
+  - **Store unavailable:** a lighter icon and page padding. The copy and the no-reset promise (ADR-001) are unchanged.
+  - **Logic:** none changed.
+  - **Validation:**
+    - Tests: 177, 1 skipped, 2 failures (TD-012 only).
+    - Quick capture checked in the simulator, empty and with a parsed draft; it was cancelled, nothing saved.
+    - Not checked by screenshot: onboarding (needs a fresh profile), the editor, the preview, the suggestion sheets, and the store screen (step 8 QA).
+  - **Step 6 is complete.** `anchorSurface` is still used by `CompactGymLogger` when `showsChrome` is true. Today passes false, so no screen shows a card any more. The helper stays until step 8 confirms nothing needs it.
+
 ## Outcome
 
 _(filled at Done)_
