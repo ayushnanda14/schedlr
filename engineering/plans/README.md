@@ -48,3 +48,4 @@ A plan is not approval. "Approved" requires an explicit yes from the user. Appro
 | [PLAN-008](PLAN-008-phase-6-execution-intelligence.md) | Phase 6: execution intelligence (four local patterns, one reversible suggestion at a time; schema V5 for the switches) | Implemented (M1–M3); merged to local `main` (device checks pending) | ADR-001 (V5) | — |
 | [PLAN-009](PLAN-009-hardening.md) | Hardening: date-proof tests, AX5 text, README, one-time backfill, injectable dates, soft-delete reads | Done; committed on local `main` | — | — |
 | [PLAN-010](PLAN-010-going-to-bed.md) | "Going to bed" in the app: logs bedtime, skips that night's cue, History vs usual | Done; committed on local `main` | — | — |
+| [PLAN-011](PLAN-011-measure-before-paying.md) | Measure before paying: Teams-notification spike on the work PC decides whether Phase 5b needs the paid Apple account | Approved; spike running on your PC | — | — |

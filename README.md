@@ -66,6 +66,8 @@ Anchor/
 AnchorTests/    Unit tests, including migration fixtures
 AnchorUITests/  UI tests
 docs/           Product context, design system, UI patterns
+companion/      Windows-side spikes (research only, not part of the app)
+scripts/        Helper scripts (SideStore IPA)
 engineering/    Architecture, decisions (ADRs), plans, changes, debt register
 project.yml     XcodeGen spec
 ```
