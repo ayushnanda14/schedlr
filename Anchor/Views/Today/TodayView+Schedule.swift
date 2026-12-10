@@ -79,8 +79,8 @@ extension TodayView {
                 pause: { isPaused ? resume(item: item) : pause(item) }
             ) {
                 if canComplete {
-                    Button("Add 30 min") { extend(item, by: 30) }
-                    Button("Done for now") { doneForNow(item) }
+                    Button("Add 30 min") { Haptics.light(); extend(item, by: 30) }
+                    Button("Done for now") { Haptics.light(); doneForNow(item) }
                 }
                 Button("Edit or move…") { editingItem = item }
                 if item.kind != .buffer {

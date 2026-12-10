@@ -144,6 +144,35 @@ struct AnchorDisclosure: View {
     }
 }
 
+/// The round check shared by `AnchorCheckRow` and `AnchorCompleteButton`: the check scales in
+/// from 0.6 and the fill fades; un-checking only fades. Reduce Motion: no movement at all.
+private struct AnchorCheckMark: View {
+    var isDone: Bool
+    var diameter: CGFloat
+    var checkSize: CGFloat
+    /// Whether done fills the circle (check in ink) or only tints the ring (check in sage).
+    var filled: Bool
+
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        ZStack {
+            Circle()
+                .strokeBorder(isDone ? AnchorColor.accentStrong : AnchorColor.textSecondary.opacity(0.6), lineWidth: 1)
+                .background(Circle().fill(filled && isDone ? AnchorColor.accentStrong : .clear))
+                .animation(AnchorMotion.fade(reduceMotion), value: isDone)
+            if isDone {
+                Image(systemName: "checkmark")
+                    .font(.system(size: checkSize, weight: .semibold))
+                    .foregroundStyle(filled ? AnchorColor.onInk : AnchorColor.accentStrong)
+                    .transition(.asymmetric(insertion: .scale(scale: 0.6).combined(with: .opacity), removal: .opacity))
+            }
+        }
+        .frame(width: diameter, height: diameter)
+        .animation(isDone ? AnchorMotion.snappy(reduceMotion) : AnchorMotion.fade(reduceMotion), value: isDone)
+    }
+}
+
 /// A checklist row: a thin round check on the leading edge that toggles the item.
 struct AnchorCheckRow: View {
     var title: String
@@ -155,26 +184,14 @@ struct AnchorCheckRow: View {
     var detailIsAttention = true
     var toggle: () -> Void
 
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-
     var body: some View {
         Button {
-            Haptics.light()
-            withAnimation(AnchorMotion.fade(reduceMotion)) { toggle() }
+            if isDone { Haptics.light() } else { Haptics.success() }
+            toggle()
         } label: {
             HStack(alignment: .center, spacing: AnchorSpacing.md) {
-                ZStack {
-                    Circle()
-                        .strokeBorder(isDone ? AnchorColor.accentStrong : AnchorColor.textSecondary.opacity(0.6), lineWidth: 1)
-                    if isDone {
-                        Image(systemName: "checkmark")
-                            .font(.system(size: 11, weight: .semibold))
-                            .foregroundStyle(AnchorColor.accentStrong)
-                            .transition(.opacity)
-                    }
-                }
-                .frame(width: 22, height: 22)
-                .accessibilityHidden(true)
+                AnchorCheckMark(isDone: isDone, diameter: 22, checkSize: 11, filled: false)
+                    .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(title)
                         .font(AnchorFont.body)
@@ -388,7 +405,7 @@ struct AnchorNowActions<MoreMenu: View>: View {
     var body: some View {
         VStack(alignment: .leading, spacing: AnchorSpacing.sm) {
             if canComplete {
-                Button(primaryTitle, action: done)
+                Button(primaryTitle) { Haptics.success(); done() }
                     .buttonStyle(AnchorButtonStyle(kind: .primary, fullWidth: true))
                     .accessibilityLabel(primaryTitle == "Done" ? "Mark this block done" : primaryTitle)
                     .accessibilityIdentifier("\(identifierPrefix).done")
@@ -404,12 +421,12 @@ struct AnchorNowActions<MoreMenu: View>: View {
     @ViewBuilder
     private var quietButtons: some View {
         if canComplete {
-            Button("+15 min", action: add15)
+            Button("+15 min") { Haptics.light(); add15() }
                 .buttonStyle(AnchorButtonStyle(kind: .secondary, fullWidth: true))
                 .accessibilityLabel("Add 15 minutes")
                 .accessibilityInputLabels(["+15 min", "Add 15 minutes"])
                 .accessibilityIdentifier("\(identifierPrefix).add15")
-            Button(isPaused ? "Resume" : "Pause", action: pause)
+            Button(isPaused ? "Resume" : "Pause") { Haptics.light(); pause() }
                 .buttonStyle(AnchorButtonStyle(kind: .secondary, fullWidth: true))
                 .accessibilityLabel(isPaused ? "Resume" : "Pause this block")
                 .accessibilityIdentifier("\(identifierPrefix).pause")
@@ -432,26 +449,13 @@ struct AnchorCompleteButton: View {
     var isDone: Bool
     var action: () -> Void
 
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-
     var body: some View {
         Button {
-            Haptics.light()
-            withAnimation(AnchorMotion.fade(reduceMotion)) { action() }
+            if isDone { Haptics.light() } else { Haptics.success() }
+            action()
         } label: {
-            ZStack {
-                Circle()
-                    .strokeBorder(isDone ? AnchorColor.accentStrong : AnchorColor.textSecondary.opacity(0.6), lineWidth: 1)
-                    .background(Circle().fill(isDone ? AnchorColor.accentStrong : .clear))
-                    .frame(width: 28, height: 28)
-                if isDone {
-                    Image(systemName: "checkmark")
-                        .font(.system(size: 13, weight: .semibold))
-                        .foregroundStyle(AnchorColor.onInk)
-                        .transition(.opacity)
-                }
-            }
-            .frame(width: 44, height: 44)
+            AnchorCheckMark(isDone: isDone, diameter: 28, checkSize: 13, filled: true)
+                .frame(width: 44, height: 44)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -465,6 +469,8 @@ struct AnchorCompleteButton: View {
 struct AnchorProgressLine: View {
     var value: Double
 
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
     private var clamped: Double { min(max(value, 0), 1) }
 
     var body: some View {
@@ -473,6 +479,7 @@ struct AnchorProgressLine: View {
                 Rectangle().fill(AnchorColor.border)
                 Rectangle().fill(AnchorColor.accent).frame(width: proxy.size.width * clamped)
             }
+            .animation(AnchorMotion.snappy(reduceMotion), value: clamped)
         }
         .frame(height: 2)
         .accessibilityElement()
@@ -578,6 +585,8 @@ struct AnchorMetric: View {
     var context: String?
     var contextTone: AnchorNotice.Tone = .neutral
 
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
     var body: some View {
         VStack(alignment: .leading, spacing: AnchorSpacing.xs) {
             Text(label)
@@ -591,6 +600,8 @@ struct AnchorMetric: View {
                     .foregroundStyle(AnchorColor.textPrimary)
                     .lineLimit(1)
                     .minimumScaleFactor(0.6)
+                    .contentTransition(.numericText())
+                    .animation(AnchorMotion.fade(reduceMotion), value: value)
                 if let unit {
                     Text(unit)
                         .font(AnchorFont.subheadline)

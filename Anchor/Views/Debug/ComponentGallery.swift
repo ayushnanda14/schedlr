@@ -24,7 +24,7 @@ struct ComponentGallery: View {
             case .today: return "Today"
             case .stats: return "Stats"
             case .copy: return "Copy"
-            case .todayProposed: return "Today, proposed"
+            case .todayProposed: return "Proposed"
             }
         }
     }
@@ -33,6 +33,9 @@ struct ComponentGallery: View {
     @State var showDetail = false
     @State private var checks: Set<String> = ["Vitamins"]
     @State private var completed: Set<String> = []
+    @State private var motionChecked = false
+    @State private var motionProgress = 0.3
+    @State private var motionCount = 3
 
     var body: some View {
         ScrollView {
@@ -301,6 +304,26 @@ struct ComponentGallery: View {
                 AnchorMetric(label: "Weight", value: "72.4", unit: "kg", context: "−0.3 this week")
                 AnchorMetric(label: "Workouts", value: "3", unit: "this week", context: "1 skipped", contextTone: .attention)
             }
+
+            motionSection
+        }
+    }
+
+    /// PLAN-018 step 5: the completion motion, to try by hand or record.
+    private var motionSection: some View {
+        VStack(alignment: .leading, spacing: AnchorSpacing.md) {
+            AnchorSectionHeader(title: "Motion")
+            AnchorCheckRow(title: "Check row", isDone: motionChecked) { motionChecked.toggle() }
+                .accessibilityIdentifier("gallery.motion.check")
+            AnchorProgressLine(value: motionProgress)
+            Button("+10%") { motionProgress = motionProgress >= 1 ? 0 : motionProgress + 0.1 }
+                .buttonStyle(.anchorSecondary)
+                .accessibilityIdentifier("gallery.motion.progress")
+            AnchorMetric(label: "Count", value: "\(motionCount)")
+                .accessibilityIdentifier("gallery.motion.metric")
+            Button("+1") { motionCount += 1 }
+                .buttonStyle(.anchorSecondary)
+                .accessibilityIdentifier("gallery.motion.increment")
         }
     }
 

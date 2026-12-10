@@ -258,6 +258,26 @@ final class AnchorUITests: XCTestCase {
         waitForExpectations(timeout: 5)
     }
 
+    func testGalleryMotionControlsStillChangeState() {
+        app.terminate()
+        app.launchArguments = ["-ui-testing", "-anchor-gallery", "3"]
+        app.launch()
+
+        let check = app.buttons["gallery.motion.check"]
+        XCTAssertTrue(check.waitForExistence(timeout: 10))
+        XCTAssertEqual(check.value as? String, "Not done")
+        check.tap()
+        expectation(for: NSPredicate(format: "value == %@", "Done"), evaluatedWith: check)
+        waitForExpectations(timeout: 5)
+
+        let metric = app.descendants(matching: .any)["gallery.motion.metric"]
+        XCTAssertTrue(metric.waitForExistence(timeout: 5))
+        XCTAssertTrue(metric.label.contains("3"))
+        app.buttons["gallery.motion.increment"].tap()
+        expectation(for: NSPredicate(format: "label CONTAINS %@", "4"), evaluatedWith: metric)
+        waitForExpectations(timeout: 5)
+    }
+
     // MARK: - One-tap Today (PLAN-018)
 
     func testAddFifteenMinutesDirectlyOnTheNowCard() {

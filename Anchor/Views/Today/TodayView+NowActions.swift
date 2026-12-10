@@ -40,6 +40,7 @@ extension TodayView {
     }
 
     func accept(_ offer: NowOffer) {
+        Haptics.light()
         nowOffer = nil
         switch offer {
         case .extend(let item, let minutes):
@@ -74,7 +75,6 @@ extension TodayView {
         nowOffer = nil
         captureNotice = nil
         refreshProposal()
-        Haptics.light()
     }
 
     /// TD-018: a status left running past wind-down ends there; say so once, with Undo.
