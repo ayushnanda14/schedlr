@@ -115,6 +115,54 @@ final class WidgetSnapshotTests: XCTestCase {
         XCTAssertEqual(WidgetSnapshot(generatedAt: at(9)).reloadDates(after: at(9)), [])
     }
 
+    // MARK: - Timeline (step 12b)
+
+    private var midnight: Date { calendar.date(byAdding: .day, value: 1, to: at(0))! }
+
+    func testATimelineInProgressStepsEvery15MinutesToTheBlocksEnd() {
+        let snapshot = WidgetSnapshot(
+            generatedAt: at(10),
+            current: .init(title: "Deep work", startAt: at(10), endAt: at(11)),
+            next: .init(title: "Lunch", startAt: at(12), endAt: nil)
+        )
+        XCTAssertEqual(
+            WidgetSnapshot.timelineDates(for: snapshot, from: at(10, 10), calendar: calendar),
+            [at(10, 10), at(10, 25), at(10, 40), at(10, 55), at(11), at(12), midnight]
+        )
+    }
+
+    func testATimelineWithNothingInProgressIsTheChangesAndMidnight() {
+        let snapshot = WidgetSnapshot(
+            generatedAt: at(9),
+            next: .init(title: "Lunch", startAt: at(12), endAt: nil),
+            status: .init(title: "Cleaning", since: at(8))
+        )
+        XCTAssertEqual(WidgetSnapshot.timelineDates(for: snapshot, from: at(9), calendar: calendar), [at(9), at(12), midnight])
+        XCTAssertEqual(WidgetSnapshot.timelineDates(for: nil, from: at(9), calendar: calendar), [at(9), midnight])
+        // Away: no progress bar, so no steps.
+        var away = WidgetSnapshot(generatedAt: at(10), isAway: true)
+        away.current = .init(title: "Deep work", startAt: at(10), endAt: at(11))
+        XCTAssertEqual(WidgetSnapshot.timelineDates(for: away, from: at(10), calendar: calendar), [at(10), at(11), midnight])
+    }
+
+    func testATimelineHasAtMost8Entries() {
+        let snapshot = WidgetSnapshot(generatedAt: at(9), current: .init(title: "Offsite", startAt: at(9), endAt: at(17)))
+        let dates = WidgetSnapshot.timelineDates(for: snapshot, from: at(9), calendar: calendar)
+        XCTAssertEqual(dates.count, 8)
+        XCTAssertEqual(dates.first, at(9))
+        XCTAssertEqual(dates.last, at(10, 45), "Every 15 minutes; the widget reloads at the last one")
+    }
+
+    func testGoalsAreShownOnlyInTheSnapshotsWeek() {
+        let snapshot = WidgetSnapshot(generatedAt: at(10), goals: [.init(title: "Read", done: 1, target: 3)])
+        let sunday = calendar.date(byAdding: .day, value: 6, to: at(23, 59))!
+        let nextMonday = calendar.date(byAdding: .day, value: 7, to: at(0))!
+        XCTAssertEqual(snapshot.goals(at: sunday, calendar: calendar).count, 1)
+        XCTAssertEqual(snapshot.goals(at: nextMonday, calendar: calendar), [], "Last week's counts are not shown")
+        XCTAssertNil(WidgetContent.goalTotals(snapshot, at: nextMonday, calendar: calendar))
+        XCTAssertEqual(WidgetContent.goalTotals(snapshot, at: at(10), calendar: calendar)?.done, 1)
+    }
+
     // MARK: - Writer
 
     func testAwayModeHasNoItems() throws {

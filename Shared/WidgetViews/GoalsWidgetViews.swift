@@ -4,9 +4,10 @@ import WidgetKit
 /// Lock screen, rectangular: up to three goals with this week's sessions, "Read 1/3".
 struct GoalsRectangularWidgetView: View {
     let snapshot: WidgetSnapshot?
+    let date: Date
 
     var body: some View {
-        let goals = Array((snapshot?.goals ?? []).prefix(3))
+        let goals = Array((snapshot?.goals(at: date) ?? []).prefix(3))
         VStack(alignment: .leading, spacing: 0) {
             if goals.isEmpty {
                 Text(WidgetContent.noGoals)
@@ -37,9 +38,10 @@ struct GoalsRectangularWidgetView: View {
 /// Lock screen, circular: sessions done of all this week's goals.
 struct GoalsCircularWidgetView: View {
     let snapshot: WidgetSnapshot?
+    let date: Date
 
     var body: some View {
-        if let totals = WidgetContent.goalTotals(snapshot) {
+        if let totals = WidgetContent.goalTotals(snapshot, at: date) {
             Gauge(value: Double(min(totals.done, totals.target)), in: 0...Double(max(totals.target, 1))) {
                 Text("Goals")
             } currentValueLabel: {

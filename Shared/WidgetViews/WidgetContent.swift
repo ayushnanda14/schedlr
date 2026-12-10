@@ -56,8 +56,8 @@ struct WidgetContent: Equatable {
     }
 
     /// Sessions done and planned across this week's goals, or nil with no goals.
-    static func goalTotals(_ snapshot: WidgetSnapshot?) -> (done: Int, target: Int)? {
-        guard let goals = snapshot?.goals, !goals.isEmpty else { return nil }
+    static func goalTotals(_ snapshot: WidgetSnapshot?, at date: Date, calendar: Calendar = .current) -> (done: Int, target: Int)? {
+        guard let goals = snapshot?.goals(at: date, calendar: calendar), !goals.isEmpty else { return nil }
         return (goals.reduce(0) { $0 + $1.done }, goals.reduce(0) { $0 + $1.target })
     }
 }
