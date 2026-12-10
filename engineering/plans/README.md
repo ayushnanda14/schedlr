@@ -49,3 +49,5 @@ A plan is not approval. "Approved" requires an explicit yes from the user. Appro
 | [PLAN-009](PLAN-009-hardening.md) | Hardening: date-proof tests, AX5 text, README, one-time backfill, injectable dates, soft-delete reads | Done; committed on local `main` | — | — |
 | [PLAN-010](PLAN-010-going-to-bed.md) | "Going to bed" in the app: logs bedtime, skips that night's cue, History vs usual | Done; committed on local `main` | — | — |
 | [PLAN-011](PLAN-011-measure-before-paying.md) | Measure before paying: Teams-notification spike on the work PC decides whether Phase 5b needs the paid Apple account | Approved; spike running on your PC | — | — |
+| [ROADMAP-2](ROADMAP-2-assistant-and-mom.md) | Roadmap 2: assistant-and-mom (phases A–G: follow-ups, location, late nights, quizzes, home training, progress, experience pass) | Approved (direction) 2026-12-11; each phase needs its own plan and approval | per phase | — |
+| [PLAN-012](PLAN-012-sleep-and-wake-follow-ups.md) | Sleep and wake follow-ups: wake check with backup alarm, sleep question, one follow-up (schema V6) | Draft | ADR-001 (V6) | — |
