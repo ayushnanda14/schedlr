@@ -106,6 +106,7 @@ enum NotificationScheduler {
         // A background refresh can come before the first launch's seed.
         if let defaults = BriefingUpgrade.markerDefaults {
             BriefingUpgrade.applyOnce(in: context, defaults: defaults)
+            WakeCheckUpgrade.applyOnce(in: context, defaults: defaults)
         }
         ensureReminderKeys(in: context)
         // A status forgotten past wind-down ends there first, so it can't move bedtime (TD-018).

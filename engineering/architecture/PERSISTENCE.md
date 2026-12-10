@@ -16,13 +16,14 @@ Labels: V = Verified · D = Documented · P = Proposed · U = Unknown.
 ## Schema and migration (V)
 
 - **Schema (ADR-001, Accepted):** `Models/AnchorSchema.swift`.
-  - `AnchorSchema.make()` returns `Schema(versionedSchema: AnchorSchema.Current.self)`, and `Current = AnchorSchemaV5` (PLAN-008).
+  - `AnchorSchema.make()` returns `Schema(versionedSchema: AnchorSchema.Current.self)`, and `Current = AnchorSchemaV6` (PLAN-012).
   - `AnchorSchemaV1` (1.0.0) is **frozen**: its 27 models are nested copies in `Models/AnchorSchemaV1.swift`, taken at `9ef35f3`. Don't edit them.
   - `AnchorSchemaV2` (2.0.0) is **frozen** as nested copies in `Models/AnchorSchemaV2.swift`, taken at `825dbb3` (29 models). It added `StatusEvent` and `SleepSchedule`, plus `NotificationPreferences.blockRemindersEnabled` (default `true`).
   - `AnchorSchemaV3` (3.0.0) is **frozen** as nested copies in `Models/AnchorSchemaV3.swift`, taken at `68ca09d` (32 models). It added `Goal`, `GoalTopic` and `GoalMilestone` (Goal.swift), the optional `TimeBlock.goalID`, `goalTopicID` and `goalSessionKindRaw`, and the optional `ActivityCompletionEvent.note`.
   - `AnchorSchemaV4` (4.0.0) is **frozen** as nested copies in `Models/AnchorSchemaV4.swift`, taken at `8d45100` (32 models). It added four defaulted fields to `NotificationPreferences` for the morning briefing: `briefingEnabled` (true), `briefingOffsetMinutes` (0), `briefingAlarmEnabled` (true) and `briefingAlarmCardAnswered` (false).
-  - `AnchorSchemaV5` (5.0.0) lists the 32 live top-level types. It adds four defaulted fields to `SuggestionPreferences` for the execution-intelligence patterns (PLAN-008): `sessionOverrunEnabled`, `timeOfDayFitEnabled`, `workoutAfterLateWorkEnabled` and `ignoredRemindersEnabled`, all `true`.
-  - `AnchorMigrationPlan` has `schemas: [V1, V2, V3, V4, V5]` and four stages, `v1ToV2`, `v2ToV3`, `v3ToV4` and `v4ToV5`, all `.lightweight`.
+  - `AnchorSchemaV5` (5.0.0) is frozen (nested copies in `AnchorSchemaV5.swift`). It adds four defaulted fields to `SuggestionPreferences` for the execution-intelligence patterns (PLAN-008): `sessionOverrunEnabled`, `timeOfDayFitEnabled`, `workoutAfterLateWorkEnabled` and `ignoredRemindersEnabled`, all `true`.
+  - `AnchorSchemaV6` (6.0.0) lists the 32 live top-level types. It adds four defaulted fields to `NotificationPreferences` (PLAN-012): `wakeCheckEnabled` (true), `wakeCheckDelayMinutes` (10), `sleepQuestionEnabled` (true) and `followUpEnabled` (true). `WakeCheckUpgrade` (BriefingUpgrade.swift) runs once per install and sets the first and third to `briefingAlarmEnabled`.
+  - `AnchorMigrationPlan` has `schemas: [V1, V2, V3, V4, V5, V6]` and five stages, `v1ToV2`, `v2ToV3`, `v3ToV4`, `v4ToV5` and `v5ToV6`, all `.lightweight`.
   - New `ObservationKind` and `LearnedPreferenceKey` raw values (PLAN-008) are stored as strings in `RoutineSuggestionRecord` and `LearnedPreference`; no stage is needed. An older build would read them as the gym kind, but no older build opens a V5 store (below). What an accepted pattern changed (a goal's `sessionMinutes` or `preferredTime`, or one reminder toggle) and its old value go in the existing `rollbackJSON` (`PreferenceRollback`, new optional fields).
   - **V1 bridge guard (PLAN-006):** `AnchorStoreOpener.mayUseV1Bridge(storeURL:)` reads the store's metadata and allows the bridge only when every entity in it is a V1 entity. Any other open failure throws, and the app shows `StoreUnavailableView`. Without the guard, a failing V2 or V3 store would have been bridged down to V1's shape, dropping statuses, the sleep schedule and goals.
 - **Every schema change** needs a new version, a fixture from the previous version and a migration test (ADR-001).
@@ -32,6 +33,7 @@ Labels: V = Verified · D = Documented · P = Proposed · U = Unknown.
   - `AnchorStore-v1.store`: written by V1 before any model changed for V2.
   - `AnchorStore-v2.store`: written by V2 at `825dbb3`, before any model changed for V3.
   - `AnchorStore-v3.store`: written by V3 at `68ca09d`, before any model changed for V4.
+  - `AnchorStore-v5.store`: written by V5 at `a40c058`, before any model changed for V6 (default values).
   - `AnchorStore-v4.store`: written by V4 at `8d45100`, before any model changed for V5, with a non-default briefing offset and the alarm card answered.
 - **`SchemaMigrationTests`** (15) prove:
   - v0, V1, V2, V3 and V4 stores open as V5 with their records, the `WorkoutSession`/`SetLog` relationship and the UUID links intact, and get the briefing and pattern defaults; V4's own settings are kept (`testEveryOlderFixtureOpensAsCurrent`, `testV2StoreMigratesToV3`, `testV3StoreMigratesToV4`, `testV4StoreMigratesToV5`).

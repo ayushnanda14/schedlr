@@ -24,9 +24,37 @@ final class SchemaMigrationTests: XCTestCase {
         XCTAssertEqual(AnchorSchemaV3.models.count, 32)
         XCTAssertEqual(AnchorSchemaV4.models.count, 32)
         XCTAssertEqual(AnchorSchemaV5.models.count, 32)
+        XCTAssertEqual(AnchorSchemaV6.models.count, 32)
         XCTAssertEqual(AnchorSchema.make().entities.count, 32)
-        XCTAssertEqual(AnchorMigrationPlan.schemas.count, 5)
-        XCTAssertEqual(AnchorMigrationPlan.stages.count, 4)
+        XCTAssertEqual(AnchorMigrationPlan.schemas.count, 6)
+        XCTAssertEqual(AnchorMigrationPlan.stages.count, 5)
+    }
+
+    /// PLAN-012: a store written by V5 migrates to V6, keeps its records, and gets the wake check and
+    /// sleep follow-up settings at their defaults.
+    func testV5StoreMigratesToV6() throws {
+        let url = try copyFixture(named: "AnchorStore-v5")
+        do {
+            let container = try makeContainer(url: url)
+            let context = container.mainContext
+            XCTAssertEqual(try context.fetch(FetchDescriptor<UserProfile>()).first?.age, MigrationFixture.profileAge)
+            XCTAssertEqual(try context.fetch(FetchDescriptor<WorkoutSession>()).first?.setLogs.count, MigrationFixture.setLogCount)
+            XCTAssertEqual(try context.fetchCount(FetchDescriptor<Goal>()), 1)
+            XCTAssertEqual(try context.fetchCount(FetchDescriptor<RoutineSuggestionRecord>()), 1)
+            let prefs = try XCTUnwrap(try context.fetch(FetchDescriptor<NotificationPreferences>()).first)
+            XCTAssertTrue(prefs.wakeCheckEnabled)
+            XCTAssertEqual(prefs.wakeCheckDelayMinutes, 10)
+            XCTAssertTrue(prefs.sleepQuestionEnabled)
+            XCTAssertTrue(prefs.followUpEnabled)
+            XCTAssertTrue(try XCTUnwrap(try context.fetch(FetchDescriptor<SuggestionPreferences>()).first).sessionOverrunEnabled,
+                          "V5 settings are kept")
+
+            prefs.wakeCheckDelayMinutes = 20
+            try context.save()
+        }
+        let reopened = try makeContainer(url: url)
+        let prefs = try XCTUnwrap(try reopened.mainContext.fetch(FetchDescriptor<NotificationPreferences>()).first)
+        XCTAssertEqual(prefs.wakeCheckDelayMinutes, 20)
     }
 
     /// PLAN-008: a store written by V4 (fixture generated from the Phase 5a build) migrates to V5,
@@ -194,7 +222,7 @@ final class SchemaMigrationTests: XCTestCase {
 
     /// Every older fixture reaches the current version through the whole chain.
     func testEveryOlderFixtureOpensAsCurrent() throws {
-        let goals = ["AnchorStore-v0": 0, "AnchorStore-v0-init": 0, "AnchorStore-v1": 0, "AnchorStore-v2": 0, "AnchorStore-v3": 1, "AnchorStore-v4": 1]
+        let goals = ["AnchorStore-v0": 0, "AnchorStore-v0-init": 0, "AnchorStore-v1": 0, "AnchorStore-v2": 0, "AnchorStore-v3": 1, "AnchorStore-v4": 1, "AnchorStore-v5": 1]
         for (name, goalCount) in goals.sorted(by: { $0.key < $1.key }) {
             let container = try makeContainer(url: copyFixture(named: name))
             let context = container.mainContext
@@ -204,6 +232,8 @@ final class SchemaMigrationTests: XCTestCase {
                 XCTAssertTrue(prefs.briefingEnabled, name)
                 XCTAssertTrue(prefs.briefingAlarmEnabled, name)
                 XCTAssertEqual(prefs.briefingAlarmCardAnswered, name == "AnchorStore-v4", name)
+                XCTAssertTrue(prefs.wakeCheckEnabled && prefs.sleepQuestionEnabled && prefs.followUpEnabled, name)
+                XCTAssertEqual(prefs.wakeCheckDelayMinutes, 10, name)
             }
             for prefs in try context.fetch(FetchDescriptor<SuggestionPreferences>()) {
                 XCTAssertTrue(prefs.sessionOverrunEnabled && prefs.timeOfDayFitEnabled

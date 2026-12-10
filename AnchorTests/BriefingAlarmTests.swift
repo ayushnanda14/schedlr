@@ -272,6 +272,35 @@ final class BriefingAlarmTests: XCTestCase {
         XCTAssertTrue(prefs.briefingEnabled)
     }
 
+    func testWakeCheckStartsOnlyWhereTheAlarmWasOnAndOnlyOnce() throws {
+        for alarmOn in [true, false] {
+            let (context, container, defaults, suite) = try upgradeFixture()
+            defer { defaults.removePersistentDomain(forName: suite); withExtendedLifetime(container) {} }
+            let prefs = NotificationPreferences()
+            prefs.briefingAlarmEnabled = alarmOn
+            context.insert(prefs)
+
+            WakeCheckUpgrade.applyOnce(in: context, defaults: defaults)
+            XCTAssertEqual(prefs.wakeCheckEnabled, alarmOn)
+            XCTAssertEqual(prefs.sleepQuestionEnabled, alarmOn)
+            XCTAssertTrue(prefs.followUpEnabled, "Untouched")
+
+            // You change them later: the rule has already run.
+            prefs.wakeCheckEnabled = !alarmOn
+            prefs.sleepQuestionEnabled = !alarmOn
+            WakeCheckUpgrade.applyOnce(in: context, defaults: defaults)
+            XCTAssertEqual(prefs.wakeCheckEnabled, !alarmOn)
+            XCTAssertEqual(prefs.sleepQuestionEnabled, !alarmOn)
+        }
+    }
+
+    func testWakeCheckUpgradeWaitsForPreferences() throws {
+        let (context, container, defaults, suite) = try upgradeFixture()
+        defer { defaults.removePersistentDomain(forName: suite); withExtendedLifetime(container) {} }
+        WakeCheckUpgrade.applyOnce(in: context, defaults: defaults)
+        XCTAssertFalse(defaults.bool(forKey: WakeCheckUpgrade.markerKey))
+    }
+
     func testWithoutPreferencesTheRuleWaits() throws {
         let (context, container, defaults, suite) = try upgradeFixture()
         defer { defaults.removePersistentDomain(forName: suite); withExtendedLifetime(container) {} }

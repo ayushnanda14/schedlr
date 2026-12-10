@@ -22,6 +22,7 @@ enum SeedData {
         ensureSleepSchedule(in: context)
         if let defaults = BriefingUpgrade.markerDefaults {
             BriefingUpgrade.applyOnce(in: context, defaults: defaults)
+            WakeCheckUpgrade.applyOnce(in: context, defaults: defaults)
         }
 
         backfillPhase5(context: context)

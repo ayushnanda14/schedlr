@@ -4,7 +4,7 @@ import SwiftData
 /// Single entry point for the persisted schema. See ADR-001.
 enum AnchorSchema {
     /// The schema version the app currently reads and writes.
-    typealias Current = AnchorSchemaV5
+    typealias Current = AnchorSchemaV6
 
     static func make() -> Schema {
         Schema(versionedSchema: Current.self)
@@ -188,12 +188,59 @@ enum AnchorSchemaV4: VersionedSchema {
     }
 }
 
-/// Version 5 (PLAN-008): the live top-level models. Adds the execution-intelligence switches to
+/// Version 5 (PLAN-008): adds the execution-intelligence switches to
 /// `SuggestionPreferences`: `sessionOverrunEnabled`, `timeOfDayFitEnabled`,
 /// `workoutAfterLateWorkEnabled` and `ignoredRemindersEnabled`, all defaulting to true.
 /// Lightweight (ADR-001 rule 5).
+///
+/// Frozen in PLAN-012 step 1: its model definitions are the nested copies in
+/// `AnchorSchemaV5.swift`, not the live top-level types (ADR-001 rule 2).
 enum AnchorSchemaV5: VersionedSchema {
     static let versionIdentifier = Schema.Version(5, 0, 0)
+
+    static var models: [any PersistentModel.Type] {
+        [
+            AnchorSchemaV5.UserProfile.self,
+            AnchorSchemaV5.WeightEntry.self,
+            AnchorSchemaV5.Exercise.self,
+            AnchorSchemaV5.WorkoutSession.self,
+            AnchorSchemaV5.SetLog.self,
+            AnchorSchemaV5.PeriodicTask.self,
+            AnchorSchemaV5.DailyChecklistItem.self,
+            AnchorSchemaV5.SkincareNightLog.self,
+            AnchorSchemaV5.GymScheduleDay.self,
+            AnchorSchemaV5.NotificationPreferences.self,
+            AnchorSchemaV5.ChecklistCompletionEvent.self,
+            AnchorSchemaV5.PeriodicTaskCompletionEvent.self,
+            AnchorSchemaV5.Activity.self,
+            AnchorSchemaV5.PlanTask.self,
+            AnchorSchemaV5.TimeBlock.self,
+            AnchorSchemaV5.ScheduleConstraint.self,
+            AnchorSchemaV5.ScheduleChangeEvent.self,
+            AnchorSchemaV5.DayException.self,
+            AnchorSchemaV5.NotificationEvent.self,
+            AnchorSchemaV5.ActionEvent.self,
+            AnchorSchemaV5.RoutineStep.self,
+            AnchorSchemaV5.RoutineCompletionEvent.self,
+            AnchorSchemaV5.ActivityCompletionEvent.self,
+            AnchorSchemaV5.RoutineSuggestionRecord.self,
+            AnchorSchemaV5.SuggestionResponseEvent.self,
+            AnchorSchemaV5.LearnedPreference.self,
+            AnchorSchemaV5.SuggestionPreferences.self,
+            AnchorSchemaV5.StatusEvent.self,
+            AnchorSchemaV5.SleepSchedule.self,
+            AnchorSchemaV5.Goal.self,
+            AnchorSchemaV5.GoalTopic.self,
+            AnchorSchemaV5.GoalMilestone.self,
+        ]
+    }
+}
+
+/// Version 6 (PLAN-012): the live top-level models. Adds the wake check and sleep follow-up settings to
+/// `NotificationPreferences`: `wakeCheckEnabled`, `wakeCheckDelayMinutes`, `sleepQuestionEnabled` and
+/// `followUpEnabled`, all defaulted. Lightweight (ADR-001 rule 5).
+enum AnchorSchemaV6: VersionedSchema {
+    static let versionIdentifier = Schema.Version(6, 0, 0)
 
     static var models: [any PersistentModel.Type] {
         [
@@ -236,11 +283,11 @@ enum AnchorSchemaV5: VersionedSchema {
 /// Ordered schema history and migration stages. Stores created before versioning open as V1.
 enum AnchorMigrationPlan: SchemaMigrationPlan {
     static var schemas: [any VersionedSchema.Type] {
-        [AnchorSchemaV1.self, AnchorSchemaV2.self, AnchorSchemaV3.self, AnchorSchemaV4.self, AnchorSchemaV5.self]
+        [AnchorSchemaV1.self, AnchorSchemaV2.self, AnchorSchemaV3.self, AnchorSchemaV4.self, AnchorSchemaV5.self, AnchorSchemaV6.self]
     }
 
     static var stages: [MigrationStage] {
-        [v1ToV2, v2ToV3, v3ToV4, v4ToV5]
+        [v1ToV2, v2ToV3, v3ToV4, v4ToV5, v5ToV6]
     }
 
     /// New entities and a defaulted property only, so SwiftData can infer the mapping.
@@ -254,6 +301,9 @@ enum AnchorMigrationPlan: SchemaMigrationPlan {
 
     /// Defaulted properties only.
     static let v4ToV5 = MigrationStage.lightweight(fromVersion: AnchorSchemaV4.self, toVersion: AnchorSchemaV5.self)
+
+    /// Defaulted properties only.
+    static let v5ToV6 = MigrationStage.lightweight(fromVersion: AnchorSchemaV5.self, toVersion: AnchorSchemaV6.self)
 }
 
 /// The plan builds up to PLAN-005 used: V1 only, no stages. With a single version SwiftData infers a
