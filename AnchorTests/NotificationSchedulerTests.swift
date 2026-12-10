@@ -486,6 +486,58 @@ final class NotificationSchedulerTests: XCTestCase {
         XCTAssertFalse(center.pending.contains { $0.payload.kind == .timeBlock })
     }
 
+    // MARK: - Follow-up (PLAN-012)
+
+    private func pendingFollowUps() -> [String] {
+        center.pending.map(\.identifier).filter { $0.hasSuffix(".again") }
+    }
+
+    func testDoneOnABlockReminderRemovesItsFollowUp() async throws {
+        try insertProfileAndPreferences(gymOnly: true)
+        _ = try insertBlock("Standup", kind: .work, hour: 11)
+        await NotificationScheduler.refresh(context: context, center: center, now: now, calendar: Self.calendar)
+        let reminder = try XCTUnwrap(center.pending.first { $0.payload.kind == .timeBlock && !$0.identifier.hasSuffix(".again") })
+        XCTAssertEqual(pendingFollowUps(), [reminder.identifier + ".again"])
+
+        let delivered = try XCTUnwrap(center.deliver(reminder.identifier, at: now))
+        await NotificationCenterBridge(context: context, center: center)
+            .handle(actionIdentifier: NotificationActionID.done.rawValue, delivered: delivered, now: now, calendar: Self.calendar)
+
+        XCTAssertTrue(pendingFollowUps().isEmpty)
+    }
+
+    func testAnIgnoredReminderKeepsItsFollowUpAndTheFollowUpIsNotRepeated() async throws {
+        try insertProfileAndPreferences(gymOnly: true)
+        _ = try insertBlock("Standup", kind: .work, hour: 11)
+        await NotificationScheduler.refresh(context: context, center: center, now: now, calendar: Self.calendar)
+        let reminder = try XCTUnwrap(center.pending.first { $0.payload.kind == .timeBlock && !$0.identifier.hasSuffix(".again") })
+        let fire = try XCTUnwrap(reminder.fireAt)
+        _ = center.deliver(reminder.identifier, at: fire)
+
+        let later = fire.addingTimeInterval(5 * 60)
+        await NotificationScheduler.refresh(context: context, center: center, now: later, calendar: Self.calendar)
+        XCTAssertEqual(pendingFollowUps(), [reminder.identifier + ".again"])
+
+        let followUpFire = fire.addingTimeInterval(20 * 60)
+        _ = center.deliver(reminder.identifier + ".again", at: followUpFire)
+        await NotificationScheduler.refresh(context: context, center: center, now: followUpFire, calendar: Self.calendar)
+        XCTAssertTrue(center.pending.filter { $0.payload.kind == .timeBlock }.isEmpty)
+    }
+
+    func testDismissingTheReminderRemovesItsFollowUp() async throws {
+        try insertProfileAndPreferences(gymOnly: true)
+        _ = try insertBlock("Standup", kind: .work, hour: 11)
+        await NotificationScheduler.refresh(context: context, center: center, now: now, calendar: Self.calendar)
+        let reminder = try XCTUnwrap(center.pending.first { $0.payload.kind == .timeBlock && !$0.identifier.hasSuffix(".again") })
+        let delivered = try XCTUnwrap(center.deliver(reminder.identifier, at: now))
+
+        _ = await NotificationCenterBridge(context: context, center: center)
+            .handle(actionIdentifier: "com.apple.UNNotificationDismissActionIdentifier", delivered: delivered, now: now, calendar: Self.calendar)
+
+        XCTAssertTrue(pendingFollowUps().isEmpty)
+        XCTAssertNotNil(container)
+    }
+
     func testBlockSkipStopsItsReminder() async throws {
         try insertProfileAndPreferences(gymOnly: true)
         _ = try insertBlock("Standup", kind: .work, hour: 11)
@@ -499,7 +551,7 @@ final class NotificationSchedulerTests: XCTestCase {
         // Re-plan from earlier in the day: the skipped block must not come back.
         await NotificationScheduler.refresh(context: context, center: center, now: now, calendar: Self.calendar)
 
-        XCTAssertEqual(center.pending.filter { $0.payload.kind == .timeBlock }.map(\.title), ["Review"])
+        XCTAssertEqual(center.pending.filter { $0.payload.kind == .timeBlock }.map(\.title), ["Review", "Still on? Review"])
     }
 
     func testPlus15KeepsActionsAndBedtimeIgnoresQuietHours() async throws {

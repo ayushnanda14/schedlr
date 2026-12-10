@@ -335,6 +335,79 @@ final class NotificationPlannerTests: XCTestCase {
         XCTAssertEqual(fallbackGym, date(year: 2026, month: 9, day: 11, hour: 6, minute: 0))
     }
 
+    // MARK: - Follow-up (PLAN-012)
+
+    private func blockPlan(
+        _ block: TimelineBlockReminder, at: Date? = nil, answered: Set<String> = [],
+        preferences: NotificationPreferenceSnapshot? = nil, mode: AppMode = .normal
+    ) -> [PlannedNotification] {
+        planner.plan(
+            now: at ?? now, mode: mode, lateNight: false, preferences: preferences ?? only(\.bedtimeEnabled),
+            gymDays: [], tasks: [], blocks: [block], answeredIdentifiers: answered
+        ).filter { $0.kind == .timeBlock }
+    }
+
+    func testABlockReminderHasOneFollowUpTwentyMinutesLater() throws {
+        let block = timelineBlock("Deep work", day: 10, hour: 13, role: .busy)
+        let planned = blockPlan(block)
+        let original = try XCTUnwrap(planned.first { $0.kind == .timeBlock && !$0.identifier.hasSuffix(".again") })
+        let again = try XCTUnwrap(planned.first { $0.identifier == original.identifier + ".again" })
+        XCTAssertEqual(again.fireAt, date(year: 2026, month: 9, day: 10, hour: 13, minute: 10))
+        XCTAssertEqual(again.title, "Still on? Deep work")
+        XCTAssertEqual(again.body, original.body)
+        XCTAssertEqual(again.reason, "You didn't respond to the first reminder.")
+        XCTAssertEqual(again.categoryID, original.categoryID)
+        XCTAssertEqual(again.actions, original.actions)
+        XCTAssertEqual(again.relatedRecordIDs, [block.id])
+        XCTAssertFalse(planned.contains { $0.identifier.hasSuffix(".again.again") })
+    }
+
+    func testAFollowUpStaysPlannedFor20MinutesAfterItsReminderFired() {
+        let block = timelineBlock("Deep work", day: 10, hour: 13, role: .busy)
+        let fiveAfter = date(year: 2026, month: 9, day: 10, hour: 12, minute: 55)
+        let twentyFiveAfter = date(year: 2026, month: 9, day: 10, hour: 13, minute: 15)
+        XCTAssertEqual(blockPlan(block, at: fiveAfter).map(\.identifier).filter { $0.hasSuffix(".again") }.count, 1)
+        XCTAssertTrue(blockPlan(block, at: twentyFiveAfter).isEmpty)
+    }
+
+    func testAnAnsweredReminderOrFollowUpIsNotFollowedUp() {
+        let block = timelineBlock("Deep work", day: 10, hour: 13, role: .busy)
+        let id = "anchor.block.\(block.id.uuidString).20260910"
+        let early = date(year: 2026, month: 9, day: 10, hour: 12, minute: 55)
+        XCTAssertTrue(blockPlan(block, at: early, answered: [id]).isEmpty)
+        let plannedAfterFollowUp = blockPlan(block, at: early, answered: [id + ".again"])
+        XCTAssertTrue(plannedAfterFollowUp.isEmpty)
+        XCTAssertEqual(blockPlan(block).map(\.identifier), [id, id + ".again"])
+        XCTAssertEqual(blockPlan(block, answered: [id + ".again"]).map(\.identifier), [id])
+    }
+
+    func testNoFollowUpForAShortBlockALaterDayOrWhenSwitchedOff() {
+        var short = timelineBlock("Quick", day: 10, hour: 13, role: .busy)
+        short.endAt = short.startAt.addingTimeInterval(5 * 60)
+        XCTAssertEqual(blockPlan(short).map(\.identifier).filter { $0.hasSuffix(".again") }, [])
+        let tomorrow = timelineBlock("Later", day: 12, hour: 13, role: .busy)
+        XCTAssertEqual(blockPlan(tomorrow).map(\.identifier).filter { $0.hasSuffix(".again") }, [])
+        var off = only(\.bedtimeEnabled)
+        off.followUpEnabled = false
+        XCTAssertEqual(blockPlan(timelineBlock("Deep work", day: 10, hour: 13, role: .busy), preferences: off).count, 1)
+    }
+
+    func testGymFollowsUpButAwayModeGymDoesNot() {
+        let gymDay = GymReminderDay(weekday: 5, title: "Upper A", isRest: false)
+        func plan(_ mode: AppMode) -> [PlannedNotification] {
+            planner.plan(
+                now: date(year: 2026, month: 9, day: 10, hour: 6, minute: 30), mode: mode, lateNight: false,
+                preferences: only(\.gymEnabled), gymDays: [gymDay], tasks: []
+            ).filter { $0.kind == .gym }
+        }
+        XCTAssertEqual(plan(.normal).map(\.identifier), ["anchor.gym.day.20260910", "anchor.gym.day.20260910.again"])
+        XCTAssertTrue(plan(.away).isEmpty)
+    }
+
+    func testFollowUpsArePlannerOwned() {
+        XCTAssertTrue(planner.isPlannerOwned("anchor.block.X.20260910.again"))
+    }
+
     func testBusyBlocksGetAStartReminderAndOthersDoNot() {
         let busy = timelineBlock("Deep work", day: 10, hour: 13, role: .busy)
         var done = timelineBlock("Call", day: 10, hour: 15, role: .busy)
@@ -352,7 +425,7 @@ final class NotificationPlannerTests: XCTestCase {
             now: now, mode: .away, lateNight: false, preferences: only(\.bedtimeEnabled),
             gymDays: [], tasks: [], blocks: blocks
         )
-        let reminders = planned.filter { $0.kind == .timeBlock }
+        let reminders = planned.filter { $0.kind == .timeBlock && !$0.identifier.hasSuffix(".again") }
         XCTAssertEqual(reminders.map(\.title), ["Deep work"])
         XCTAssertEqual(reminders.first?.fireAt, date(year: 2026, month: 9, day: 10, hour: 12, minute: 50))
         XCTAssertEqual(reminders.first?.identifier, "anchor.block.\(busy.id.uuidString).20260910")

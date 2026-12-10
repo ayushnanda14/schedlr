@@ -160,6 +160,7 @@ enum NotificationScheduler {
             ),
             mornings: followUps,
             backupAlarmsAuthorized: alarmClient?.authorization == .authorized,
+            answeredIdentifiers: answeredIdentifiers(events, since: calendar.date(byAdding: .day, value: -2, to: now) ?? now),
             center: center,
             now: now,
             calendar: calendar,
@@ -214,6 +215,12 @@ enum NotificationScheduler {
     /// Each morning's wake-check state from the stored rows (PLAN-012): "I'm up" is a completed
     /// wake-check outcome, each "10 more minutes" a snoozed one (two count at most), and the night
     /// before is logged when it has a bedtime.
+    /// Reminders the user responded to in any way, swiping one away included (PLAN-012).
+    static func answeredIdentifiers(_ events: [NotificationEvent], since: Date) -> Set<String> {
+        let responses: Set<NotificationOutcome> = [.opened, .completed, .snoozed, .dismissed, .skipped, .started]
+        return Set(events.filter { $0.createdAt >= since && responses.contains($0.outcome) }.map(\.requestIdentifier))
+    }
+
     static func morningFollowUps(
         _ mornings: [BriefingSlot],
         events: [NotificationEvent],
@@ -249,6 +256,7 @@ enum NotificationScheduler {
         bedtimeAnsweredDays: Set<Date> = [],
         mornings: [MorningFollowUp] = [],
         backupAlarmsAuthorized: Bool = false,
+        answeredIdentifiers: Set<String> = [],
         center: any NotificationCenterClient = SystemNotificationCenter.shared,
         now: Date = Date(),
         calendar: Calendar = .current,
@@ -282,7 +290,8 @@ enum NotificationScheduler {
                 briefings: briefings,
                 bedtimeAnsweredDays: bedtimeAnsweredDays,
                 mornings: mornings,
-                backupAlarmsAuthorized: backupAlarmsAuthorized
+                backupAlarmsAuthorized: backupAlarmsAuthorized,
+                answeredIdentifiers: answeredIdentifiers
             )
         } else {
             planned = []

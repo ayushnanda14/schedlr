@@ -149,6 +149,7 @@ struct NotificationPreferenceSnapshot: Equatable, Sendable {
     var wakeCheckEnabled: Bool = true
     var wakeCheckDelayMinutes: Int = 10
     var sleepQuestionEnabled: Bool = true
+    var followUpEnabled: Bool = true
 
     static let `default` = NotificationPreferenceSnapshot(
         gymEnabled: true,

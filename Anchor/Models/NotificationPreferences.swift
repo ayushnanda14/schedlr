@@ -142,7 +142,8 @@ final class NotificationPreferences {
             briefingAlarmEnabled: briefingAlarmEnabled,
             wakeCheckEnabled: wakeCheckEnabled,
             wakeCheckDelayMinutes: wakeCheckDelayMinutes,
-            sleepQuestionEnabled: sleepQuestionEnabled
+            sleepQuestionEnabled: sleepQuestionEnabled,
+            followUpEnabled: followUpEnabled
         )
     }
 }

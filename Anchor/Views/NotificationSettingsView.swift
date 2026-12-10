@@ -235,6 +235,12 @@ struct NotificationSettingsView: View {
             Toggle("Planned blocks", isOn: boolBinding(\.blockRemindersEnabled, on: prefs))
                 .accessibilityHint("A reminder 10 minutes before each block on your timeline")
 
+            Toggle("Remind me once more", isOn: boolBinding(\.followUpEnabled, on: prefs))
+                .accessibilityIdentifier("notifications.followUp.toggle")
+            Text("If you don't respond to a gym or block reminder, Anchor asks once more after 20 minutes.")
+                .font(AnchorFont.footnote)
+                .foregroundStyle(AnchorColor.textSecondary)
+
             Toggle("Movement breaks", isOn: boolBinding(\.movementEnabled, on: prefs))
             Toggle("Batch low-priority reminders", isOn: boolBinding(\.batchLowPriority, on: prefs))
 

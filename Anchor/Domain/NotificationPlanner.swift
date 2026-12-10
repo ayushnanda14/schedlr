@@ -14,6 +14,9 @@ struct NotificationPlanner {
     static let movementHorizonDays = 2
     /// How long before a block starts its reminder fires (gym included, when it follows a block).
     static let blockLeadMinutes = 10
+    /// PLAN-012: an ignored gym or block reminder is asked once more this long after, within this horizon.
+    static let followUpGapMinutes = 20
+    static let followUpHorizonHours = 24
     /// PLAN-012: the wake check comes this long after the alarm (the stored delay is clamped to it),
     /// the backup alarm this much after the wake check, and "10 more minutes" adds 10, twice at most.
     static let wakeCheckDelayRange = 5...30
@@ -46,6 +49,7 @@ struct NotificationPlanner {
         bedtimeAnsweredDays: Set<Date> = [],
         mornings: [MorningFollowUp] = [],
         backupAlarmsAuthorized: Bool = false,
+        answeredIdentifiers: Set<String> = [],
         limit: Int = NotificationPlanner.pendingCap
     ) -> [PlannedNotification] {
         guard preferences.anyEnabled else { return [] }
@@ -53,20 +57,29 @@ struct NotificationPlanner {
         var planned: [PlannedNotification] = []
         let away = mode == .away
 
+        func gym(at date: Date) -> [PlannedNotification] {
+            gymNotifications(
+                now: date, preferences: preferences, gymDays: gymDays, blocks: blocks, suppressedDays: gymSuppressedDays
+            )
+        }
+        // Reminders that fired within the gap still count, so their follow-up stays pending.
+        let gap = TimeInterval(Self.followUpGapMinutes * 60)
+        var reminders: [PlannedNotification] = []
         if preferences.gymEnabled, !away {
-            planned.append(contentsOf: gymNotifications(
-                now: now,
-                preferences: preferences,
-                gymDays: gymDays,
-                blocks: blocks,
-                suppressedDays: gymSuppressedDays
-            ))
+            planned.append(contentsOf: gym(at: now))
+            if preferences.followUpEnabled { reminders += gym(at: now.addingTimeInterval(-gap)) }
         }
         // Blocks are times the user planned, so they are reminded in every mode and aren't moved
         // by quiet hours. They can be turned off on their own (TD-014).
         if preferences.blockRemindersEnabled {
             planned.append(contentsOf: blockNotifications(now: now, blocks: blocks))
+            if preferences.followUpEnabled {
+                reminders += blockNotifications(now: now.addingTimeInterval(-gap), blocks: blocks)
+            }
         }
+        planned.append(contentsOf: reminders.compactMap {
+            followUp(of: $0, now: now, blocks: blocks, answered: answeredIdentifiers)
+        })
         if preferences.bedtimeEnabled {
             planned.append(contentsOf: bedtimeNotifications(
                 now: now, lateNight: lateNight, preferences: preferences, answeredDays: bedtimeAnsweredDays
@@ -355,6 +368,32 @@ struct NotificationPlanner {
                     categoryID: .forKind(.timeBlock)
                 )
             }
+    }
+
+    /// The one follow-up of a gym or block reminder: nothing for a response, a block that has ended
+    /// by then, or a time outside the next day. It is never itself followed up.
+    private func followUp(
+        of original: PlannedNotification,
+        now: Date,
+        blocks: [TimelineBlockReminder],
+        answered: Set<String>
+    ) -> PlannedNotification? {
+        let id = original.identifier + ".again"
+        let fire = original.fireAt.addingTimeInterval(TimeInterval(Self.followUpGapMinutes * 60))
+        guard fire > now,
+              fire <= now.addingTimeInterval(TimeInterval(Self.followUpHorizonHours * 3600)),
+              !answered.contains(original.identifier), !answered.contains(id)
+        else { return nil }
+        if let blockID = original.relatedRecordIDs.first,
+           let block = blocks.first(where: { $0.id == blockID }), fire >= block.endAt {
+            return nil
+        }
+        var again = original
+        again.identifier = id
+        again.title = "Still on? " + original.title
+        again.reason = "You didn't respond to the first reminder."
+        again.fireAt = fire
+        return again
     }
 
     private func leadTime(before start: Date) -> Date {
