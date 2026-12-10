@@ -220,6 +220,10 @@ struct AnchorTimeBlockRow<Trailing: View>: View {
     var title: String
     var detail: String?
     var state: AnchorTimeState
+    /// When set, the leading content is a button (tap target and VoiceOver stop); the trailing
+    /// view stays a separate element after it.
+    var onSelect: (() -> Void)?
+    var selectHint = "Opens edit and remove"
     @ViewBuilder var trailing: () -> Trailing
 
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
@@ -227,39 +231,51 @@ struct AnchorTimeBlockRow<Trailing: View>: View {
     var body: some View {
         // The leading content is one spoken element; the trailing view is its own stop after it.
         HStack(alignment: .top, spacing: AnchorSpacing.md) {
-            HStack(alignment: .top, spacing: AnchorSpacing.md) {
-                if dynamicTypeSize.isAccessibilitySize {
-                    // At accessibility sizes the time column would squeeze the title to a word
-                    // per line, so the time sits above the title instead.
-                    Rectangle()
-                        .fill(rail)
-                        .frame(width: state == .current ? 2 : 1)
-                        .frame(minHeight: 28)
-                        .accessibilityHidden(true)
-                    VStack(alignment: .leading, spacing: 2) {
-                        timeText
-                        titleStack
-                    }
-                } else {
-                    timeText
-                        .frame(minWidth: 48, alignment: .leading)
-                        .padding(.top, 3)
-                    Rectangle()
-                        .fill(rail)
-                        .frame(width: state == .current ? 2 : 1)
-                        .frame(minHeight: 28)
-                        .accessibilityHidden(true)
-                    titleStack
-                }
-                Spacer(minLength: AnchorSpacing.sm)
+            if let onSelect {
+                Button(action: onSelect) { leading.contentShape(Rectangle()) }
+                    .buttonStyle(.plain)
+                    .accessibilityElement(children: .combine)
+                    .accessibilityValue(spokenState)
+                    .accessibilityHint(selectHint)
+            } else {
+                leading
+                    .accessibilityElement(children: .combine)
+                    .accessibilityValue(spokenState)
             }
-            .accessibilityElement(children: .combine)
-            .accessibilityValue(spokenState)
             trailing()
         }
         .padding(.vertical, AnchorSpacing.xs)
         .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
         .accessibilityElement(children: .contain)
+    }
+
+    private var leading: some View {
+        HStack(alignment: .top, spacing: AnchorSpacing.md) {
+            if dynamicTypeSize.isAccessibilitySize {
+                // At accessibility sizes the time column would squeeze the title to a word
+                // per line, so the time sits above the title instead.
+                Rectangle()
+                    .fill(rail)
+                    .frame(width: state == .current ? 2 : 1)
+                    .frame(minHeight: 28)
+                    .accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 2) {
+                    timeText
+                    titleStack
+                }
+            } else {
+                timeText
+                    .frame(minWidth: 48, alignment: .leading)
+                    .padding(.top, 3)
+                Rectangle()
+                    .fill(rail)
+                    .frame(width: state == .current ? 2 : 1)
+                    .frame(minHeight: 28)
+                    .accessibilityHidden(true)
+                titleStack
+            }
+            Spacer(minLength: AnchorSpacing.sm)
+        }
     }
 
     private var timeText: some View {
@@ -300,7 +316,7 @@ struct AnchorTimeBlockRow<Trailing: View>: View {
 
 extension AnchorTimeBlockRow where Trailing == EmptyView {
     init(time: String, title: String, detail: String? = nil, state: AnchorTimeState) {
-        self.init(time: time, title: title, detail: detail, state: state) { EmptyView() }
+        self.init(time: time, title: title, detail: detail, state: state, onSelect: nil) { EmptyView() }
     }
 }
 
@@ -395,7 +411,7 @@ struct AnchorNowActions<MoreMenu: View>: View {
                 .accessibilityIdentifier("\(identifierPrefix).add15")
             Button(isPaused ? "Resume" : "Pause", action: pause)
                 .buttonStyle(AnchorButtonStyle(kind: .secondary, fullWidth: true))
-                .accessibilityLabel(isPaused ? "Resume this block" : "Pause this block")
+                .accessibilityLabel(isPaused ? "Resume" : "Pause this block")
                 .accessibilityIdentifier("\(identifierPrefix).pause")
         }
         Menu {

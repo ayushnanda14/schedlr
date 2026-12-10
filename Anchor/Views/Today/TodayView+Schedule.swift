@@ -147,13 +147,13 @@ extension TodayView {
     }
 
     private func timelineRow(_ item: TodayTimelineItem, state: AnchorTimeState) -> some View {
-        // Not a Button: its trailing complete button would nest inside it.
         AnchorTimeBlockRow(
             time: item.startAt?.formatted(date: .omitted, time: .shortened) ?? "Any time",
             title: item.title,
             detail: [item.durationMinutes.map(TodayFormat.duration(minutes:)) ?? item.detail, item.goalContext]
                 .compactMap { $0 }.joined(separator: " · "),
-            state: state
+            state: state,
+            onSelect: { editingItem = item }
         ) {
             if item.kind == .dayException {
                 StatusPill(text: "Exception", tone: .attention)
@@ -163,9 +163,6 @@ extension TodayView {
                     .accessibilityIdentifier("today.timeline.complete.\(item.id.uuidString)")
             }
         }
-        .contentShape(Rectangle())
-        .onTapGesture { editingItem = item }
-        .accessibilityAction(named: "Edit or remove") { editingItem = item }
         .contextMenu { shiftMenu(item) }
     }
 

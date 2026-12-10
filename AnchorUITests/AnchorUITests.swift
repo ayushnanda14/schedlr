@@ -288,6 +288,19 @@ final class AnchorUITests: XCTestCase {
         XCTAssertTrue(complete.waitForExistence(timeout: 5), "Undo restores the row")
     }
 
+    func testNextRowLeadingPartIsAButtonThatOpensEdit() throws {
+        try skipNearMidnight()
+        launchWithCurrentBlock()
+        let complete = app.buttons["Mark Next block done"]
+        XCTAssertTrue(complete.waitForExistence(timeout: 10))
+        XCTAssertTrue(complete.identifier.hasPrefix("today.timeline.complete."), "The complete button stays separate")
+        let leading = app.buttons.matching(NSPredicate(format: "label CONTAINS %@ AND label CONTAINS %@", "Next block", "30 min")).firstMatch
+        XCTAssertTrue(leading.exists, "The row's leading part is a button")
+        XCTAssertNotEqual(leading.identifier, complete.identifier)
+        leading.tap()
+        XCTAssertTrue(app.descendants(matching: .any)["schedule.edit.save"].waitForExistence(timeout: 5), "Edit opens")
+    }
+
     func testMoreMenuOnTheNowCardOffersTheRareActions() {
         launchWithCurrentBlock()
         let more = app.buttons["today.now.more"]

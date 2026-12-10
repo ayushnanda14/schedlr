@@ -78,6 +78,15 @@ final class RoutineHistoryTests: XCTestCase {
         XCTAssertEqual(Set(defaults.dictionaryRepresentation().keys), keysBefore)
     }
 
+    func testCompletingABlockThatHasNotStartedNeverEndsItBeforeItStarts() throws {
+        var item = try insertGymBlock()
+        let later = clock.now.addingTimeInterval(3 * 3600)
+        item.startAt = later
+        XCTAssertEqual(store.logActivityCompletion(item: item), .completed)
+        let audit = try XCTUnwrap(store.fetchScheduleChanges(for: item.timeBlockID!).first { $0.kind == .completed })
+        XCTAssertEqual(audit.afterEndAt, later)
+    }
+
     func testActivityCompletionHidesCurrentBlockAndIsIdempotent() throws {
         let item = try insertGymBlock()
         XCTAssertEqual(store.logActivityCompletion(item: item), .completed)
