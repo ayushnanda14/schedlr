@@ -210,6 +210,17 @@ From Now's Adjust menu (`TodayView` → `NowActions`):
 - **Tests:** `NotificationPlannerTests`, `BriefingAlarmTests` (including the bridge with a fake alarm client), `NotificationActionRouterTests`, `NotificationSchedulerTests`, `StatusRepositoryTests` (`logBedtime`, `typedBedtime`, window edges), `CaptureInterpreterTests` (`clockTime`), `ExecutionIntelligenceTests`, `SchemaMigrationTests` (V6); UI tests `testAnswerTheSleepQuestionThenUndo`, `testWakeCheckDelayAppearsOnlyWhileAskIfImUpIsOn`.
 - **Not verified on a device (U):** a typed answer from the lock screen, the backup alarm ringing with the app closed, *I'm up* stopping it, behavior under Focus, and how many alarms AlarmKit allows one app (`maximumLimitReached` is handled, the limit is unknown; TD-022).
 
+## 16. Shortcuts, Siri and the Action button (V, PLAN-018)
+
+1. **Intents** (`Intents/AnchorIntents.swift`, in the app target): *Going to bed*, *I'm up*, *Start workout* and *Log status* (any status except asleep and custom, with optional minutes). `AnchorShortcuts` lists them for Shortcuts, Siri and the Action button. They run in the app's process and open the store through `AnchorContainer.shared`; if it failed, they say the store couldn't open and write nothing.
+2. **Writes** (`Intents/ShortcutActions.swift`) go through the same store functions as the app's own controls:
+   - *Going to bed*: `goToBed()`, as on Today. It does not show the wind-down confirmation.
+   - *I'm up*: builds the same `NotificationActionRequest` as the wake check's *I'm up* action and passes it to `NotificationActionRouter`, so the ledger row and the cancel of the check and backup alarm match section 15. It does nothing if this morning has no wake check scheduled, if it was already answered, or if it is more than `NotificationPlanner.imUpEarliestHoursBeforeAlarm` (2) hours before the alarm (so a late-night press doesn't cancel the morning).
+   - *Start workout*: `ensureWorkoutSession` for today's split. On a rest day or in Away mode it writes nothing.
+   - *Log status*: `startStatus`, as the status sheet.
+3. **After a write,** each intent runs `NotificationScheduler.refresh` (no permission prompt). *Start workout* sets `DeepLinkInbox.todayRequested`, which `ContentView` consumes to show Today when the app opens.
+- **Tests:** `ShortcutActionsTests` (9). The intents themselves, Siri phrases and the Action button are not tested (U); the Today switch is not tested in a running app.
+
 ## Not traced (U)
 
 - Skincare actives rotation, start to finish (`SkincareRotation.recommended(after:)` and `SkincareNightLog` writes).
