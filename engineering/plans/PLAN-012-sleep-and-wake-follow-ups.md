@@ -1,6 +1,6 @@
 # PLAN-012: Sleep and wake follow-ups
 
-- **Status:** Implemented on branch `plan-012-follow-ups`; not merged; device check pending (user)
+- **Status:** Implemented; merged into local `main` 2026-12-11 (user: "Merge into main"), not pushed; device check pending (user)
 - **Created:** 2026-12-11
 - **Approved:** 2026-12-11, by you: "Approve as recommended". P12-A to P12-E as recommended.
 - **Related:** [Roadmap 2](ROADMAP-2-assistant-and-mom.md) phase A; PLAN-007 (briefing, AlarmKit wake alarm); PLAN-010 ("Going to bed"); PLAN-003 (reminder actions, ledger); ADR-001 (schema V6); D-03 and PLAN-011 (time-sensitive delivery, still open).
@@ -149,7 +149,7 @@ Step 6 (targeted tests, one full suite, review) was done per milestone as work w
 
 ## Outcome
 
-**Shipped (on the branch, not merged):** schema V6 with four settings; the wake check ("Are you up?" with *I'm up* and *10 more minutes*, at most twice); a backup AlarmKit alarm 5 minutes after it for the first 2 mornings; the sleep question from the notification (*On time*, *About an hour late*, typed time) and in Today, stored as a normal bedtime; one "Still on?" follow-up for ignored gym and block reminders; settings for each. Away mode gets no wake check or backup alarm. Typed bedtimes follow the rule recorded in `DATA_FLOWS.md` flow 15.
+**Shipped (merged into local `main` 2026-12-11):** schema V6 with four settings; the wake check ("Are you up?" with *I'm up* and *10 more minutes*, at most twice); a backup AlarmKit alarm 5 minutes after it for the first 2 mornings; the sleep question from the notification (*On time*, *About an hour late*, typed time) and in Today, stored as a normal bedtime; one "Still on?" follow-up for ignored gym and block reminders; settings for each. Away mode gets no wake check or backup alarm. Typed bedtimes follow the rule recorded in `DATA_FLOWS.md` flow 15.
 
 **Left:**
 - **Device check by you** (not verified by anyone): a typed answer from the lock screen; the backup alarm ringing with the app closed; *I'm up* stopping it; behavior under Focus. Also the AlarmKit per-app alarm limit (TD-022).
