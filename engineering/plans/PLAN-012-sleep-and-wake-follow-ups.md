@@ -1,8 +1,8 @@
 # PLAN-012: Sleep and wake follow-ups
 
-- **Status:** Draft
+- **Status:** In progress
 - **Created:** 2026-12-11
-- **Approved:** _(empty until you approve)_
+- **Approved:** 2026-12-11, by you: "Approve as recommended". P12-A to P12-E as recommended.
 - **Related:** [Roadmap 2](ROADMAP-2-assistant-and-mom.md) phase A; PLAN-007 (briefing, AlarmKit wake alarm); PLAN-010 ("Going to bed"); PLAN-003 (reminder actions, ledger); ADR-001 (schema V6); D-03 and PLAN-011 (time-sensitive delivery, still open).
 
 ## Goal
