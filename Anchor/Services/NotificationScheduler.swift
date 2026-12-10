@@ -145,6 +145,7 @@ enum NotificationScheduler {
         let (slots, briefings, mornings) = briefingPlan(context: context, now: now, calendar: calendar, withSummaries: !notificationsDenied)
         let followUps = morningFollowUps(mornings, events: events, statusStore: statusStore, calendar: calendar)
 
+        let recent = calendar.date(byAdding: .day, value: -2, to: now) ?? now
         await refresh(
             profile: profile,
             preferences: preferences,
@@ -155,12 +156,11 @@ enum NotificationScheduler {
             gymSuppressedDays: gymSuppressedDays(context: context, skipEvents: events, calendar: calendar),
             briefings: briefings,
             // A night you've already gone to bed gets no bedtime cue (PLAN-010).
-            bedtimeAnsweredDays: statusStore.bedtimeCueDaysAnswered(
-                since: calendar.date(byAdding: .day, value: -2, to: start) ?? start
-            ),
+            bedtimeAnsweredDays: statusStore.bedtimeCueDaysAnswered(since: calendar.date(byAdding: .day, value: -2, to: start) ?? start),
             mornings: followUps,
-            backupAlarmsAuthorized: alarmClient?.authorization == .authorized,
-            answeredIdentifiers: answeredIdentifiers(events, since: calendar.date(byAdding: .day, value: -2, to: now) ?? now),
+            // The wake check promises a backup alarm only when the last alarm sync managed to set them.
+            backupAlarmsAuthorized: alarmClient?.authorization == .authorized && BriefingAlarmScheduler.lastState != .failed,
+            answeredIdentifiers: answeredIdentifiers(events, since: recent),
             center: center,
             now: now,
             calendar: calendar,
@@ -169,9 +169,12 @@ enum NotificationScheduler {
         )
 
         if let alarmClient {
+            // Read after the refresh, which may have just been allowed to ask. The backup alarm
+            // only rings for a wake check, so without notifications there are no follow-up mornings.
+            let canNotify = await center.authorizationStatus().allowsScheduling
             await BriefingAlarmScheduler.sync(
                 slots: profile == nil ? [] : slots,
-                mornings: profile == nil ? [] : followUps,
+                mornings: profile == nil || !canNotify ? [] : followUps,
                 now: now,
                 settings: preferences?.briefing ?? .default,
                 mode: profile?.currentMode ?? .normal,
@@ -212,15 +215,15 @@ enum NotificationScheduler {
         return (slots, reminders, mornings)
     }
 
-    /// Each morning's wake-check state from the stored rows (PLAN-012): "I'm up" is a completed
-    /// wake-check outcome, each "10 more minutes" a snoozed one (two count at most), and the night
-    /// before is logged when it has a bedtime.
     /// Reminders the user responded to in any way, swiping one away included (PLAN-012).
     static func answeredIdentifiers(_ events: [NotificationEvent], since: Date) -> Set<String> {
         let responses: Set<NotificationOutcome> = [.opened, .completed, .snoozed, .dismissed, .skipped, .started]
         return Set(events.filter { $0.createdAt >= since && responses.contains($0.outcome) }.map(\.requestIdentifier))
     }
 
+    /// Each morning's wake-check state from the stored rows (PLAN-012): "I'm up" (or opening the
+    /// wake check) is an answer, each "10 more minutes" a snoozed outcome (two count at most), and
+    /// the night before is logged when it has a bedtime.
     static func morningFollowUps(
         _ mornings: [BriefingSlot],
         events: [NotificationEvent],
@@ -231,14 +234,15 @@ enum NotificationScheduler {
               let firstEvening = calendar.date(byAdding: .day, value: -1, to: first) else { return [] }
         let loggedNights = statusStore.bedLoggedNights(since: firstEvening)
         let wakeEvents = events.filter { $0.kind == .wakeCheck }
+        let planner = NotificationPlanner(calendar: calendar)
         return mornings.map { slot in
-            let today = wakeEvents.filter { calendar.startOfDay(for: $0.plannedFireAt) == slot.day }
+            let today = wakeEvents.filter { planner.morning(ofIdentifier: $0.requestIdentifier, fallback: $0.plannedFireAt) == slot.day }
             let evening = calendar.date(byAdding: .day, value: -1, to: slot.day) ?? slot.day
             return MorningFollowUp(
                 day: slot.day,
                 alarmAt: slot.fireAt,
                 moreTimes: min(today.filter { $0.outcome == .snoozed }.count, NotificationPlanner.maxMoreTimes),
-                wakeAnsweredAt: today.filter { $0.outcome == .completed }.map(\.createdAt).min(),
+                wakeAnsweredAt: today.filter { $0.outcome == .completed || $0.outcome == .opened }.map(\.createdAt).min(),
                 bedLogged: loggedNights.contains(evening)
             )
         }

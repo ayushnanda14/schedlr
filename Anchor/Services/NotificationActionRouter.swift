@@ -119,7 +119,7 @@ struct NotificationActionRouter {
     /// The morning a wake or sleep notification is about, which can be a day earlier than `now`
     /// when it's answered late from Notification Center.
     private func morning(of request: NotificationActionRequest, now: Date) -> Date {
-        planner.calendar.startOfDay(for: request.plannedAt ?? now)
+        planner.morning(ofIdentifier: request.requestIdentifier, fallback: request.plannedAt ?? now)
     }
 
     /// "10 more minutes": the planner moves the check and the backup alarm itself; this only
@@ -128,7 +128,7 @@ struct NotificationActionRouter {
         let day = morning(of: request, now: now)
         let used = ((try? store.context.fetch(FetchDescriptor<NotificationEvent>())) ?? []).filter {
             !$0.isDeleted && $0.kind == .wakeCheck && $0.outcome == .snoozed
-                && planner.calendar.startOfDay(for: $0.plannedFireAt) == day
+                && planner.morning(ofIdentifier: $0.requestIdentifier, fallback: $0.plannedFireAt) == day
         }.count
         guard used < NotificationPlanner.maxMoreTimes else { return .ignored }
         record(outcome: .snoozed, request: request, now: now, snoozeMinutes: NotificationPlanner.moreTimeMinutes)
@@ -151,7 +151,7 @@ struct NotificationActionRouter {
         let day = morning(of: request, now: now)
         if let text = request.userText,
            let time = CaptureInterpreter().clockTime(in: text),
-           let bedtime = LocalSwiftDataStore.bedtimeDate(hour: time.hour, minute: time.minute, morning: day, calendar: planner.calendar) {
+           let bedtime = store.typedBedtime(hour: time.hour, minute: time.minute, morning: day, now: now) {
             store.logBedtime(at: bedtime)
             record(outcome: .completed, request: request, now: now)
             return .completed(title: request.title)

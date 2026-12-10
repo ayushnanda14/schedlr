@@ -17,6 +17,8 @@ struct NotificationPlanner {
     /// PLAN-012: an ignored gym or block reminder is asked once more this long after, within this horizon.
     static let followUpGapMinutes = 20
     static let followUpHorizonHours = 24
+    /// What a follow-up's identifier adds to its original's.
+    static let followUpSuffix = ".again"
     /// PLAN-012: the wake check comes this long after the alarm (the stored delay is clamped to it),
     /// the backup alarm this much after the wake check, and "10 more minutes" adds 10, twice at most.
     static let wakeCheckDelayRange = 5...30
@@ -378,7 +380,7 @@ struct NotificationPlanner {
         blocks: [TimelineBlockReminder],
         answered: Set<String>
     ) -> PlannedNotification? {
-        let id = original.identifier + ".again"
+        let id = original.identifier + Self.followUpSuffix
         let fire = original.fireAt.addingTimeInterval(TimeInterval(Self.followUpGapMinutes * 60))
         guard fire > now,
               fire <= now.addingTimeInterval(TimeInterval(Self.followUpHorizonHours * 3600)),
@@ -635,6 +637,18 @@ struct NotificationPlanner {
     private func horizon(from now: Date, days: Int) -> [Date] {
         let today = calendar.startOfDay(for: now)
         return (0..<days).compactMap { calendar.date(byAdding: .day, value: $0, to: today) }
+    }
+
+    /// The morning a wake-check or sleep-question request is about: the day stamp its identifier
+    /// ends with, so a wake check that fires after midnight still belongs to its morning. Without a
+    /// stamp (a snooze of something else), the day of `fallback`.
+    func morning(ofIdentifier identifier: String, fallback: Date) -> Date {
+        let stamp = identifier.suffix(8)
+        if stamp.count == 8, stamp.allSatisfy(\.isASCII), let value = Int(stamp),
+           let day = calendar.date(from: DateComponents(year: value / 10000, month: value / 100 % 100, day: value % 100)) {
+            return calendar.startOfDay(for: day)
+        }
+        return calendar.startOfDay(for: fallback)
     }
 
     private func dayStamp(_ date: Date) -> String {

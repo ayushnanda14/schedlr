@@ -106,7 +106,7 @@ extension LocalSwiftDataStore {
     /// Delivered reminders, each marked answered when a response to the same request, or the thing
     /// itself (block done, house task done, workout logged), followed within the response window.
     /// A snoozed reminder's second delivery belongs to the first: it is not counted again, and a
-    /// response to it answers the original. A reminder cleared before the app ran is counted from
+    /// response to it answers the original. The same goes for a "Still on?" follow-up. A reminder cleared before the app ran is counted from
     /// the ledger (scheduled, and not taken back before its time; M3).
     private func reminderFacts(
         since start: Date,
@@ -120,8 +120,11 @@ extension LocalSwiftDataStore {
             predicate: #Predicate { $0.createdAt >= start }
         ))) ?? []).filter { !$0.isSoftDeleted }
         let snoozePrefix = NotificationPlanner.snoozePrefix
+        let followUpSuffix = NotificationPlanner.followUpSuffix
         let original = { (identifier: String) in
-            identifier.hasPrefix(snoozePrefix) ? String(identifier.dropFirst(snoozePrefix.count)) : identifier
+            var id = identifier.hasPrefix(snoozePrefix) ? String(identifier.dropFirst(snoozePrefix.count)) : identifier
+            if id.hasSuffix(followUpSuffix) { id = String(id.dropLast(followUpSuffix.count)) }
+            return id
         }
         let responses: Set<NotificationOutcome> = [.opened, .completed, .started, .skipped, .snoozed, .rescheduled]
         var responseTimes: [String: [Date]] = [:]
@@ -143,7 +146,7 @@ extension LocalSwiftDataStore {
         var deliveries = events
             .filter {
                 $0.outcome == .delivered && !$0.requestIdentifier.hasPrefix(snoozePrefix)
-                    && $0.plannedFireAt >= start && $0.plannedFireAt <= now
+                    && !$0.requestIdentifier.hasSuffix(followUpSuffix) && $0.plannedFireAt >= start && $0.plannedFireAt <= now
             }
             .map { NotificationLedger.InferredDelivery(identifier: $0.requestIdentifier, kind: $0.kind,
                                                        fireAt: $0.plannedFireAt, relatedRecordID: $0.relatedRecordID) }
@@ -151,7 +154,7 @@ extension LocalSwiftDataStore {
             let seen = deliveries.contains {
                 $0.identifier == inferred.identifier && NotificationLedger.sameMinute($0.fireAt, inferred.fireAt)
             }
-            if !seen { deliveries.append(inferred) }
+            if !seen, !inferred.identifier.hasSuffix(followUpSuffix) { deliveries.append(inferred) }
         }
         return deliveries
             .map { delivered in

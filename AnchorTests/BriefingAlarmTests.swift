@@ -154,6 +154,7 @@ final class BriefingAlarmTests: XCTestCase {
 
     func testAllowOnTheOfferKeepsTheAlarmOnAndAsksOnce() async throws {
         let container = try ModelContainer(for: AnchorSchema.make(), configurations: [ModelConfiguration(isStoredInMemoryOnly: true)])
+        defer { withExtendedLifetime(container) {} }
         let context = container.mainContext
         let client = FakeAlarmClient(authorization: .notDetermined)
         await BriefingAlarmScheduler.answerOffer(allow: true, context: context, client: client)
@@ -165,6 +166,7 @@ final class BriefingAlarmTests: XCTestCase {
 
     func testNotNowOnTheOfferTurnsTheAlarmOffWithoutAsking() async throws {
         let container = try ModelContainer(for: AnchorSchema.make(), configurations: [ModelConfiguration(isStoredInMemoryOnly: true)])
+        defer { withExtendedLifetime(container) {} }
         let context = container.mainContext
         let client = FakeAlarmClient(authorization: .notDetermined)
         await BriefingAlarmScheduler.answerOffer(allow: false, context: context, client: client)
@@ -179,6 +181,7 @@ final class BriefingAlarmTests: XCTestCase {
 
     func testRefreshPlansTheBriefingNotificationAndAlarms() async throws {
         let container = try ModelContainer(for: AnchorSchema.make(), configurations: [ModelConfiguration(isStoredInMemoryOnly: true)])
+        defer { withExtendedLifetime(container) {} }
         let context = container.mainContext
         try SeedData.seedIfNeeded(context: context)
         let profile = UserProfile(age: 30, currentMode: .normal)
@@ -218,6 +221,7 @@ final class BriefingAlarmTests: XCTestCase {
 
     func testAlarmsStillSyncWhenNotificationsAreDenied() async throws {
         let container = try ModelContainer(for: AnchorSchema.make(), configurations: [ModelConfiguration(isStoredInMemoryOnly: true)])
+        defer { withExtendedLifetime(container) {} }
         let context = container.mainContext
         try SeedData.seedIfNeeded(context: context)
         context.insert(UserProfile(age: 30, currentMode: .normal))
@@ -227,7 +231,48 @@ final class BriefingAlarmTests: XCTestCase {
         let client = FakeAlarmClient(authorization: .authorized)
         await NotificationScheduler.refresh(context: context, center: center, now: briefingDate(10, 5, 0), calendar: briefingCalendar, alarmClient: client)
         XCTAssertTrue(center.pending.isEmpty)
+        XCTAssertEqual(client.alarms.count, BriefingAlarmPlanner.horizonDays, "No notification to answer, so no backup alarms")
+    }
+
+    func testNoBackupAlarmsUntilNotificationsAreAllowed() async throws {
+        let container = try ModelContainer(for: AnchorSchema.make(), configurations: [ModelConfiguration(isStoredInMemoryOnly: true)])
+        defer { withExtendedLifetime(container) {} }
+        let context = container.mainContext
+        try SeedData.seedIfNeeded(context: context)
+        context.insert(UserProfile(age: 30, currentMode: .normal))
+        try context.save()
+        let center = FakeNotificationCenter()
+        center.status = .notDetermined
+        let client = FakeAlarmClient(authorization: .authorized)
+        // The background can't ask, so the status stays undetermined.
+        await NotificationScheduler.refresh(context: context, center: center, now: briefingDate(10, 5, 0), calendar: briefingCalendar, mayRequestAuthorization: false, alarmClient: client)
+        XCTAssertEqual(client.alarms.count, BriefingAlarmPlanner.horizonDays)
+
+        center.status = .authorized
+        await NotificationScheduler.refresh(context: context, center: center, now: briefingDate(10, 5, 0), calendar: briefingCalendar, alarmClient: client)
         XCTAssertEqual(client.alarms.count, BriefingAlarmPlanner.horizonDays + NotificationPlanner.backupAlarmMornings)
+    }
+
+    func testTheWakeCheckDoesntPromiseABackupAlarmThatFailedToSchedule() async throws {
+        let container = try ModelContainer(for: AnchorSchema.make(), configurations: [ModelConfiguration(isStoredInMemoryOnly: true)])
+        defer { withExtendedLifetime(container) {} }
+        let context = container.mainContext
+        try SeedData.seedIfNeeded(context: context)
+        context.insert(UserProfile(age: 30, currentMode: .normal))
+        try context.save()
+        let center = FakeNotificationCenter()
+        let client = FakeAlarmClient(authorization: .authorized)
+        client.limit = 0
+        let now = briefingDate(10, 5, 0)
+        await NotificationScheduler.refresh(context: context, center: center, now: now, calendar: briefingCalendar, alarmClient: client)
+        await NotificationScheduler.refresh(context: context, center: center, now: now, calendar: briefingCalendar, alarmClient: client)
+        XCTAssertEqual(center.pending.first { $0.identifier == "anchor.wake.check.20260910" }?.body, "Tap I'm up when you're out of bed.")
+
+        // Alarms work again: the promise comes back (and the shared state is left healthy).
+        client.limit = Int.max
+        await NotificationScheduler.refresh(context: context, center: center, now: now, calendar: briefingCalendar, alarmClient: client)
+        await NotificationScheduler.refresh(context: context, center: center, now: now, calendar: briefingCalendar, alarmClient: client)
+        XCTAssertEqual(center.pending.first { $0.identifier == "anchor.wake.check.20260910" }?.body, "Tap I'm up, or the backup alarm rings at 7:15.")
     }
 
     func testUnitTestsNeverGetTheRealAlarmClient() {
@@ -428,6 +473,7 @@ extension BriefingAlarmTests {
     /// A refresh after the alarm rang keeps today's wake check, sleep question and backup alarm.
     func testARefreshAfterTheAlarmKeepsTodaysFollowUps() async throws {
         let container = try ModelContainer(for: AnchorSchema.make(), configurations: [ModelConfiguration(isStoredInMemoryOnly: true)])
+        defer { withExtendedLifetime(container) {} }
         let context = container.mainContext
         try SeedData.seedIfNeeded(context: context)
         context.insert(UserProfile(age: 30, currentMode: .normal))
@@ -496,6 +542,7 @@ extension BriefingAlarmTests {
 
     func testTheSchedulerReadsFollowUpStateFromStoredRows() throws {
         let container = try ModelContainer(for: AnchorSchema.make(), configurations: [ModelConfiguration(isStoredInMemoryOnly: true)])
+        defer { withExtendedLifetime(container) {} }
         let context = container.mainContext
         try SeedData.seedIfNeeded(context: context)
         let now = briefingDate(10, 5, 0)
@@ -529,5 +576,50 @@ extension BriefingAlarmTests {
         XCTAssertNil(byDay[12]?.wakeAnsweredAt)
         XCTAssertEqual(byDay[12]?.bedLogged, true)
         XCTAssertEqual(byDay[10]?.alarmAt, briefingDate(10, 7, 0), "Today's slot is kept after its time too")
+    }
+
+    func testOpeningTheWakeCheckCountsAsUp() async throws {
+        let (container, center, client, bridge, delivered) = try await wakeCheckSetup()
+        defer { withExtendedLifetime(container) {} }
+        await bridge.handle(actionIdentifier: "com.apple.UNNotificationDefaultActionIdentifier", delivered: delivered, now: briefingDate(10, 7, 12), calendar: briefingCalendar)
+        XCTAssertNil(center.pending.first { $0.identifier == "anchor.wake.check.20260910" })
+        XCTAssertFalse(client.alarms.values.contains(briefingDate(10, 7, 15)), "Today's backup alarm is cancelled")
+    }
+
+    func testATypedBedtimeReachesTheRouterThroughTheBridge() async throws {
+        let (container, center, _, bridge, _) = try await wakeCheckSetup()
+        defer { withExtendedLifetime(container) {} }
+        let question = try XCTUnwrap(center.deliver("anchor.sleep.question.20260910", at: briefingDate(10, 7, 20)))
+        await bridge.handle(
+            actionIdentifier: NotificationActionID.sleptAt.rawValue, delivered: question,
+            now: briefingDate(10, 7, 25), calendar: briefingCalendar, userText: "1:15"
+        )
+        let store = LocalSwiftDataStore(context: container.mainContext, clock: FixedAnchorClock(now: briefingDate(10, 8, 0), calendar: briefingCalendar))
+        XCTAssertEqual(store.bedtimes(since: briefingDate(9, 0, 0)).map(\.startedAt), [briefingDate(10, 1, 15)])
+        XCTAssertNil(center.pending.first { $0.identifier == "anchor.sleep.question.20260910" })
+    }
+
+    /// An alarm at 23:50 with a 20 minute delay puts the wake check at 00:10 the next day.
+    func testAWakeCheckAfterMidnightStillBelongsToItsMorning() throws {
+        let container = try ModelContainer(for: AnchorSchema.make(), configurations: [ModelConfiguration(isStoredInMemoryOnly: true)])
+        defer { withExtendedLifetime(container) {} }
+        let context = container.mainContext
+        let now = briefingDate(10, 5, 0)
+        let day = briefingDate(10, 0, 0)
+        context.insert(NotificationEvent(
+            requestIdentifier: "anchor.wake.check.20260910", kind: .wakeCheck, title: "Are you up?", body: "",
+            plannedFireAt: briefingDate(11, 0, 10), outcome: .completed, createdAt: briefingDate(11, 0, 12)
+        ))
+        context.insert(NotificationEvent(
+            requestIdentifier: "anchor.wake.check.20260910", kind: .wakeCheck, title: "Are you up?", body: "",
+            plannedFireAt: briefingDate(11, 0, 10), outcome: .snoozed, createdAt: briefingDate(11, 0, 11)
+        ))
+        try context.save()
+        let store = LocalSwiftDataStore(context: context, clock: FixedAnchorClock(now: now, calendar: briefingCalendar))
+        let late = BriefingSlot(day: day, fireAt: briefingDate(10, 23, 50), wakeMoved: false)
+        let events = try context.fetch(FetchDescriptor<NotificationEvent>())
+        let result = NotificationScheduler.morningFollowUps([late], events: events, statusStore: store, calendar: briefingCalendar)
+        XCTAssertEqual(result.first?.wakeAnsweredAt, briefingDate(11, 0, 12))
+        XCTAssertEqual(result.first?.moreTimes, 1)
     }
 }

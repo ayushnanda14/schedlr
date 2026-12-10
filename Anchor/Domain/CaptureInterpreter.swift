@@ -89,10 +89,13 @@ struct CaptureInterpreter {
         return .parsed(draft)
     }
 
-    /// The clock time in a short typed answer ("1:30", "11pm", "23:10", "0130"), or nil.
+    /// The clock time in a short typed answer ("1:30", "11pm", "23:10", "0130", "11"), or nil.
     func clockTime(in text: String) -> (hour: Int, minute: Int)? {
         var working = text
         if let parsed = extractClock(&working) { return parsed }
+        // A bare hour ("11", "1") is a whole answer, never read as one in capture.
+        if let match = firstMatch(#"^\s*(\d{1,2})\s*$"#, in: text),
+           let hour = Int(match.group(1, in: text) ?? ""), hour < 24 { return (hour, 0) }
         // A bare four digits is only read as a time here, not in capture, where "2026" is a title.
         guard let match = firstMatch(#"^\s*(\d{2})(\d{2})\s*$"#, in: text),
               let hour = Int(match.group(1, in: text) ?? ""), let minute = Int(match.group(2, in: text) ?? ""),

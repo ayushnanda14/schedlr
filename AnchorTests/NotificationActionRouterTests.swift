@@ -187,6 +187,34 @@ final class NotificationActionRouterTests: XCTestCase {
         }
     }
 
+    /// A typed time without am/pm that isn't a plausible morning time means the evening before.
+    func testSleptAtReadsTwelveHourTimesAsTheEveningBefore() throws {
+        let cases: [(text: String, now: Date, expected: Date)] = [
+            ("10:30", date(year: 2026, month: 9, day: 10, hour: 11, minute: 0), date(year: 2026, month: 9, day: 9, hour: 22, minute: 30)),
+            ("11:30", date(year: 2026, month: 9, day: 10, hour: 7, minute: 20), date(year: 2026, month: 9, day: 9, hour: 23, minute: 30)),
+            ("11", date(year: 2026, month: 9, day: 10, hour: 9, minute: 0), date(year: 2026, month: 9, day: 9, hour: 23, minute: 0)),
+            ("1", date(year: 2026, month: 9, day: 10, hour: 9, minute: 0), date(year: 2026, month: 9, day: 10, hour: 1, minute: 0)),
+        ]
+        for item in cases {
+            setNow(item.now)
+            let router = NotificationActionRouter(store: store, preferences: .default, calendar: calendar)
+            let request = wakeRequest(.sleptAt, kind: .sleepCheck, identifier: "anchor.sleep.question.20260910", text: item.text)
+            XCTAssertEqual(router.handle(request, now: clock.now), .completed(title: "Are you up?"), item.text)
+            XCTAssertEqual(bedtimes(), [item.expected], item.text)
+            for status in try container.mainContext.fetch(FetchDescriptor<StatusEvent>()) { container.mainContext.delete(status) }
+            try container.mainContext.save()
+        }
+    }
+
+    func testSleptAtAsksAgainForATimeThatCantBeLastNight() throws {
+        setNow(date(year: 2026, month: 9, day: 10, hour: 8, minute: 0))
+        let router = NotificationActionRouter(store: store, preferences: .default, calendar: calendar)
+        let request = wakeRequest(.sleptAt, kind: .sleepCheck, identifier: "anchor.sleep.question.20260910", text: "14:00")
+        guard case .snoozed = router.handle(request, now: clock.now) else { return XCTFail("Expected a re-ask") }
+        XCTAssertTrue(bedtimes().isEmpty)
+        XCTAssertEqual(try outcomes(.sleepCheck), [.snoozed])
+    }
+
     func testUnreadableTextIsAskedAgainOnceThenDismissed() throws {
         let router = NotificationActionRouter(store: store, preferences: .default, calendar: calendar)
         let first = wakeRequest(.sleptAt, kind: .sleepCheck, identifier: "anchor.sleep.question.20260910", text: "late")

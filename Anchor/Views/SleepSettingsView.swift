@@ -114,10 +114,14 @@ struct SleepSettingsView: View {
     }
 
     private func sleepQuestionSection(_ prefs: NotificationPreferences) -> some View {
-        AnchorFormSection(footer: "If last night's bedtime isn't logged, Anchor asks in the morning.") {
+        AnchorFormSection(
+            footer: "If last night's bedtime isn't logged, Anchor asks in the morning."
+                + (prefs.briefingEnabled ? "" : " Turn on the morning briefing to use this.")
+        ) {
             Toggle("Ask when I got to sleep", isOn: prefsBinding(\.sleepQuestionEnabled, on: prefs))
                 .accessibilityIdentifier("sleep.sleepQuestion.toggle")
         }
+        .disabled(!prefs.briefingEnabled)
     }
 
     // MARK: - Bindings

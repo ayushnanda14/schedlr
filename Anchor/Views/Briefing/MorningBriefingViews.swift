@@ -66,12 +66,14 @@ struct SleepQuestionSheet: View {
     let usualBedtime: Date
     let morning: Date
     let calendar: Calendar
-    let onAnswer: (Date) -> Void
+    /// Returns false when nothing was logged, and the sheet says so.
+    let onAnswer: (Date) -> Bool
 
     @State private var picked: Date
+    @State private var rejected = false
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
-    init(usualBedtime: Date, morning: Date, calendar: Calendar, onAnswer: @escaping (Date) -> Void) {
+    init(usualBedtime: Date, morning: Date, calendar: Calendar, onAnswer: @escaping (Date) -> Bool) {
         self.usualBedtime = usualBedtime
         self.morning = morning
         self.calendar = calendar
@@ -82,10 +84,10 @@ struct SleepQuestionSheet: View {
     var body: some View {
         let late = usualBedtime.addingTimeInterval(3600)
         VStack(alignment: .leading, spacing: AnchorSpacing.lg) {
-            Button("On time (\(Self.time(usualBedtime)))") { onAnswer(usualBedtime) }
+            Button("On time (\(Self.time(usualBedtime)))") { rejected = !onAnswer(usualBedtime) }
                 .buttonStyle(AnchorButtonStyle(kind: .secondary, fullWidth: true))
                 .accessibilityIdentifier("sleepQuestion.onTime")
-            Button("About an hour late (\(Self.time(late)))") { onAnswer(late) }
+            Button("About an hour late (\(Self.time(late)))") { rejected = !onAnswer(late) }
                 .buttonStyle(AnchorButtonStyle(kind: .secondary, fullWidth: true))
                 .accessibilityIdentifier("sleepQuestion.late")
             // At accessibility sizes the label stacks above the picker instead of squeezing beside it.
@@ -104,11 +106,17 @@ struct SleepQuestionSheet: View {
                 let parts = calendar.dateComponents([.hour, .minute], from: picked)
                 if let hour = parts.hour, let minute = parts.minute,
                    let date = LocalSwiftDataStore.bedtimeDate(hour: hour, minute: minute, morning: morning, calendar: calendar) {
-                    onAnswer(date)
+                    rejected = !onAnswer(date)
                 }
             }
             .buttonStyle(AnchorButtonStyle(kind: .primary, fullWidth: true))
             .accessibilityIdentifier("sleepQuestion.save")
+            if rejected {
+                Text("That time isn't in last night. Pick another.")
+                    .font(AnchorFont.footnote)
+                    .foregroundStyle(AnchorColor.textSecondary)
+                    .accessibilityIdentifier("sleepQuestion.rejected")
+            }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }

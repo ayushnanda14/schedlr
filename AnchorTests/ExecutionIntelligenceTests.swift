@@ -535,6 +535,24 @@ final class ExecutionIntelligenceTests: XCTestCase {
         XCTAssertEqual(reminders.first?.answered, true)
     }
 
+    /// PLAN-012: a "Still on?" follow-up isn't a reminder of its own, and a response to it answers the original.
+    func testAFollowUpIsNotCountedAndItsResponseAnswersTheOriginal() throws {
+        let (store, context) = try makeStore()
+        context.insert(NotificationPreferences())
+        let id = "anchor.gym.day.20260914"
+        let again = id + NotificationPlanner.followUpSuffix
+        context.insert(NotificationEvent(requestIdentifier: id, kind: .gym, title: "Gym", body: "",
+                                         plannedFireAt: date(14, 15, 0), outcome: .delivered, createdAt: date(14, 15, 0)))
+        context.insert(NotificationEvent(requestIdentifier: again, kind: .gym, title: "Still on? Gym", body: "",
+                                         plannedFireAt: date(14, 15, 20), outcome: .delivered, createdAt: date(14, 15, 20)))
+        context.insert(NotificationEvent(requestIdentifier: again, kind: .gym, title: "Still on? Gym", body: "",
+                                         plannedFireAt: date(14, 15, 20), outcome: .opened, createdAt: date(14, 15, 25)))
+        try context.save()
+        let reminders = store.executionFacts(now: now).reminders
+        XCTAssertEqual(reminders.count, 1)
+        XCTAssertEqual(reminders.first?.answered, true)
+    }
+
     func testANormalWorkingDayDoesntMakeAnEarlyEveningWorkoutLate() throws {
         let (store, context) = try makeStore()
         let fitness = Goal(title: "Fitness", kind: .fitness, weeklySessions: 3, sessionMinutes: 60, preferredTime: .evening)

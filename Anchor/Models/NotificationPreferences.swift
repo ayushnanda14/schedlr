@@ -37,13 +37,14 @@ final class NotificationPreferences {
     var briefingAlarmEnabled: Bool = true
     /// Set when you answer the one-time alarm card, so Anchor never asks again unprompted.
     var briefingAlarmCardAnswered: Bool = false
-    /// Wake check: a follow-up if you haven't opened the app after waking (PLAN-012; schema V6).
+    /// Wake check: an "Are you up?" notification a few minutes after the wake alarm, with a backup
+    /// alarm if you don't answer (PLAN-012; schema V6).
     var wakeCheckEnabled: Bool = true
-    /// Minutes after wake the wake check fires.
+    /// Minutes after the wake alarm the wake check fires (clamped to 5...30).
     var wakeCheckDelayMinutes: Int = 10
-    /// "How did you sleep?" question after waking (PLAN-012; schema V6).
+    /// The "When did you get to sleep?" question after waking, while last night has no bedtime (PLAN-012; schema V6).
     var sleepQuestionEnabled: Bool = true
-    /// Follow-up notifications for things left undone (PLAN-012; schema V6).
+    /// One "Still on?" follow-up for a gym or block reminder you didn't respond to (PLAN-012; schema V6).
     var followUpEnabled: Bool = true
     var id: UUID = UUID()
     var createdAt: Date = Date()

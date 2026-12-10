@@ -462,11 +462,15 @@ struct TodayView: View {
         asksAboutSleep = store.needsSleepAnswer(now: now)
     }
 
-    private func logSleep(at bedtime: Date) {
+    /// False when nothing was logged (a time outside last night), so the sheet stays open.
+    private func logSleep(at bedtime: Date) -> Bool {
+        let change = store.logBedtime(at: bedtime)
+        guard !change.isEmpty else { return false }
         showSleepQuestion = false
         let time = bedtime.formatted(date: .omitted, time: .shortened)
-        registerStatusUndo(store.logBedtime(at: bedtime), message: "Slept at \(time)")
+        registerStatusUndo(change, message: "Slept at \(time)")
         refreshMorning()
+        return true
     }
 
     private func openBriefing() {

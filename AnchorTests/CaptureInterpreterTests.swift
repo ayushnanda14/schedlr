@@ -116,7 +116,7 @@ final class CaptureInterpreterTests: XCTestCase {
     func testClockTimeReadsTypedBedtimes() {
         let interpreter = CaptureInterpreter(calendar: calendar)
         let cases: [(String, Int, Int)] = [("1:30", 1, 30), ("01:30", 1, 30), ("0130", 1, 30), ("11pm", 23, 0),
-                                           ("11:15 pm", 23, 15), ("23:10", 23, 10)]
+                                           ("11:15 pm", 23, 15), ("23:10", 23, 10), ("11", 11, 0), ("1", 1, 0), (" 0 ", 0, 0)]
         for (text, hour, minute) in cases {
             let parsed = interpreter.clockTime(in: text)
             XCTAssertEqual(parsed?.hour, hour, text)
@@ -124,6 +124,8 @@ final class CaptureInterpreterTests: XCTestCase {
         }
         XCTAssertNil(interpreter.clockTime(in: "dunno"))
         XCTAssertNil(interpreter.clockTime(in: "9999"))
+        XCTAssertNil(interpreter.clockTime(in: "24"))
+        XCTAssertNil(interpreter.clockTime(in: "123"))
     }
 
     private var calendar: Calendar {

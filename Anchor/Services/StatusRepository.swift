@@ -240,6 +240,22 @@ extension LocalSwiftDataStore {
         return calendar.date(bySettingHour: hour, minute: minute, second: 0, of: base)
     }
 
+    /// The bedtime a typed clock answer means for the night before `morning`, or nil if it can't be
+    /// a bedtime of that night that has already happened. A time with no am/pm that lands after
+    /// that morning's usual wake, or after now, means the evening before ("10:30" typed at 11:00).
+    func typedBedtime(hour: Int, minute: Int, morning: Date, now: Date) -> Date? {
+        let calendar = clock.calendar
+        guard var bedtime = Self.bedtimeDate(hour: hour, minute: minute, morning: morning, calendar: calendar),
+              let evening = calendar.date(byAdding: .day, value: -1, to: calendar.startOfDay(for: morning)) else { return nil }
+        let night = sleepPlan().night(of: evening, calendar: calendar)
+        if bedtime > night.wake || bedtime > now {
+            bedtime = bedtime.addingTimeInterval(-12 * 3600)
+        }
+        // shortcut: "within that night" is up to 6 hours before the usual bedtime, until the wake.
+        guard bedtime <= now, bedtime >= night.bedtime.addingTimeInterval(-6 * 3600), bedtime <= night.wake else { return nil }
+        return bedtime
+    }
+
     /// Whether `date` is bedtime: from half an hour before the usual wind-down to the usual wake.
     /// A bedtime reminder acted on outside it (say, the next morning from Notification Center)
     /// doesn't log going to bed.
