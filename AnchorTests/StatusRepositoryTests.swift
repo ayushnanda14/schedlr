@@ -329,6 +329,52 @@ final class StatusRepositoryTests: XCTestCase {
         XCTAssertEqual(BedtimeLog.comparison(wentToBed: at(21, 30), usualBedtime: at(22, 30)), "1 h earlier than usual")
     }
 
+    // MARK: Logging a past bedtime (PLAN-012)
+
+    func testLoggedBedtimesLandOnLastNightEndedAtTheUsualWake() throws {
+        let lastNight = Self.calendar.date(byAdding: .day, value: -1, to: Self.calendar.startOfDay(for: at(12, 0)))!
+        for bedtime in [at(1, 30), at(23, 10).addingTimeInterval(-86_400)] {
+            let fresh = try ModelContainer(for: AnchorSchema.make(), configurations: [ModelConfiguration(isStoredInMemoryOnly: true)])
+            let morning = LocalSwiftDataStore(context: fresh.mainContext, clock: FixedAnchorClock(now: at(8, 0), calendar: Self.calendar))
+            XCTAssertFalse(morning.logBedtime(at: bedtime).isEmpty)
+            XCTAssertTrue(morning.bedLoggedNights(since: lastNight).contains(lastNight))
+            let logged = try XCTUnwrap(morning.bedtimes(since: lastNight).first)
+            XCTAssertEqual(logged.startedAt, bedtime)
+            XCTAssertEqual(logged.endedAt, at(7, 0))
+        }
+    }
+
+    func testLoggingABedtimeTwiceOrAfterGoingToBedDoesNothing() {
+        let morning = store(at: 8, 0)
+        XCTAssertFalse(morning.logBedtime(at: at(1, 30)).isEmpty)
+        XCTAssertTrue(morning.logBedtime(at: at(0, 15)).isEmpty)
+
+        store(at: 23, 0).goToBed()
+        let later = LocalSwiftDataStore(context: context, clock: FixedAnchorClock(now: at(8, 0).addingTimeInterval(86_400), calendar: Self.calendar))
+        XCTAssertTrue(later.logBedtime(at: at(23, 30)).isEmpty, "Night already logged via going to bed")
+    }
+
+    func testLoggingAFutureBedtimeDoesNothing() {
+        XCTAssertTrue(store(at: 8, 0).logBedtime(at: at(23, 0)).isEmpty)
+    }
+
+    func testLoggingABedtimeLeavesTheOpenStatusAndUndoRemovesIt() throws {
+        store(at: 7, 30).startStatus(.working, expectedMinutes: 60)
+        let morning = store(at: 8, 0)
+        let change = morning.logBedtime(at: at(1, 30))
+        XCTAssertEqual(morning.currentStatus()?.kind, .working)
+        morning.undoStatusChange(change)
+        XCTAssertTrue(morning.bedtimes(since: at(0, 0).addingTimeInterval(-86_400)).isEmpty)
+        XCTAssertEqual(morning.currentStatus()?.kind, .working)
+    }
+
+    func testBedtimeDateForTheNightBeforeAMorning() {
+        let morning = at(8, 0)
+        XCTAssertEqual(LocalSwiftDataStore.bedtimeDate(hour: 1, minute: 30, morning: morning, calendar: Self.calendar), at(1, 30))
+        XCTAssertEqual(LocalSwiftDataStore.bedtimeDate(hour: 23, minute: 10, morning: morning, calendar: Self.calendar),
+                       at(23, 10).addingTimeInterval(-86_400))
+    }
+
     private func freshDefaults() throws -> UserDefaults {
         let name = "anchor.td018.tests"
         let defaults = try XCTUnwrap(UserDefaults(suiteName: name))

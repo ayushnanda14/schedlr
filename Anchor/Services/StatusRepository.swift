@@ -215,6 +215,31 @@ extension LocalSwiftDataStore {
         return startStatus(.asleep, expectedMinutes: nil)
     }
 
+    /// Logs a bedtime for a night that is already over (a "when did you get to sleep?" answer),
+    /// stored like going to bed: ended at that night's usual wake. Leaves the open status alone.
+    /// Does nothing if that night already has a bedtime or `bedtime` is in the future.
+    @discardableResult
+    func logBedtime(at bedtime: Date) -> StatusChange {
+        let night = usualNightDay(containing: bedtime)
+        guard bedtime <= clock.now, !bedLoggedNights(since: night).contains(night) else { return StatusChange() }
+        let wake = usualNight(containing: bedtime).wake
+        let status = StatusEvent(kind: .asleep, startedAt: bedtime, expectedEndAt: nil)
+        // Same rule as endSleepAtWakeIfNeeded: only ended once the wake has passed.
+        if wake <= clock.now { status.endedAt = max(wake, bedtime) }
+        context.insert(status)
+        save()
+        NotificationScheduler.refreshSoon(context: context)
+        return StatusChange(startedID: status.id)
+    }
+
+    /// The bedtime a clock answer means for the night before `morning`: before noon is after
+    /// midnight on the morning's own day, noon or later is the previous day.
+    static func bedtimeDate(hour: Int, minute: Int, morning: Date, calendar: Calendar) -> Date? {
+        let day = calendar.startOfDay(for: morning)
+        guard let base = hour < 12 ? day : calendar.date(byAdding: .day, value: -1, to: day) else { return nil }
+        return calendar.date(bySettingHour: hour, minute: minute, second: 0, of: base)
+    }
+
     /// Whether `date` is bedtime: from half an hour before the usual wind-down to the usual wake.
     /// A bedtime reminder acted on outside it (say, the next morning from Notification Center)
     /// doesn't log going to bed.

@@ -89,6 +89,17 @@ struct CaptureInterpreter {
         return .parsed(draft)
     }
 
+    /// The clock time in a short typed answer ("1:30", "11pm", "23:10", "0130"), or nil.
+    func clockTime(in text: String) -> (hour: Int, minute: Int)? {
+        var working = text
+        if let parsed = extractClock(&working) { return parsed }
+        // A bare four digits is only read as a time here, not in capture, where "2026" is a title.
+        guard let match = firstMatch(#"^\s*(\d{2})(\d{2})\s*$"#, in: text),
+              let hour = Int(match.group(1, in: text) ?? ""), let minute = Int(match.group(2, in: text) ?? ""),
+              hour < 24, minute < 60 else { return nil }
+        return (hour, minute)
+    }
+
     func inferredActivityKind(from title: String) -> ActivityKind {
         let text = title.lowercased()
         if containsAny(text, ["gym", "workout", "exercise", "run", "lift"]) { return .exercise }
