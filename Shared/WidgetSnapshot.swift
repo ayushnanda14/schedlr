@@ -86,8 +86,10 @@ struct WidgetSnapshot: Codable, Equatable, Sendable {
     // MARK: - Display
 
     /// What a widget shows at `date`. The current item stays until it ends; then the next one
-    /// moves up once it has started. Items that have ended are dropped.
-    func display(at date: Date) -> (now: Item?, next: Item?) {
+    /// moves up once it has started. Items that have ended are dropped, and so is everything on
+    /// a later day than `generatedAt` (an open-ended item would otherwise stay overnight).
+    func display(at date: Date, calendar: Calendar = .current) -> (now: Item?, next: Item?) {
+        guard calendar.isDate(date, inSameDayAs: generatedAt) else { return (nil, nil) }
         func live(_ item: Item?) -> Item? {
             guard let item else { return nil }
             return (item.endAt.map { date < $0 } ?? true) ? item : nil

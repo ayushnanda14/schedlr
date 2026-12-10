@@ -67,28 +67,41 @@ final class WidgetSnapshotTests: XCTestCase {
         let lunch = WidgetSnapshot.Item(title: "Lunch", startAt: at(12), endAt: at(13))
         let snapshot = WidgetSnapshot(generatedAt: at(9, 30), current: standup, next: lunch)
 
-        XCTAssertEqual(snapshot.display(at: at(9, 30)).now, standup, "During")
-        XCTAssertEqual(snapshot.display(at: at(9, 30)).next, lunch)
-        XCTAssertNil(snapshot.display(at: at(10)).now, "After current, before next")
-        XCTAssertEqual(snapshot.display(at: at(10)).next, lunch)
-        XCTAssertEqual(snapshot.display(at: at(12)).now, lunch, "Next has started")
-        XCTAssertNil(snapshot.display(at: at(12)).next)
-        XCTAssertNil(snapshot.display(at: at(13)).now, "Everything has ended")
-        XCTAssertNil(snapshot.display(at: at(13)).next)
+        XCTAssertEqual(snapshot.display(at: at(9, 30), calendar: GoalDomainTests.mondayFirst).now, standup, "During")
+        XCTAssertEqual(snapshot.display(at: at(9, 30), calendar: GoalDomainTests.mondayFirst).next, lunch)
+        XCTAssertNil(snapshot.display(at: at(10), calendar: GoalDomainTests.mondayFirst).now, "After current, before next")
+        XCTAssertEqual(snapshot.display(at: at(10), calendar: GoalDomainTests.mondayFirst).next, lunch)
+        XCTAssertEqual(snapshot.display(at: at(12), calendar: GoalDomainTests.mondayFirst).now, lunch, "Next has started")
+        XCTAssertNil(snapshot.display(at: at(12), calendar: GoalDomainTests.mondayFirst).next)
+        XCTAssertNil(snapshot.display(at: at(13), calendar: GoalDomainTests.mondayFirst).now, "Everything has ended")
+        XCTAssertNil(snapshot.display(at: at(13), calendar: GoalDomainTests.mondayFirst).next)
     }
 
     func testDisplayBeforeTheFirstItemAndWithNoItems() {
         let lunch = WidgetSnapshot.Item(title: "Lunch", startAt: at(12), endAt: at(13))
         let before = WidgetSnapshot(generatedAt: at(8), next: lunch)
-        XCTAssertNil(before.display(at: at(8)).now)
-        XCTAssertEqual(before.display(at: at(8)).next, lunch)
+        XCTAssertNil(before.display(at: at(8), calendar: GoalDomainTests.mondayFirst).now)
+        XCTAssertEqual(before.display(at: at(8), calendar: GoalDomainTests.mondayFirst).next, lunch)
 
         let open = WidgetSnapshot(generatedAt: at(8), current: .init(title: "Task", startAt: nil, endAt: nil))
-        XCTAssertEqual(open.display(at: at(23)).now?.title, "Task", "No end: stays")
+        XCTAssertEqual(open.display(at: at(23), calendar: GoalDomainTests.mondayFirst).now?.title, "Task", "No end: stays")
 
         let empty = WidgetSnapshot(generatedAt: at(8))
-        XCTAssertNil(empty.display(at: at(8)).now)
-        XCTAssertNil(empty.display(at: at(8)).next)
+        XCTAssertNil(empty.display(at: at(8), calendar: GoalDomainTests.mondayFirst).now)
+        XCTAssertNil(empty.display(at: at(8), calendar: GoalDomainTests.mondayFirst).next)
+    }
+
+    func testDisplayShowsNothingOnALaterDay() {
+        let calendar = GoalDomainTests.mondayFirst
+        let open = WidgetSnapshot(
+            generatedAt: at(23),
+            current: .init(title: "Reading", startAt: at(22, 30), endAt: nil),
+            next: .init(title: "Gym", startAt: calendar.date(byAdding: .hour, value: 9, to: at(23)), endAt: nil)
+        )
+        XCTAssertEqual(open.display(at: at(23, 30), calendar: calendar).now?.title, "Reading")
+        let nextDay = calendar.date(byAdding: .minute, value: 90, to: at(23))!
+        XCTAssertNil(open.display(at: nextDay, calendar: calendar).now, "00:30 next day")
+        XCTAssertNil(open.display(at: nextDay, calendar: calendar).next)
     }
 
     func testReloadDatesAreTheFutureChangesSortedAndUnique() {
