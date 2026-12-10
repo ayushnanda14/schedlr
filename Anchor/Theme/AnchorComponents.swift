@@ -187,7 +187,7 @@ struct AnchorCheckRow: View {
     var body: some View {
         Button {
             if isDone { Haptics.light() } else { Haptics.success() }
-            toggle()
+            withAnimation(AnchorMotion.fade(reduceMotion)) { toggle() }
         } label: {
             HStack(alignment: .center, spacing: AnchorSpacing.md) {
                 AnchorCheckMark(isDone: isDone, diameter: 22, checkSize: 11, filled: false)
@@ -452,7 +452,7 @@ struct AnchorCompleteButton: View {
     var body: some View {
         Button {
             if isDone { Haptics.light() } else { Haptics.success() }
-            action()
+            withAnimation(AnchorMotion.fade(reduceMotion)) { action() }
         } label: {
             AnchorCheckMark(isDone: isDone, diameter: 28, checkSize: 13, filled: true)
                 .frame(width: 44, height: 44)
