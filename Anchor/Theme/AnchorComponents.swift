@@ -351,6 +351,95 @@ struct AnchorNowCard<Actions: View>: View {
     }
 }
 
+/// The Now card's actions (PLAN-018): one primary button, then a row of three quiet ones.
+/// A block that can't be completed (a buffer, or no block) shows only "More". No store
+/// access; the screen supplies the closures and the "More" menu's content.
+struct AnchorNowActions<MoreMenu: View>: View {
+    var canComplete = true
+    var primaryTitle = "Done"
+    var isPaused = false
+    /// Builds each button's identifier: `<prefix>.done`, `.add15`, `.pause`, `.more`.
+    var identifierPrefix: String
+    var done: () -> Void
+    var add15: () -> Void
+    var pause: () -> Void
+    @ViewBuilder var more: () -> MoreMenu
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: AnchorSpacing.sm) {
+            if canComplete {
+                Button(primaryTitle, action: done)
+                    .buttonStyle(AnchorButtonStyle(kind: .primary, fullWidth: true))
+                    .accessibilityLabel(primaryTitle == "Done" ? "Mark this block done" : primaryTitle)
+                    .accessibilityIdentifier("\(identifierPrefix).done")
+            }
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: AnchorSpacing.sm) { quietButtons }
+                VStack(spacing: AnchorSpacing.sm) { quietButtons }
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    @ViewBuilder
+    private var quietButtons: some View {
+        if canComplete {
+            Button("+15 min", action: add15)
+                .buttonStyle(AnchorButtonStyle(kind: .secondary, fullWidth: true))
+                .accessibilityLabel("Add 15 minutes")
+                .accessibilityIdentifier("\(identifierPrefix).add15")
+            Button(isPaused ? "Resume" : "Pause", action: pause)
+                .buttonStyle(AnchorButtonStyle(kind: .secondary, fullWidth: true))
+                .accessibilityLabel(isPaused ? "Resume this block" : "Pause this block")
+                .accessibilityIdentifier("\(identifierPrefix).pause")
+        }
+        Menu {
+            more()
+        } label: {
+            Text("More")
+        }
+        .buttonStyle(AnchorButtonStyle(kind: .secondary, fullWidth: true))
+        .accessibilityLabel("More actions")
+        .accessibilityIdentifier("\(identifierPrefix).more")
+    }
+}
+
+/// A 44 pt circle for a timeline row's trailing slot: tap once to mark the block done. Same
+/// visual language as `AnchorCheckRow`'s mark. The screen owns `isDone`.
+struct AnchorCompleteButton: View {
+    var title: String
+    var isDone: Bool
+    var action: () -> Void
+
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        Button {
+            Haptics.light()
+            withAnimation(AnchorMotion.fade(reduceMotion)) { action() }
+        } label: {
+            ZStack {
+                Circle()
+                    .strokeBorder(isDone ? AnchorColor.accentStrong : AnchorColor.textSecondary.opacity(0.6), lineWidth: 1)
+                    .background(Circle().fill(isDone ? AnchorColor.accentStrong : .clear))
+                    .frame(width: 28, height: 28)
+                if isDone {
+                    Image(systemName: "checkmark")
+                        .font(.system(size: 13, weight: .semibold))
+                        .foregroundStyle(AnchorColor.onInk)
+                        .transition(.opacity)
+                }
+            }
+            .frame(width: 44, height: 44)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Mark \(title) done")
+        .accessibilityValue(isDone ? "Done" : "Not done")
+        .accessibilityAddTraits(isDone ? .isSelected : [])
+    }
+}
+
 /// A 2 pt progress line: sage over a hairline.
 struct AnchorProgressLine: View {
     var value: Double

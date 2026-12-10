@@ -241,6 +241,23 @@ final class AnchorUITests: XCTestCase {
         XCTAssertTrue(open.waitForNonExistence(timeout: 5))
     }
 
+    func testProposedTodayGalleryControls() {
+        app.terminate()
+        app.launchArguments = ["-ui-testing", "-anchor-gallery", "5"]
+        app.launch()
+
+        for id in ["done", "add15", "pause", "more"] {
+            XCTAssertTrue(app.buttons["gallery.now.\(id)"].waitForExistence(timeout: 10), "gallery.now.\(id)")
+        }
+        let complete = app.buttons["Mark Lunch done"] // by label: the row inherits the identifier
+        XCTAssertTrue(complete.exists)
+        XCTAssertEqual(complete.value as? String, "Not done")
+        complete.tap()
+        let done = NSPredicate(format: "value == %@", "Done")
+        expectation(for: done, evaluatedWith: complete)
+        waitForExpectations(timeout: 5)
+    }
+
     func testAnswerTheSleepQuestionThenUndo() {
         app.terminate()
         app.launchArguments = ["-ui-testing", "-ui-testing-morning"]

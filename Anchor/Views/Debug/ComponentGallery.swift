@@ -13,6 +13,7 @@ struct ComponentGallery: View {
         case today
         case stats
         case copy
+        case todayProposed
 
         var id: Int { rawValue }
 
@@ -23,6 +24,7 @@ struct ComponentGallery: View {
             case .today: return "Today"
             case .stats: return "Stats"
             case .copy: return "Copy"
+            case .todayProposed: return "Today, proposed"
             }
         }
     }
@@ -30,6 +32,7 @@ struct ComponentGallery: View {
     @State var page: Page = .palette
     @State var showDetail = false
     @State private var checks: Set<String> = ["Vitamins"]
+    @State private var completed: Set<String> = []
 
     var body: some View {
         ScrollView {
@@ -45,6 +48,7 @@ struct ComponentGallery: View {
                 case .today: todaySection
                 case .stats: statsSection
                 case .copy: copySection
+                case .todayProposed: todayProposedSection
                 }
             }
             .padding(.horizontal, AnchorSpacing.xl)
@@ -193,6 +197,75 @@ struct ComponentGallery: View {
                     }
                 }
             }
+        }
+    }
+
+    // MARK: Today, proposed (PLAN-018)
+
+    private var todayProposedSection: some View {
+        VStack(alignment: .leading, spacing: AnchorSpacing.xl) {
+            AnchorNowCard(title: "Deep work: quarterly report", timeRange: "10:00 – 11:30 · 50 min left", progress: 0.45) {
+                nowActions(prefix: "gallery.now", title: "Deep work: quarterly report")
+            }
+            VStack(alignment: .leading, spacing: AnchorSpacing.xs) {
+                AnchorSectionHeader(title: "Next")
+                ForEach(["Lunch", "Admin and email", "Gym · push"], id: \.self) { title in
+                    AnchorTimeBlockRow(time: title == "Lunch" ? "11:30" : (title == "Admin and email" ? "13:00" : "18:00"), title: title, state: .upcoming) {
+                        AnchorCompleteButton(title: title, isDone: completed.contains(title)) {
+                            if completed.contains(title) { completed.remove(title) } else { completed.insert(title) }
+                        }
+                        .accessibilityIdentifier("gallery.complete.\(title)")
+                    }
+                }
+            }
+
+            AnchorNowCard(title: "Deep work: quarterly report", timeRange: "10:00 – 11:30 · Paused", progress: 0.45) {
+                nowActions(prefix: "gallery.paused", title: "Deep work: quarterly report", isPaused: true)
+            }
+            AnchorNowCard(title: "Buffer", timeRange: "11:30 – 11:45 · 12 min left", progress: 0.2) {
+                nowActions(prefix: "gallery.buffer", title: "Buffer", canComplete: false)
+            }
+
+            VStack(alignment: .leading, spacing: AnchorSpacing.sm) {
+                AnchorSectionHeader(title: "Today, current")
+                AnchorNowCard(title: "Deep work: quarterly report", timeRange: "10:00 – 11:30 · 50 min left", progress: 0.45) {
+                    Button("Done") {}.buttonStyle(.anchorPrimary)
+                    Menu {
+                        Button("Add 15 min") {}
+                        Button("Add 30 min") {}
+                        Button("Pause") {}
+                        Button("Done for now") {}
+                        Divider()
+                        Button("Edit or move…") {}
+                    } label: { Text("Adjust") }
+                        .buttonStyle(.anchorSecondary)
+                    Menu {
+                        Button("I'm not doing Deep work: quarterly report") {}
+                        Button("I'm cleaning") {}
+                        Button("I'm outside") {}
+                        Button("I'm doing something else") {}
+                    } label: {
+                        Text("Not this")
+                            .font(AnchorFont.subheadlineEmphasized)
+                            .foregroundStyle(AnchorColor.accentStrong)
+                            .padding(.horizontal, AnchorSpacing.xs)
+                            .frame(minHeight: 44)
+                    }
+                }
+            }
+        }
+    }
+
+    private func nowActions(prefix: String, title: String, isPaused: Bool = false, canComplete: Bool = true) -> some View {
+        AnchorNowActions(canComplete: canComplete, isPaused: isPaused, identifierPrefix: prefix, done: {}, add15: {}, pause: {}) {
+            Button("Add 30 min") {}
+            Button("Done for now") {}
+            Button("Edit or move…") {}
+            Divider()
+            Button("I'm not doing \(title)") {}
+            Button("I'm cleaning") {}
+            Button("I'm outside") {}
+            Button("I'm doing something else") {}
         }
     }
 
