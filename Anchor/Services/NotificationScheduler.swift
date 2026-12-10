@@ -188,6 +188,10 @@ enum NotificationScheduler {
         }
         // Whether or not reminders are allowed: the widgets read this file (PLAN-018 step 11).
         WidgetSnapshotWriter.write(store: statusStore, to: widgetSnapshotURL)
+        // Not in the unit-test host, where tests call `refresh` directly (PLAN-018 step 13).
+        if automaticRefreshEnabled {
+            await LiveActivityController.sync(store: statusStore)
+        }
     }
 
     /// The coming briefing times (PLAN-007 P5-C) and each morning's one-line summary. The store is

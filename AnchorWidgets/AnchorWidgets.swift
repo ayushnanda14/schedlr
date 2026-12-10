@@ -8,6 +8,7 @@ import WidgetKit
 struct AnchorWidgetsBundle: WidgetBundle {
     var body: some Widget {
         NowWidget()
+        NowLiveActivity()
     }
 }
 
