@@ -4,7 +4,8 @@ import SwiftUI
 
 /// Debug-only gallery of the PLAN-004 design system, used for the palette and copy approval
 /// gate (P2-A, P2-B). Reachable from Settings in debug builds, or at launch with
-/// `-anchor-gallery <page>` (add `-anchor-gallery-detail` to open the Stats detail sheet).
+/// `-anchor-gallery <page>` (add `-anchor-gallery-detail` to open the Stats detail sheet, or
+/// `-anchor-gallery-scroll <id>` to open scrolled to a section, for screenshots).
 /// Uses sample text only; it never reads or writes the store.
 struct ComponentGallery: View {
     enum Page: Int, CaseIterable, Identifiable {
@@ -14,6 +15,7 @@ struct ComponentGallery: View {
         case stats
         case copy
         case todayProposed
+        case widgets
 
         var id: Int { rawValue }
 
@@ -25,6 +27,7 @@ struct ComponentGallery: View {
             case .stats: return "Stats"
             case .copy: return "Copy"
             case .todayProposed: return "Proposed"
+            case .widgets: return "Widgets"
             }
         }
     }
@@ -38,24 +41,33 @@ struct ComponentGallery: View {
     @State private var motionCount = 3
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: AnchorSpacing.xl) {
-                Picker("Page", selection: $page) {
-                    ForEach(Page.allCases) { Text($0.title).tag($0) }
-                }
-                .pickerStyle(.segmented)
+        ScrollViewReader { proxy in
+            ScrollView {
+                VStack(alignment: .leading, spacing: AnchorSpacing.xl) {
+                    Picker("Page", selection: $page) {
+                        ForEach(Page.allCases) { Text($0.title).tag($0) }
+                    }
+                    .pickerStyle(.segmented)
 
-                switch page {
-                case .palette: paletteSection
-                case .controls: controlsSection
-                case .today: todaySection
-                case .stats: statsSection
-                case .copy: copySection
-                case .todayProposed: todayProposedSection
+                    switch page {
+                    case .palette: paletteSection
+                    case .controls: controlsSection
+                    case .today: todaySection
+                    case .stats: statsSection
+                    case .copy: copySection
+                    case .todayProposed: todayProposedSection
+                    case .widgets: widgetsSection
+                    }
+                }
+                .padding(.horizontal, AnchorSpacing.xl)
+                .padding(.vertical, AnchorSpacing.md)
+            }
+            .onAppear {
+                let args = ProcessInfo.processInfo.arguments
+                if let i = args.firstIndex(of: "-anchor-gallery-scroll"), args.indices.contains(i + 1) {
+                    proxy.scrollTo(args[i + 1], anchor: .top)
                 }
             }
-            .padding(.horizontal, AnchorSpacing.xl)
-            .padding(.vertical, AnchorSpacing.md)
         }
         .anchorScreen()
         .navigationTitle("Design gallery")
@@ -270,6 +282,141 @@ struct ComponentGallery: View {
             Button("I'm outside") {}
             Button("I'm doing something else") {}
         }
+    }
+
+    // MARK: Widgets (PLAN-018 step 12)
+
+    /// Every widget family at its point size on a 390-pt-wide iPhone, with sample snapshots.
+    private var widgetsSection: some View {
+        let samples = WidgetSample.all
+        let goals = WidgetSample.goals
+        return VStack(alignment: .leading, spacing: AnchorSpacing.xl) {
+            VStack(alignment: .leading, spacing: AnchorSpacing.sm) {
+                AnchorSectionHeader(title: "Home screen, small")
+                widgetBackdrop {
+                    LazyVGrid(columns: [GridItem(.fixed(158), spacing: 22), GridItem(.fixed(158))], alignment: .leading, spacing: AnchorSpacing.md) {
+                        ForEach(samples) { sample in
+                            captioned(sample.name) {
+                                homeWidget(width: 158) { NowSmallWidgetView(snapshot: sample.snapshot, date: WidgetSample.now) }
+                            }
+                        }
+                    }
+                }
+            }
+            VStack(alignment: .leading, spacing: AnchorSpacing.sm) {
+                AnchorSectionHeader(title: "Home screen, medium").id("medium")
+                widgetBackdrop {
+                    VStack(alignment: .leading, spacing: AnchorSpacing.md) {
+                        ForEach(samples) { sample in
+                            captioned(sample.name) {
+                                homeWidget(width: 338) { NowMediumWidgetView(snapshot: sample.snapshot, date: WidgetSample.now) }
+                            }
+                            .id("medium.\(sample.name)")
+                        }
+                    }
+                }
+            }
+            VStack(alignment: .leading, spacing: AnchorSpacing.sm) {
+                AnchorSectionHeader(title: "Lock screen").id("lock")
+                lockBackdrop {
+                    LazyVGrid(columns: [GridItem(.fixed(160), spacing: 18), GridItem(.fixed(160))], alignment: .leading, spacing: AnchorSpacing.md) {
+                        ForEach(samples) { sample in
+                            captioned(sample.name) {
+                                NowRectangularWidgetView(snapshot: sample.snapshot, date: WidgetSample.now)
+                                    .frame(width: 160, height: 72)
+                            }
+                        }
+                        captioned("Goals") { GoalsRectangularWidgetView(snapshot: goals).frame(width: 160, height: 72) }
+                        captioned("No goals") { GoalsRectangularWidgetView(snapshot: nil).frame(width: 160, height: 72) }
+                    }
+                    HStack(spacing: AnchorSpacing.lg) {
+                        captioned("Goals") { GoalsCircularWidgetView(snapshot: goals).frame(width: 72, height: 72) }
+                        captioned("No goals") { GoalsCircularWidgetView(snapshot: nil).frame(width: 72, height: 72) }
+                    }
+                    .id("lock.circular")
+                    ForEach(samples) { sample in
+                        captioned("Inline, \(sample.name.lowercased())") {
+                            NowInlineWidgetView(snapshot: sample.snapshot, date: WidgetSample.now)
+                                .font(.body)
+                                .lineLimit(1)
+                                .frame(width: 234, height: 26)
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private func homeWidget(width: CGFloat, @ViewBuilder content: () -> some View) -> some View {
+        content()
+            .padding(16)
+            .frame(width: width, height: 158)
+            .background(AnchorColor.surface, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+    }
+
+    private func captioned(_ caption: String, @ViewBuilder content: () -> some View) -> some View {
+        VStack(alignment: .leading, spacing: AnchorSpacing.xs) {
+            content()
+            Text(caption).font(AnchorFont.caption).foregroundStyle(.secondary)
+        }
+    }
+
+    private func widgetBackdrop(@ViewBuilder content: () -> some View) -> some View {
+        content()
+            .padding(AnchorSpacing.md)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(Color(.systemGray4), in: RoundedRectangle(cornerRadius: AnchorRadius.hero, style: .continuous))
+    }
+
+    private func lockBackdrop(@ViewBuilder content: () -> some View) -> some View {
+        VStack(alignment: .leading, spacing: AnchorSpacing.lg) { content() }
+            .foregroundStyle(.white)
+            .padding(AnchorSpacing.md)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(
+                LinearGradient(colors: [Color(red: 0.10, green: 0.16, blue: 0.22), Color(red: 0.22, green: 0.18, blue: 0.24), Color(red: 0.08, green: 0.09, blue: 0.10)],
+                               startPoint: .topLeading, endPoint: .bottomTrailing),
+                in: RoundedRectangle(cornerRadius: AnchorRadius.hero, style: .continuous)
+            )
+            .environment(\.colorScheme, .dark)
+    }
+
+    private struct WidgetSample: Identifiable {
+        let name: String
+        let snapshot: WidgetSnapshot?
+        var id: String { name }
+
+        /// 10:40 today: Deep work is a little under halfway.
+        static let now = Calendar.current.date(bySettingHour: 10, minute: 40, second: 0, of: .now) ?? .now
+
+        static func at(_ hour: Int, _ minute: Int = 0) -> Date {
+            Calendar.current.date(bySettingHour: hour, minute: minute, second: 0, of: now) ?? now
+        }
+
+        static let lunch = WidgetSnapshot.Item(title: "Lunch", startAt: at(12), endAt: at(12, 45))
+
+        static let all: [WidgetSample] = [
+            WidgetSample(name: "In progress", snapshot: WidgetSnapshot(
+                generatedAt: now, current: .init(title: "Deep work", startAt: at(10), endAt: at(11, 30)), next: lunch
+            )),
+            WidgetSample(name: "Long title", snapshot: WidgetSnapshot(
+                generatedAt: now,
+                current: .init(title: "Quarterly report draft for the leadership review", startAt: at(10), endAt: at(11, 30)),
+                next: .init(title: "Call with the accountant about the move", startAt: at(12), endAt: at(12, 30))
+            )),
+            WidgetSample(name: "Status only", snapshot: WidgetSnapshot(
+                generatedAt: now, next: lunch, status: .init(title: "Cleaning", since: at(10, 15))
+            )),
+            WidgetSample(name: "Empty", snapshot: nil),
+            WidgetSample(name: "Away", snapshot: WidgetSnapshot(generatedAt: now, isAway: true)),
+        ]
+
+        static let goals = WidgetSnapshot(generatedAt: now, goals: [
+            .init(title: "Read", done: 1, target: 3),
+            .init(title: "Gym", done: 4, target: 4),
+            .init(title: "Spanish", done: 2, target: 5),
+            .init(title: "Long walks", done: 0, target: 2),
+        ])
     }
 
     // MARK: Stats: glance, then detail
