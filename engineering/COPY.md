@@ -1,6 +1,6 @@
 # Anchor copy guide
 
-- **Status:** Draft for approval (PLAN-018 step 6)
+- **Status:** Approved 2026-12-11 ("Yes, apply it")
 - **Applies to:** every notification (title, body, action buttons), Today, and any screen touched from now on.
 
 ## Who is speaking
