@@ -24,6 +24,7 @@ final class LiveActivityTests: XCTestCase {
         away: Bool = false,
         paused: Bool = false,
         existing: (UUID, NowActivityAttributes.ContentState)? = nil,
+        lastStarted: UUID? = nil,
         now: Date = at(9, 30)
     ) -> LiveActivityDecision {
         LiveActivityDecision.decide(
@@ -31,12 +32,25 @@ final class LiveActivityTests: XCTestCase {
             isAway: away,
             isPaused: paused,
             existing: existing.map { (blockID: $0.0, state: $0.1) },
+            lastStartedBlockID: lastStarted,
             now: now
         )
     }
 
     func testStartsForTheCurrentBlock() {
         XCTAssertEqual(decide(item(blockID: blockID, end: at(10))), .start(blockID: blockID, state: state()))
+    }
+
+    func testASwipedAwayActivityDoesNotComeBackForTheSameBlock() {
+        XCTAssertEqual(decide(item(blockID: blockID, end: at(10)), lastStarted: blockID), .none)
+    }
+
+    func testANewBlockStartsAfterADismissedOne() {
+        let next = UUID()
+        XCTAssertEqual(
+            decide(item(blockID: next, end: at(11)), lastStarted: blockID),
+            .start(blockID: next, state: state(end: at(11)))
+        )
     }
 
     func testNothingWhenUnchanged() {

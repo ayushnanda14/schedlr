@@ -1,5 +1,6 @@
 import ActivityKit
 import Foundation
+import UIKit
 
 /// What to do with the Live Activity, decided apart from ActivityKit so it can be tested.
 enum LiveActivityDecision: Equatable {
@@ -12,12 +13,14 @@ enum LiveActivityDecision: Equatable {
     case replace(blockID: UUID, state: NowActivityAttributes.ContentState)
 
     /// One activity, for the block in Now while it has an end ahead. Only blocks the Now card can
-    /// mark Done (a time block, not a buffer); never in Away.
+    /// mark Done (a time block, not a buffer); never in Away. Started at most once per block:
+    /// `lastStartedBlockID` keeps one the user swiped away from coming back.
     static func decide(
         current: TodayTimelineItem?,
         isAway: Bool,
         isPaused: Bool,
         existing: (blockID: UUID, state: NowActivityAttributes.ContentState)?,
+        lastStartedBlockID: UUID?,
         now: Date
     ) -> LiveActivityDecision {
         var wanted: (blockID: UUID, state: NowActivityAttributes.ContentState)?
@@ -27,7 +30,8 @@ enum LiveActivityDecision: Equatable {
         }
         switch (existing, wanted) {
         case (nil, nil): return .none
-        case (nil, let wanted?): return .start(blockID: wanted.blockID, state: wanted.state)
+        case (nil, let wanted?):
+            return wanted.blockID == lastStartedBlockID ? .none : .start(blockID: wanted.blockID, state: wanted.state)
         case (_?, nil): return .end
         case (let existing?, let wanted?):
             if existing.blockID != wanted.blockID { return .replace(blockID: wanted.blockID, state: wanted.state) }
@@ -38,8 +42,12 @@ enum LiveActivityDecision: Equatable {
 
 /// Starts, updates and ends the Live Activity for the block in Now (PLAN-018 step 13). Runs at the
 /// end of every reminder refresh, which follows app-active and every write on Today.
+/// Known limit: no refresh runs at a block boundary while the app stays in the foreground, so the
+/// activity goes stale (the extension shows "Ended") until the next write or app-active.
 @MainActor
 enum LiveActivityController {
+    static let startedBlockIDKey = "liveActivity.startedBlockID"
+
     static func sync(store: LocalSwiftDataStore) async {
         let now = store.clock.now
         let profile = store.fetch(UserProfile.self).first { $0.syncStatus != .pendingDelete }
@@ -56,6 +64,7 @@ enum LiveActivityController {
             isAway: isAway || !ActivityAuthorizationInfo().areActivitiesEnabled,
             isPaused: store.currentStatus()?.kind == .onBreak,
             existing: activity.map { ($0.attributes.blockID, $0.content.state) },
+            lastStartedBlockID: UserDefaults.standard.string(forKey: startedBlockIDKey).flatMap(UUID.init(uuidString:)),
             now: now
         )
         switch decision {
@@ -73,14 +82,16 @@ enum LiveActivityController {
         }
     }
 
-    /// Needs the app in the foreground; from the background it fails, and the next app-active
+    /// Needs the app in the foreground: from the background it is skipped, and the next app-active
     /// refresh starts it.
     private static func start(blockID: UUID, state: NowActivityAttributes.ContentState) {
+        guard UIApplication.shared.applicationState == .active else { return }
         do {
             _ = try ActivityKit.Activity.request(
                 attributes: NowActivityAttributes(blockID: blockID),
                 content: ActivityContent(state: state, staleDate: state.endAt)
             )
+            UserDefaults.standard.set(blockID.uuidString, forKey: startedBlockIDKey)
         } catch {
             AnchorLog.notificationFailure("start Live Activity", error)
         }

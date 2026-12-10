@@ -15,7 +15,7 @@ struct NowLiveActivity: Widget {
                         .font(.headline)
                         .lineLimit(2)
                     Spacer(minLength: 8)
-                    remaining(context.state)
+                    remaining(context)
                         .font(.title3.monospacedDigit())
                         .multilineTextAlignment(.trailing)
                 }
@@ -30,7 +30,7 @@ struct NowLiveActivity: Widget {
                         .lineLimit(1)
                 }
                 DynamicIslandExpandedRegion(.trailing) {
-                    remaining(context.state)
+                    remaining(context)
                         .font(.headline.monospacedDigit())
                         .multilineTextAlignment(.trailing)
                 }
@@ -42,7 +42,7 @@ struct NowLiveActivity: Widget {
                     .lineLimit(1)
                     .frame(maxWidth: 64)
             } compactTrailing: {
-                remaining(context.state)
+                remaining(context)
                     .monospacedDigit()
                     .frame(maxWidth: 64)
             } minimal: {
@@ -52,22 +52,28 @@ struct NowLiveActivity: Widget {
         }
     }
 
-    private func remaining(_ state: NowActivityAttributes.ContentState) -> Text {
+    private func remaining(_ context: ActivityViewContext<NowActivityAttributes>) -> Text {
+        let state = context.state
+        // Stale = past the block's end (staleDate): the app hasn't refreshed since.
+        if context.isStale { return Text("Ended") }
         if state.isPaused { return Text("Paused") }
         // min() keeps the range valid once the end has passed.
         return Text(timerInterval: min(Date.now, state.endAt)...state.endAt, countsDown: true)
     }
 
+    @ViewBuilder
     private func buttons(_ context: ActivityViewContext<NowActivityAttributes>) -> some View {
-        HStack {
-            Button(intent: CompleteNowBlockIntent(blockID: context.attributes.blockID)) {
-                Text("Done").frame(maxWidth: .infinity)
+        if !context.isStale {
+            HStack {
+                Button(intent: CompleteNowBlockIntent(blockID: context.attributes.blockID)) {
+                    Text("Done").frame(maxWidth: .infinity)
+                }
+                Button(intent: ExtendNowBlockIntent(blockID: context.attributes.blockID)) {
+                    Text("+15").frame(maxWidth: .infinity)
+                }
+                .accessibilityLabel("Add 15 minutes")
             }
-            Button(intent: ExtendNowBlockIntent(blockID: context.attributes.blockID)) {
-                Text("+15").frame(maxWidth: .infinity)
-            }
-            .accessibilityLabel("Add 15 minutes")
+            .buttonStyle(.bordered)
         }
-        .buttonStyle(.bordered)
     }
 }
