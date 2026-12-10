@@ -221,6 +221,18 @@ From Now's Adjust menu (`TodayView` → `NowActions`):
 3. **After a write,** each intent runs `NotificationScheduler.refresh` (no permission prompt). *Start workout* sets `DeepLinkInbox.requestedRoute = .workout` when a session starts, and `todayRequested` only on a rest day or in Away mode; `ContentView` consumes them when the app opens.
 - **Tests:** `ShortcutActionsTests` (10). The intents themselves, Siri phrases and the Action button are not tested (U); the Today switch is not tested in a running app.
 
+## 17. Widgets and Live Activity (V, PLAN-018)
+
+1. **Snapshot.** At the end of every `NotificationScheduler.performRefresh` (app-active, every write on Today through `refreshSoon`, intents, background refresh), `WidgetSnapshotWriter` builds a `WidgetSnapshot` (Now, Next, status, goal progress) from `todaySnapshot` and writes it as JSON into the app group, reloading the widgets only when the content changed.
+2. **Extension.** `AnchorWidgets` reads only that file (missing or another version = empty state) and the Live Activity's own state. It never opens the store (ADR-002).
+3. **Live Activity.** Right after the snapshot, `LiveActivityController.sync` applies `LiveActivityDecision.decide`:
+   - One activity, for the current item when it is a time block (not a buffer) with an end ahead; never in Away or with Live Activities turned off. Extra activities are ended.
+   - Started at most once per block (`liveActivity.startedBlockID` in UserDefaults), so one swiped away does not come back; started only while the app is active.
+   - Updated on a new end (+15, Add 30) and on Pause / Resume (shows "Paused").
+   - Ended on Done and Done for now (the completed block leaves `todaySnapshot`), when nothing is current, and at the first refresh after the end. `staleDate` is the end; once stale the extension shows "Ended" and hides the buttons. No refresh runs at a block boundary while the app stays in the foreground.
+4. **Buttons.** *Done* and *+15* are `LiveActivityIntent`s (`Shared/NowActivityIntents.swift`). `perform()` runs in the app's process (iOS launches it in the background if needed): `ShortcutActions.completeNowBlock` / `extendNowBlock` find the current item for that block as Today does and write through `logActivityCompletion` / `NowActions.extend`; a block no longer in Now writes nothing. Then `NotificationScheduler.refresh` rewrites the snapshot and syncs the activity.
+- **Tests:** `WidgetSnapshotTests`, `LiveActivityTests`. Checked on the simulator: start, +15 and Done from the lock screen. Not verified on a device (U): reload budget, relaunch from a swiped-away app on this build.
+
 ## Not traced (U)
 
 - Skincare actives rotation, start to finish (`SkincareRotation.recommended(after:)` and `SkincareNightLog` writes).

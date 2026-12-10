@@ -11,14 +11,14 @@ struct StoreUnavailableIntentError: Error, CustomLocalizedStringResourceConverti
 }
 
 @MainActor
-private enum IntentStore {
+enum IntentStore {
     static func open() throws -> LocalSwiftDataStore {
         guard case .success(let container) = AnchorContainer.shared else { throw StoreUnavailableIntentError() }
         return LocalSwiftDataStore(context: container.mainContext)
     }
 
-    /// Reconciles reminders and the backup alarm now: the process may be suspended before a
-    /// delayed `refreshSoon` runs.
+    /// Reconciles reminders, the backup alarm, the widget snapshot and the Live Activity now: the
+    /// process may be suspended before a delayed `refreshSoon` runs.
     static func reconcile(_ store: LocalSwiftDataStore) async {
         guard NotificationScheduler.automaticRefreshEnabled else { return }
         await NotificationScheduler.refresh(context: store.context, mayRequestAuthorization: false)

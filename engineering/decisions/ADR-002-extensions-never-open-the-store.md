@@ -21,6 +21,7 @@ The spike on the user's phone (iPhone 14 Pro, free account) showed:
 2. The app writes a small JSON snapshot (Now, Next, goal progress, the current block's end) into the app-group folder after each reminder refresh and each change on Today. The extension reads only that file. Missing or unreadable means the empty state.
 3. The store stays in the app's own container. `AnchorContainer` sets `groupContainer: .none` explicitly, so the new entitlement can never move it.
 4. Lock-screen and Live Activity buttons are `LiveActivityIntent`s compiled into the app. They write through the same store functions as the in-app buttons, then rewrite the snapshot.
+   - `LiveActivityController.sync` runs at the end of every reminder refresh, next to the snapshot writer, and starts, updates or ends the Live Activity (PLAN-018 step 13).
 
 ## Alternatives considered
 

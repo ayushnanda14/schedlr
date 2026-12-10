@@ -79,6 +79,10 @@ Labels: V = Verified · D = Documented · P = Proposed · U = Unknown. Paths are
 | `DeepLinkInbox` | `Services/DeepLinkInbox.swift` | `@Observable` requests from notification actions and intents to `ContentView` (tab, briefing, Today). | V |
 | `AnchorContainer` | `Services/AnchorContainer.swift` | PLAN-018. The one `ModelContainer` and `DeepLinkInbox` per process, shared by the app, background refresh and intents. | V |
 | Intents | `Intents/AnchorIntents.swift`, `Intents/ShortcutActions.swift` | PLAN-018. Four App Intents and the `AppShortcutsProvider`; `ShortcutActions` holds the testable writes. | V (ShortcutActionsTests) |
+| `WidgetSnapshotWriter` | `Services/WidgetSnapshotWriter.swift` | PLAN-018 (ADR-002). Builds `WidgetSnapshot` from `todaySnapshot`, the status and goal progress; writes it to the app group and reloads widgets only when the content changed. Runs at the end of every refresh. | V (WidgetSnapshotTests) |
+| `LiveActivityController` | `Services/LiveActivityController.swift` | PLAN-018. `sync(store:)` starts, updates or ends the one Live Activity for the block in Now; the rule is the pure `LiveActivityDecision.decide`. Runs at the end of every refresh, after the snapshot writer. Remembers the last started block (`liveActivity.startedBlockID`). | V (LiveActivityTests) |
+| `AnchorWidgets` (target) | `../AnchorWidgets/` | PLAN-018. Widget extension: widgets and the Live Activity UI (`NowLiveActivity`). Reads only the snapshot file and the activity's state; never opens the store (ADR-002). Compiled with `ANCHOR_WIDGET_EXTENSION`. | V |
+| `Shared` | `../Shared/` | PLAN-018. Compiled into the app and the extension: `WidgetSnapshot`, `NowActivityAttributes`, and the Live Activity intents (`CompleteNowBlockIntent`, `ExtendNowBlockIntent`), whose bodies run only in the app. Foundation, ActivityKit and AppIntents only. | V |
 
 ## Views (by tab, PLAN-004)
 

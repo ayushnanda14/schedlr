@@ -81,6 +81,8 @@ targets:
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.ayushnanda.Anchor.Widgets
+        # Shared intents skip their app-only bodies here (PLAN-018 step 13).
+        SWIFT_ACTIVE_COMPILATION_CONDITIONS: "$(inherited) ANCHOR_WIDGET_EXTENSION"
         GENERATE_INFOPLIST_FILE: YES
         MARKETING_VERSION: "1.0"
         CURRENT_PROJECT_VERSION: "1"

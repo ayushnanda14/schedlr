@@ -68,6 +68,39 @@ enum ShortcutActions {
         return ("Workout started.", true)
     }
 
+    // MARK: - Live Activity buttons (PLAN-018 step 13)
+
+    /// As the Now card's Done, for the block the activity shows. Nothing when that block is no
+    /// longer in Now. Returns whether it wrote.
+    @discardableResult
+    static func completeNowBlock(_ blockID: String, store: LocalSwiftDataStore) -> Bool {
+        guard let item = nowItem(blockID, store: store) else { return false }
+        return store.logActivityCompletion(item: item) == .completed
+    }
+
+    /// As the Now card's +15, for the block the activity shows. Nothing when that block is no
+    /// longer in Now. Returns whether it wrote.
+    @discardableResult
+    static func extendNowBlock(_ blockID: String, store: LocalSwiftDataStore) -> Bool {
+        guard let item = nowItem(blockID, store: store) else { return false }
+        do {
+            _ = try NowActions(store: store).extend(item, byMinutes: 15)
+            return true
+        } catch {
+            AnchorLog.persistenceFailure("extend from Live Activity", error)
+            return false
+        }
+    }
+
+    /// Today's current item, if it is still that block.
+    private static func nowItem(_ blockID: String, store: LocalSwiftDataStore) -> TodayTimelineItem? {
+        guard let id = UUID(uuidString: blockID),
+              let profile = store.fetch(UserProfile.self).first(where: { $0.syncStatus != .pendingDelete }),
+              let current = store.todaySnapshot(at: store.clock.now, profile: profile).current,
+              current.timeBlockID == id else { return nil }
+        return current
+    }
+
     /// As the status sheet. Minutes count only for statuses that take time; none, or less than
     /// one, is "Not sure".
     static func logStatus(_ kind: StatusKind, minutes: Int?, store: LocalSwiftDataStore) -> String {
