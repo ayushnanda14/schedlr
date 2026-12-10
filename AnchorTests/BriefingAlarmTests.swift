@@ -452,7 +452,7 @@ extension BriefingAlarmTests {
 
     // MARK: - Acting on the wake check and sleep question (PLAN-012)
 
-    private func wakeCheckSetup() async throws -> (ModelContext, FakeNotificationCenter, FakeAlarmClient, NotificationCenterBridge, DeliveredNotification) {
+    private func wakeCheckSetup() async throws -> (ModelContainer, FakeNotificationCenter, FakeAlarmClient, NotificationCenterBridge, DeliveredNotification) {
         let container = try ModelContainer(for: AnchorSchema.make(), configurations: [ModelConfiguration(isStoredInMemoryOnly: true)])
         let context = container.mainContext
         try SeedData.seedIfNeeded(context: context)
@@ -463,12 +463,12 @@ extension BriefingAlarmTests {
         await NotificationScheduler.refresh(context: context, center: center, now: briefingDate(10, 5, 0), calendar: briefingCalendar, alarmClient: client)
         let delivered = try XCTUnwrap(center.deliver("anchor.wake.check.20260910", at: briefingDate(10, 7, 10)))
         let bridge = NotificationCenterBridge(context: context, center: center, alarmClient: client)
-        withExtendedLifetime(container) {}
-        return (context, center, client, bridge, delivered)
+        return (container, center, client, bridge, delivered)
     }
 
     func testImUpDropsTheWakeCheckAndBackupAndBringsTheSleepQuestionForward() async throws {
-        let (_, center, client, bridge, delivered) = try await wakeCheckSetup()
+        let (container, center, client, bridge, delivered) = try await wakeCheckSetup()
+        defer { withExtendedLifetime(container) {} }
         await bridge.handle(actionIdentifier: NotificationActionID.imUp.rawValue, delivered: delivered, now: briefingDate(10, 7, 12), calendar: briefingCalendar)
         XCTAssertNil(center.pending.first { $0.identifier == "anchor.wake.check.20260910" })
         XCTAssertFalse(client.alarms.values.contains(briefingDate(10, 7, 15)), "Today's backup alarm is cancelled")
@@ -476,7 +476,8 @@ extension BriefingAlarmTests {
     }
 
     func testMoreTimeMovesTheWakeCheckAndBackupTenMinutesOn() async throws {
-        let (_, center, client, bridge, delivered) = try await wakeCheckSetup()
+        let (container, center, client, bridge, delivered) = try await wakeCheckSetup()
+        defer { withExtendedLifetime(container) {} }
         await bridge.handle(actionIdentifier: NotificationActionID.moreTime.rawValue, delivered: delivered, now: briefingDate(10, 7, 12), calendar: briefingCalendar)
         let check = try XCTUnwrap(center.pending.first { $0.identifier == "anchor.wake.check.20260910" })
         XCTAssertEqual(check.fireAt, briefingDate(10, 7, 20))
@@ -486,7 +487,8 @@ extension BriefingAlarmTests {
     }
 
     func testASleepAnswerRemovesThatMorningsQuestion() async throws {
-        let (_, center, _, bridge, _) = try await wakeCheckSetup()
+        let (container, center, _, bridge, _) = try await wakeCheckSetup()
+        defer { withExtendedLifetime(container) {} }
         let question = try XCTUnwrap(center.deliver("anchor.sleep.question.20260910", at: briefingDate(10, 7, 20)))
         await bridge.handle(actionIdentifier: NotificationActionID.sleptOnTime.rawValue, delivered: question, now: briefingDate(10, 7, 21), calendar: briefingCalendar)
         XCTAssertNil(center.pending.first { $0.identifier == "anchor.sleep.question.20260910" })
