@@ -424,6 +424,24 @@ final class StatusRepositoryTests: XCTestCase {
                        at(23, 10).addingTimeInterval(-86_400))
     }
 
+    /// The window for a typed bedtime: from 6 hours before the usual 22:30 until the usual 07:00 wake.
+    func testTypedBedtimeWindowEdges() {
+        let morning = at(8, 0)
+        let now = at(9, 0)
+        let day: TimeInterval = 86_400
+        let s = store(at: 9, 0)
+        func typed(_ hour: Int, _ minute: Int, midnight: Bool = false) -> Date? {
+            s.typedBedtime(hour: hour, minute: minute, morning: morning, now: now, twelveMayBeMidnight: midnight)
+        }
+        XCTAssertEqual(typed(16, 30), at(16, 30).addingTimeInterval(-day), "Exactly 6 h before usual bedtime")
+        XCTAssertNil(typed(16, 29), "One minute outside")
+        XCTAssertEqual(typed(7, 0), at(7, 0), "Exactly the usual wake")
+        // One minute past the wake can't be a morning bedtime, so unmarked it is the evening before.
+        XCTAssertEqual(typed(7, 1), at(19, 1).addingTimeInterval(-day))
+        XCTAssertEqual(typed(12, 30, midnight: true), at(0, 30))
+        XCTAssertNil(typed(12, 30), "Marked pm: noon is no bedtime")
+    }
+
     private func freshDefaults() throws -> UserDefaults {
         let name = "anchor.td018.tests"
         let defaults = try XCTUnwrap(UserDefaults(suiteName: name))

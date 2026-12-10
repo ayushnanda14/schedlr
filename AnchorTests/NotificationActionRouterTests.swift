@@ -194,6 +194,9 @@ final class NotificationActionRouterTests: XCTestCase {
             ("11:30", date(year: 2026, month: 9, day: 10, hour: 7, minute: 20), date(year: 2026, month: 9, day: 9, hour: 23, minute: 30)),
             ("11", date(year: 2026, month: 9, day: 10, hour: 9, minute: 0), date(year: 2026, month: 9, day: 9, hour: 23, minute: 0)),
             ("1", date(year: 2026, month: 9, day: 10, hour: 9, minute: 0), date(year: 2026, month: 9, day: 10, hour: 1, minute: 0)),
+            ("12:30", date(year: 2026, month: 9, day: 10, hour: 8, minute: 0), date(year: 2026, month: 9, day: 10, hour: 0, minute: 30)),
+            ("12", date(year: 2026, month: 9, day: 10, hour: 8, minute: 0), date(year: 2026, month: 9, day: 10, hour: 0, minute: 0)),
+            ("12:30am", date(year: 2026, month: 9, day: 10, hour: 8, minute: 0), date(year: 2026, month: 9, day: 10, hour: 0, minute: 30)),
         ]
         for item in cases {
             setNow(item.now)
@@ -210,9 +213,11 @@ final class NotificationActionRouterTests: XCTestCase {
         setNow(date(year: 2026, month: 9, day: 10, hour: 8, minute: 0))
         let router = NotificationActionRouter(store: store, preferences: .default, calendar: calendar)
         let request = wakeRequest(.sleptAt, kind: .sleepCheck, identifier: "anchor.sleep.question.20260910", text: "14:00")
+        let noon = wakeRequest(.sleptAt, kind: .sleepCheck, identifier: "anchor.sleep.question.20260910", text: "12:30pm")
+        guard case .snoozed = router.handle(noon, now: clock.now) else { return XCTFail("12:30pm is noon, so a re-ask") }
         guard case .snoozed = router.handle(request, now: clock.now) else { return XCTFail("Expected a re-ask") }
         XCTAssertTrue(bedtimes().isEmpty)
-        XCTAssertEqual(try outcomes(.sleepCheck), [.snoozed])
+        XCTAssertEqual(try outcomes(.sleepCheck), [.snoozed, .snoozed])
     }
 
     func testUnreadableTextIsAskedAgainOnceThenDismissed() throws {

@@ -243,7 +243,13 @@ extension LocalSwiftDataStore {
     /// The bedtime a typed clock answer means for the night before `morning`, or nil if it can't be
     /// a bedtime of that night that has already happened. A time with no am/pm that lands after
     /// that morning's usual wake, or after now, means the evening before ("10:30" typed at 11:00).
-    func typedBedtime(hour: Int, minute: Int, morning: Date, now: Date) -> Date? {
+    /// `twelveMayBeMidnight`: an unmarked "12:30" that isn't a valid noon bedtime is 00:30.
+    func typedBedtime(hour: Int, minute: Int, morning: Date, now: Date, twelveMayBeMidnight: Bool = false) -> Date? {
+        if let noon = resolvedBedtime(hour: hour, minute: minute, morning: morning, now: now) { return noon }
+        return twelveMayBeMidnight && hour == 12 ? resolvedBedtime(hour: 0, minute: minute, morning: morning, now: now) : nil
+    }
+
+    private func resolvedBedtime(hour: Int, minute: Int, morning: Date, now: Date) -> Date? {
         let calendar = clock.calendar
         guard var bedtime = Self.bedtimeDate(hour: hour, minute: minute, morning: morning, calendar: calendar),
               let evening = calendar.date(byAdding: .day, value: -1, to: calendar.startOfDay(for: morning)) else { return nil }

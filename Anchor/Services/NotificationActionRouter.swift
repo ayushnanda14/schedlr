@@ -151,7 +151,11 @@ struct NotificationActionRouter {
         let day = morning(of: request, now: now)
         if let text = request.userText,
            let time = CaptureInterpreter().clockTime(in: text),
-           let bedtime = store.typedBedtime(hour: time.hour, minute: time.minute, morning: day, now: now) {
+           let bedtime = store.typedBedtime(
+               hour: time.hour, minute: time.minute, morning: day, now: now,
+               // "12:30pm" is noon; only an unmarked 12 may mean just after midnight.
+               twelveMayBeMidnight: !text.lowercased().contains("pm")
+           ) {
             store.logBedtime(at: bedtime)
             record(outcome: .completed, request: request, now: now)
             return .completed(title: request.title)
