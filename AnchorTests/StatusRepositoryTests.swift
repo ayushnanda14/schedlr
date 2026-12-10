@@ -390,6 +390,33 @@ final class StatusRepositoryTests: XCTestCase {
         XCTAssertFalse(morning.needsSleepAnswer(now: at(8, 0)))
     }
 
+    /// The notification side keys a morning's night as the evening before its day.
+    private func notificationNight(of morning: Date) -> Date {
+        Self.calendar.date(byAdding: .day, value: -1, to: Self.calendar.startOfDay(for: morning))!
+    }
+
+    func testNeedsSleepAnswerJustAfterMidnightUsesTheNightThatEndsThatMorning() {
+        let night = notificationNight(of: at(0, 30))
+        let late = store(at: 0, 30)
+        XCTAssertTrue(late.needsSleepAnswer(now: at(0, 30)))
+        late.logBedtime(at: at(0, 15))
+        XCTAssertFalse(late.needsSleepAnswer(now: at(0, 30)))
+        XCTAssertTrue(late.bedLoggedNights(since: night).contains(night), "Same night key the planner uses")
+    }
+
+    func testNeedsSleepAnswerOnAMorningWhoseWakeMovedLater() throws {
+        let schedule = SleepSchedule()
+        schedule.wakeHour = 9
+        schedule.wakeMinute = 0
+        context.insert(schedule)
+        let morning = store(at: 8, 0)
+        let night = notificationNight(of: at(8, 0))
+        XCTAssertTrue(morning.needsSleepAnswer(now: at(8, 0)))
+        XCTAssertFalse(morning.logBedtime(at: at(1, 0)).isEmpty)
+        XCTAssertFalse(morning.needsSleepAnswer(now: at(8, 0)))
+        XCTAssertTrue(morning.bedLoggedNights(since: night).contains(night))
+    }
+
     func testBedtimeDateForTheNightBeforeAMorning() {
         let morning = at(8, 0)
         XCTAssertEqual(LocalSwiftDataStore.bedtimeDate(hour: 1, minute: 30, morning: morning, calendar: Self.calendar), at(1, 30))

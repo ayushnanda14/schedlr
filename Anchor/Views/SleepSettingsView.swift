@@ -95,9 +95,8 @@ struct SleepSettingsView: View {
         let alarmOn = prefs.briefingEnabled && prefs.briefingAlarmEnabled
         return AnchorFormSection(
             "Wake check",
-            footer: alarmOn
-                ? "After your wake alarm, Anchor asks if you're up. If you don't answer, a second alarm rings 5 minutes later."
-                : "Turn on the wake alarm to use this."
+            footer: "After your wake alarm, Anchor asks if you're up. If you don't answer, a second alarm rings 5 minutes later."
+                + (alarmOn ? "" : " Turn on the wake alarm to use this.")
         ) {
             Toggle("Ask if I'm up", isOn: prefsBinding(\.wakeCheckEnabled, on: prefs))
                 .accessibilityIdentifier("sleep.wakeCheck.toggle")
