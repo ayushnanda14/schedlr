@@ -29,6 +29,15 @@ final class ShortcutActionsTests: XCTestCase {
         XCTAssertEqual(ShortcutActions.goingToBed(store: store), "You're already in bed.")
     }
 
+    func testGoingToBedBeforeWindDownWritesNothing() throws {
+        let container = try seededContainer()
+        defer { withExtendedLifetime(container) {} }
+        let store = store(container, at: briefingDate(10, 18, 0))
+
+        XCTAssertEqual(ShortcutActions.goingToBed(store: store), "It's before wind down. Open Anchor to go to bed early.")
+        XCTAssertNil(store.currentStatus())
+    }
+
     func testImUpAnswersTheWakeCheckAndTheNextSyncDropsTheBackupAlarm() async throws {
         let container = try seededContainer()
         defer { withExtendedLifetime(container) {} }
@@ -46,7 +55,7 @@ final class ShortcutActionsTests: XCTestCase {
 
         XCTAssertNil(center.pending.first { $0.identifier == "anchor.wake.check.20260910" })
         XCTAssertFalse(client.alarms.values.contains(briefingDate(10, 7, 15)), "Today's backup alarm is cancelled")
-        XCTAssertEqual(ShortcutActions.imUp(store: store(container, at: now)), "You're already marked up.")
+        XCTAssertEqual(ShortcutActions.imUp(store: store(container, at: now)), "You're already up.")
     }
 
     /// Today's wake check (alarm 7:00, check 7:10, backup 7:15) and tomorrow's, planned at 4:30.
@@ -92,7 +101,7 @@ final class ShortcutActionsTests: XCTestCase {
         defer { withExtendedLifetime(container) {} }
         let store = store(container, at: briefingDate(10, 7, 5))
 
-        XCTAssertEqual(ShortcutActions.imUp(store: store), "No wake check this morning, so nothing to do.")
+        XCTAssertEqual(ShortcutActions.imUp(store: store), "No wake check this morning.")
         XCTAssertTrue(try container.mainContext.fetch(FetchDescriptor<NotificationEvent>()).isEmpty)
     }
 
@@ -101,14 +110,14 @@ final class ShortcutActionsTests: XCTestCase {
         defer { withExtendedLifetime(container) {} }
         let store = store(container, at: briefingDate(10, 9, 0))
 
-        XCTAssertEqual(ShortcutActions.logStatus(.working, minutes: 30, store: store), "Status set: Working, 30 min.")
+        XCTAssertEqual(ShortcutActions.logStatus(.working, minutes: 30, store: store), "Working since \(briefingDate(10, 9, 0).formatted(date: .omitted, time: .shortened))")
         XCTAssertEqual(store.currentStatus()?.expectedEndAt, briefingDate(10, 9, 30))
 
-        XCTAssertEqual(ShortcutActions.logStatus(.studying, minutes: nil, store: store), "Status set: Studying.")
+        XCTAssertEqual(ShortcutActions.logStatus(.studying, minutes: nil, store: store), "Studying since \(briefingDate(10, 9, 0).formatted(date: .omitted, time: .shortened))")
         XCTAssertEqual(store.currentStatus()?.kind, .studying)
         XCTAssertEqual(store.currentStatus()?.expectedEndAt, briefingDate(10, 10, 0), "Not sure is an hour")
 
-        XCTAssertEqual(ShortcutActions.logStatus(.onBreak, minutes: 15, store: store), "Status set: On a break.")
+        XCTAssertEqual(ShortcutActions.logStatus(.onBreak, minutes: 15, store: store), "On a break since \(briefingDate(10, 9, 0).formatted(date: .omitted, time: .shortened))")
         XCTAssertNil(store.currentStatus()?.expectedEndAt)
     }
 

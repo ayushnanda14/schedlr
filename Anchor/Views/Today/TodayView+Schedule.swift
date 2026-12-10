@@ -16,7 +16,7 @@ extension TodayView {
             },
             onStillGoing: stillGoing,
             onEnd: endStatus,
-            onResume: { resume(item: snapshot.current) }
+            onResume: { Haptics.light(); resume(item: snapshot.current) }
         )
         if let current = snapshot.current {
             nowItem(current, now: now)

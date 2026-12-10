@@ -8,7 +8,14 @@ import SwiftData
 enum ShortcutActions {
     /// As Today's "Going to bed".
     static func goingToBed(store: LocalSwiftDataStore) -> String {
-        store.goToBed().isEmpty ? "You're already in bed." : "Logged. Sleep well."
+        // Like Today, nothing before tonight's wind down (that button asks first); after midnight the night is under way.
+        let now = store.clock.now
+        let afterMidnight = store.usualNightDay(containing: now) < store.clock.calendar.startOfDay(for: now)
+        if !afterMidnight,
+           now < ProposalCoordinator(repository: store, clock: store.clock).tonight(now: now).windDownStart {
+            return "It's before wind down. Open Anchor to go to bed early."
+        }
+        return store.goToBed().isEmpty ? "You're already in bed." : "Logged. Sleep well."
     }
 
     /// Answers this morning's wake check exactly as the notification's I'm up action does. Does
@@ -22,7 +29,7 @@ enum ShortcutActions {
             predicate: #Predicate { $0.requestIdentifier == identifier }
         ))) ?? []).filter { !$0.isSoftDeleted }
         if events.contains(where: { $0.outcome == .completed || $0.outcome == .opened }) {
-            return "You're already marked up."
+            return "You're already up."
         }
         // The ledger's latest entry says whether the check is still on (PLAN-008 M3).
         guard let latest = events.filter({ $0.outcome == .scheduled || $0.outcome == .withdrawn })
@@ -30,7 +37,7 @@ enum ShortcutActions {
               latest.outcome == .scheduled,
               let alarm = NotificationScheduler.briefingPlan(context: store.context, now: now, calendar: calendar, withSummaries: false)
                 .mornings.first(where: { $0.day == calendar.startOfDay(for: now) })?.fireAt else {
-            return "No wake check this morning, so nothing to do."
+            return "No wake check this morning."
         }
         let earliest = alarm.addingTimeInterval(-TimeInterval(NotificationPlanner.imUpEarliestHoursBeforeAlarm * 3600))
         guard now >= earliest else { return "Too early. Your wake check is still on." }
@@ -66,6 +73,6 @@ enum ShortcutActions {
     static func logStatus(_ kind: StatusKind, minutes: Int?, store: LocalSwiftDataStore) -> String {
         let minutes = kind.occupiesTime ? minutes.flatMap { $0 > 0 ? $0 : nil } : nil
         store.startStatus(kind, expectedMinutes: minutes)
-        return minutes.map { "Status set: \(kind.displayName), \($0) min." } ?? "Status set: \(kind.displayName)."
+        return "\(kind.displayName) since \(store.clock.now.formatted(date: .omitted, time: .shortened))"
     }
 }
