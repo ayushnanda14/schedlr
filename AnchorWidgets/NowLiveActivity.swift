@@ -44,7 +44,7 @@ struct NowLiveActivity: Widget {
             } compactTrailing: {
                 remaining(context.state)
                     .monospacedDigit()
-                    .frame(maxWidth: 44)
+                    .frame(maxWidth: 64)
             } minimal: {
                 Image(systemName: context.state.isPaused ? "pause" : "timer")
                     .accessibilityLabel(context.state.isPaused ? "Paused" : "In progress")
