@@ -160,3 +160,34 @@ struct TodayComposer {
         date.formatted(date: .omitted, time: .shortened)
     }
 }
+
+extension LocalSwiftDataStore {
+    /// Today's Now, Next and Later at `now`: what Today shows and what the widgets get (PLAN-018 step 11).
+    func todaySnapshot(at now: Date, profile: UserProfile) -> TodaySnapshot {
+        let calendar = clock.calendar
+        let start = calendar.startOfDay(for: now)
+        let end = calendar.date(byAdding: .day, value: 1, to: start) ?? now
+        let dayInterval = DateInterval(start: start, end: end)
+
+        // Away mode intentionally suppresses timeline interpretation.
+        if profile.currentMode == .away {
+            return TodaySnapshot(now: now, current: nil, next: nil, later: [])
+        }
+
+        let activities = fetchActivities()
+        let planTasks = fetchPlanTasks(includeClosed: false)
+        let blocks = fetchTimeBlocks(overlapping: dayInterval)
+        let exceptions = fetchExceptions(overlapping: dayInterval)
+
+        return TodayComposer(calendar: clock.calendar).compose(
+            now: now,
+            activities: activities,
+            planTasks: planTasks,
+            timeBlocks: blocks,
+            exceptions: exceptions,
+            completedTimeBlockIDs: completedTimeBlockIDs(on: now),
+            currentOverride: currentActivityOverride(for: nil),
+            goalTopicTitles: goalTopicTitles()
+        )
+    }
+}

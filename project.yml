@@ -16,6 +16,14 @@ targets:
     platform: iOS
     sources:
       - path: Anchor
+      - path: Shared
+    dependencies:
+      - target: AnchorWidgets
+    entitlements:
+      path: Anchor/Anchor.entitlements
+      properties:
+        com.apple.security.application-groups:
+          - group.com.ayushnanda.Anchor
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.ayushnanda.Anchor
@@ -38,6 +46,8 @@ targets:
           - Lato-Bold.ttf
           - Lato-Italic.ttf
         UIUserInterfaceStyle: Automatic
+        # PLAN-018 M4
+        NSSupportsLiveActivities: true
         # Wake alarm for the morning briefing (PLAN-007 P5-B; text approved 2026-12-06).
         NSAlarmKitUsageDescription: "Anchor can wake you with an alarm for your morning briefing. You choose when; you can turn it off in Settings."
         # Background app refresh reconciles reminders when the app isn't opened (PLAN-003 P1-A).
@@ -49,6 +59,32 @@ targets:
       testTargets:
         - AnchorTests
         - AnchorUITests
+  # PLAN-018 M4: widgets (and later the Live Activity UI). Reads only the snapshot file in the
+  # app group; never opens the store (ADR-002).
+  AnchorWidgets:
+    type: app-extension
+    platform: iOS
+    sources:
+      - path: AnchorWidgets
+      - path: Shared
+    entitlements:
+      path: AnchorWidgets/AnchorWidgets.entitlements
+      properties:
+        com.apple.security.application-groups:
+          - group.com.ayushnanda.Anchor
+    info:
+      path: AnchorWidgets/Info.plist
+      properties:
+        CFBundleDisplayName: Anchor
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.widgetkit-extension
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.ayushnanda.Anchor.Widgets
+        GENERATE_INFOPLIST_FILE: YES
+        MARKETING_VERSION: "1.0"
+        CURRENT_PROJECT_VERSION: "1"
+        TARGETED_DEVICE_FAMILY: "1"
   AnchorTests:
     type: bundle.unit-test
     platform: iOS
