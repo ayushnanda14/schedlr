@@ -14,7 +14,8 @@ extension TodayView {
     func setStatus(_ kind: StatusKind, title: String, minutes: Int?) {
         let change = store.startStatus(kind, customTitle: title, expectedMinutes: minutes, item: statusItem)
         let name = kind == .custom && !title.isEmpty ? title : kind.displayName
-        registerStatusUndo(change, message: change.completionEventID == nil ? "Now: \(name)" : "Now: \(name). Workout marked done.")
+        let since = "\(name) since \(store.clock.now.formatted(date: .omitted, time: .shortened))"
+        registerStatusUndo(change, message: change.completionEventID == nil ? since : "\(since). Workout marked done.")
     }
 
     func endStatus() {

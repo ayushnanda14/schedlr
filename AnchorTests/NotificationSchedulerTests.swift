@@ -551,7 +551,7 @@ final class NotificationSchedulerTests: XCTestCase {
         // Re-plan from earlier in the day: the skipped block must not come back.
         await NotificationScheduler.refresh(context: context, center: center, now: now, calendar: Self.calendar)
 
-        XCTAssertEqual(center.pending.filter { $0.payload.kind == .timeBlock }.map(\.title), ["Review", "Still on? Review"])
+        XCTAssertEqual(center.pending.filter { $0.payload.kind == .timeBlock }.map(\.title), ["Review", "Still on for Review?"])
     }
 
     func testPlus15KeepsActionsAndBedtimeIgnoresQuietHours() async throws {

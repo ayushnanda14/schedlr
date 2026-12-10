@@ -72,7 +72,7 @@ extension TodayView {
         store.toggleChecklistItem(itemID: item.id, mode: mode)
         captureNotice = nil
         if completing {
-            undoCoordinator.register(UndoToken(message: "Marked complete", kind: .checklist(item.id)))
+            undoCoordinator.register(UndoToken(message: "Marked \(item.title) done", kind: .checklist(item.id)))
         } else {
             undoCoordinator.clear()
             captureNotice = "Undone"
@@ -83,7 +83,7 @@ extension TodayView {
         let result = store.logPeriodicTaskCompletion(taskID: task.id)
         captureNotice = nil
         if result == .completed {
-            undoCoordinator.register(UndoToken(message: "Marked complete", kind: .periodicTask(task.id)))
+            undoCoordinator.register(UndoToken(message: "Marked \(task.title) done", kind: .periodicTask(task.id)))
         }
     }
 
@@ -91,7 +91,7 @@ extension TodayView {
         let result = store.logActivityCompletion(item: item)
         captureNotice = nil
         if result == .completed, let event = store.latestActivityEvent(kind: .completed, matching: item) {
-            undoCoordinator.register(UndoToken(message: "Marked complete", kind: .activityEvent(event.id)))
+            undoCoordinator.register(UndoToken(message: "Marked \(item.title) done", kind: .activityEvent(event.id)))
             if item.goalSessionKind == .mockInterview {
                 noteTarget = SessionNoteTarget(id: event.id, title: item.title)
             }
@@ -104,7 +104,7 @@ extension TodayView {
         captureNotice = nil
         if result == .completed, let event = store.latestActivityEvent(kind: .corrected, matching: item) {
             undoCoordinator.register(UndoToken(
-                message: "Now: \(actual.displayName)",
+                message: "\(actual.displayName) since \(store.clock.now.formatted(date: .omitted, time: .shortened))",
                 kind: .activityEvent(event.id)
             ))
         }
@@ -117,9 +117,9 @@ extension TodayView {
             _ = try CaptureCoordinator(repository: store, clock: store.clock).shift(item, kind)
             let message: String
             switch kind {
-            case .snooze: message = "Moved 30 minutes later."
-            case .tonight: message = "Moved to tonight."
-            case .tomorrow: message = "Moved to tomorrow."
+            case .snooze: message = "Moved \(item.title) 30 minutes later"
+            case .tonight: message = "Moved \(item.title) to tonight"
+            case .tomorrow: message = "Moved \(item.title) to tomorrow"
             }
             undoCoordinator.register(UndoToken(
                 message: message,

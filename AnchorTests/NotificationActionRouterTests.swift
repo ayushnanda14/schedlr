@@ -226,7 +226,7 @@ final class NotificationActionRouterTests: XCTestCase {
         guard case .snoozed(let again) = router.handle(first, now: clock.now) else { return XCTFail("Expected a re-ask") }
         XCTAssertEqual(again.identifier, "anchor.snooze.anchor.sleep.question.20260910")
         XCTAssertEqual(again.title, "When did you get to sleep?")
-        XCTAssertEqual(again.body, "I couldn't read that. Try a time like 1:30.")
+        XCTAssertEqual(again.body, "I couldn't read that. Try 1:30 or 11pm.")
         XCTAssertEqual(again.fireAt, clock.now.addingTimeInterval(60))
         XCTAssertEqual(again.payload.kind, .sleepCheck)
         XCTAssertEqual(again.payload.plannedAt, first.plannedAt)
