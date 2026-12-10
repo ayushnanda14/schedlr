@@ -214,12 +214,12 @@ From Now's Adjust menu (`TodayView` → `NowActions`):
 
 1. **Intents** (`Intents/AnchorIntents.swift`, in the app target): *Going to bed*, *I'm up*, *Start workout* and *Log status* (any status except asleep and custom, with optional minutes). `AnchorShortcuts` lists them for Shortcuts, Siri and the Action button. They run in the app's process and open the store through `AnchorContainer.shared`; if it failed, they say the store couldn't open and write nothing.
 2. **Writes** (`Intents/ShortcutActions.swift`) go through the same store functions as the app's own controls:
-   - *Going to bed*: `goToBed()`, as on Today. It does not show the wind-down confirmation.
+   - *Going to bed*: `goToBed()`, as on Today. Before tonight's wind down it does nothing and says to open Anchor to go to bed early (Today asks first).
    - *I'm up*: builds the same `NotificationActionRequest` as the wake check's *I'm up* action and passes it to `NotificationActionRouter`, so the ledger row and the cancel of the check and backup alarm match section 15. It does nothing if this morning has no wake check scheduled, if it was already answered, or if it is more than `NotificationPlanner.imUpEarliestHoursBeforeAlarm` (2) hours before the alarm (so a late-night press doesn't cancel the morning).
    - *Start workout*: `ensureWorkoutSession` for today's split. On a rest day or in Away mode it writes nothing.
-   - *Log status*: `startStatus`, as the status sheet.
-3. **After a write,** each intent runs `NotificationScheduler.refresh` (no permission prompt). *Start workout* sets `DeepLinkInbox.todayRequested`, which `ContentView` consumes to show Today when the app opens.
-- **Tests:** `ShortcutActionsTests` (9). The intents themselves, Siri phrases and the Action button are not tested (U); the Today switch is not tested in a running app.
+   - *Log status*: `startStatus`, as the status sheet. Unlike the sheet, it never marks a workout block done when the status is Exercising.
+3. **After a write,** each intent runs `NotificationScheduler.refresh` (no permission prompt). *Start workout* sets `DeepLinkInbox.requestedRoute = .workout` when a session starts, and `todayRequested` only on a rest day or in Away mode; `ContentView` consumes them when the app opens.
+- **Tests:** `ShortcutActionsTests` (10). The intents themselves, Siri phrases and the Action button are not tested (U); the Today switch is not tested in a running app.
 
 ## Not traced (U)
 
