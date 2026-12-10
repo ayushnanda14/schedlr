@@ -328,13 +328,9 @@ struct NotificationPlanner {
         }
     }
 
+    /// In the user's locale, so a 24-hour phone reads "07:15".
     private func timeText(_ date: Date) -> String {
-        let formatter = DateFormatter()
-        formatter.calendar = calendar
-        formatter.timeZone = calendar.timeZone
-        formatter.locale = Locale(identifier: "en_US")
-        formatter.dateFormat = "h:mm a"
-        return formatter.string(from: date)
+        date.formatted(Date.FormatStyle(date: .omitted, time: .shortened, locale: calendar.locale ?? .current, calendar: calendar, timeZone: calendar.timeZone))
     }
 
     // MARK: - Timeline blocks

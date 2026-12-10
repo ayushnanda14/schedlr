@@ -7,12 +7,15 @@ final class NotificationCenterBridge: NSObject, UNUserNotificationCenterDelegate
     private let context: ModelContext
     private let center: any NotificationCenterClient
     private let deepLinks: DeepLinkInbox?
+    private let alarmClient: (any AlarmClient)?
 
     init(
         context: ModelContext,
         center: any NotificationCenterClient = SystemNotificationCenter.shared,
-        deepLinks: DeepLinkInbox? = nil
+        deepLinks: DeepLinkInbox? = nil,
+        alarmClient: (any AlarmClient)? = BriefingAlarmScheduler.systemClient
     ) {
+        self.alarmClient = alarmClient
         self.context = context
         self.center = center
         self.deepLinks = deepLinks
@@ -49,7 +52,8 @@ final class NotificationCenterBridge: NSObject, UNUserNotificationCenterDelegate
                 body: content.body,
                 payload: NotificationPayload(userInfo: content.userInfo, fallbackCategoryID: content.categoryIdentifier)
             ),
-            now: Date()
+            now: Date(),
+            userText: (response as? UNTextInputNotificationResponse)?.userText
         )
     }
 
@@ -60,7 +64,8 @@ final class NotificationCenterBridge: NSObject, UNUserNotificationCenterDelegate
         actionIdentifier: String,
         delivered: DeliveredNotification,
         now: Date,
-        calendar: Calendar = .current
+        calendar: Calendar = .current,
+        userText: String? = nil
     ) async -> NotificationActionResult {
         // Acting on a notification proves it was delivered, even if the app never saw it arrive.
         recordDelivery(delivered)
@@ -75,9 +80,10 @@ final class NotificationCenterBridge: NSObject, UNUserNotificationCenterDelegate
             reason: payload.reason,
             categoryID: payload.categoryID,
             // Requests from older builds carry no planned time; their delivery time is the closest record.
-            plannedAt: payload.plannedAt ?? delivered.deliveredAt
+            plannedAt: payload.plannedAt ?? delivered.deliveredAt,
+            userText: userText
         )
-        let store = LocalSwiftDataStore(context: context)
+        let store = LocalSwiftDataStore(context: context, clock: FixedAnchorClock(now: now, calendar: calendar))
         let preferences = NotificationScheduler.ensurePreferences(in: context).snapshot
         let router = NotificationActionRouter(store: store, preferences: preferences, calendar: calendar)
         let result = router.handle(request, now: now)
@@ -91,7 +97,7 @@ final class NotificationCenterBridge: NSObject, UNUserNotificationCenterDelegate
         case .ignored, .completed, .opened, .dismissed, .skipped:
             break
         }
-        await NotificationScheduler.refresh(context: context, center: center, now: now, calendar: calendar)
+        await NotificationScheduler.refresh(context: context, center: center, now: now, calendar: calendar, alarmClient: alarmClient)
         return result
     }
 

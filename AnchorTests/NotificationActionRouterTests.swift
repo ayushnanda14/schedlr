@@ -110,6 +110,109 @@ final class NotificationActionRouterTests: XCTestCase {
         XCTAssertEqual(snooze.fireAt, date(year: 2026, month: 9, day: 10, hour: 9, minute: 30))
     }
 
+    // MARK: - Wake check and sleep question (PLAN-012)
+
+    private func wakeRequest(
+        _ action: NotificationActionID,
+        kind: NotificationKind = .wakeCheck,
+        identifier: String = "anchor.wake.check.20260910",
+        morning: Int = 10,
+        text: String? = nil
+    ) -> NotificationActionRequest {
+        NotificationActionRequest(
+            actionIdentifier: action.rawValue, kind: kind, relatedIDs: [], requestIdentifier: identifier,
+            title: "Are you up?", body: "", plannedAt: date(year: 2026, month: 9, day: morning, hour: 7, minute: 10), userText: text
+        )
+    }
+
+    private func setNow(_ now: Date) {
+        clock = FixedAnchorClock(now: now, calendar: calendar)
+        store = LocalSwiftDataStore(context: container.mainContext, clock: clock)
+    }
+
+    private func outcomes(_ kind: NotificationKind) throws -> [NotificationOutcome] {
+        try container.mainContext.fetch(FetchDescriptor<NotificationEvent>()).filter { $0.kind == kind }.map(\.outcome)
+    }
+
+    private func bedtimes() -> [Date] {
+        store.bedtimes(since: date(year: 2026, month: 9, day: 1, hour: 0, minute: 0)).map(\.startedAt)
+    }
+
+    func testImUpRecordsACompletedWakeCheck() throws {
+        let router = NotificationActionRouter(store: store, preferences: .default, calendar: calendar)
+        XCTAssertEqual(router.handle(wakeRequest(.imUp), now: clock.now), .completed(title: "Are you up?"))
+        XCTAssertEqual(try outcomes(.wakeCheck), [.completed])
+    }
+
+    func testMoreTimeCountsTwiceThenIsIgnoredWithoutARecord() throws {
+        let router = NotificationActionRouter(store: store, preferences: .default, calendar: calendar)
+        XCTAssertEqual(router.handle(wakeRequest(.moreTime), now: clock.now), .completed(title: "Are you up?"))
+        XCTAssertEqual(router.handle(wakeRequest(.moreTime), now: clock.now), .completed(title: "Are you up?"))
+        XCTAssertEqual(router.handle(wakeRequest(.moreTime), now: clock.now), .ignored)
+        XCTAssertEqual(try outcomes(.wakeCheck), [.snoozed, .snoozed])
+    }
+
+    func testSleptOnTimeAndLateLogTheUsualBedtimeOfThatNight() throws {
+        let router = NotificationActionRouter(store: store, preferences: .default, calendar: calendar)
+        let onTime = wakeRequest(.sleptOnTime, kind: .sleepCheck, identifier: "anchor.sleep.question.20260910")
+        XCTAssertEqual(router.handle(onTime, now: clock.now), .completed(title: "Are you up?"))
+        XCTAssertEqual(bedtimes(), [date(year: 2026, month: 9, day: 9, hour: 22, minute: 30)])
+
+        let late = wakeRequest(.sleptLate, kind: .sleepCheck, identifier: "anchor.sleep.question.20260909", morning: 9)
+        _ = router.handle(late, now: clock.now)
+        XCTAssertEqual(bedtimes().first, date(year: 2026, month: 9, day: 8, hour: 23, minute: 30))
+        XCTAssertEqual(try outcomes(.sleepCheck), [.completed, .completed])
+    }
+
+    func testAnAnswerADayLateStillLogsTheMorningItWasAbout() throws {
+        setNow(date(year: 2026, month: 9, day: 11, hour: 9, minute: 0))
+        let router = NotificationActionRouter(store: store, preferences: .default, calendar: calendar)
+        _ = router.handle(wakeRequest(.sleptOnTime, kind: .sleepCheck), now: clock.now)
+        XCTAssertEqual(bedtimes(), [date(year: 2026, month: 9, day: 9, hour: 22, minute: 30)])
+    }
+
+    func testSleptAtReadsTypedTimes() throws {
+        // Answered on the morning itself: after midnight is that day, evening is the day before.
+        let cases: [(text: String, morning: Int, expected: Date)] = [
+            ("1:30", 10, date(year: 2026, month: 9, day: 10, hour: 1, minute: 30)),
+            ("11pm", 11, date(year: 2026, month: 9, day: 10, hour: 23, minute: 0)),
+            ("0130", 12, date(year: 2026, month: 9, day: 12, hour: 1, minute: 30)),
+        ]
+        for item in cases {
+            setNow(date(year: 2026, month: 9, day: item.morning, hour: 9, minute: 0))
+            let router = NotificationActionRouter(store: store, preferences: .default, calendar: calendar)
+            let request = wakeRequest(.sleptAt, kind: .sleepCheck, identifier: "anchor.sleep.question.\(item.morning)", morning: item.morning, text: item.text)
+            XCTAssertEqual(router.handle(request, now: clock.now), .completed(title: "Are you up?"), item.text)
+            XCTAssertTrue(bedtimes().contains(item.expected), item.text)
+        }
+    }
+
+    func testUnreadableTextIsAskedAgainOnceThenDismissed() throws {
+        let router = NotificationActionRouter(store: store, preferences: .default, calendar: calendar)
+        let first = wakeRequest(.sleptAt, kind: .sleepCheck, identifier: "anchor.sleep.question.20260910", text: "late")
+        guard case .snoozed(let again) = router.handle(first, now: clock.now) else { return XCTFail("Expected a re-ask") }
+        XCTAssertEqual(again.identifier, "anchor.snooze.anchor.sleep.question.20260910")
+        XCTAssertEqual(again.title, "When did you get to sleep?")
+        XCTAssertEqual(again.body, "I couldn't read that. Try a time like 1:30.")
+        XCTAssertEqual(again.fireAt, clock.now.addingTimeInterval(60))
+        XCTAssertEqual(again.payload.kind, .sleepCheck)
+        XCTAssertEqual(again.payload.plannedAt, first.plannedAt)
+
+        var second = first
+        second.requestIdentifier = again.identifier
+        XCTAssertEqual(router.handle(second, now: clock.now), .dismissed)
+        XCTAssertEqual(try outcomes(.sleepCheck), [.snoozed, .dismissed])
+        XCTAssertTrue(bedtimes().isEmpty)
+    }
+
+    func testANightAlreadyLoggedStaysUnchanged() throws {
+        let router = NotificationActionRouter(store: store, preferences: .default, calendar: calendar)
+        _ = router.handle(wakeRequest(.sleptOnTime, kind: .sleepCheck), now: clock.now)
+        let result = router.handle(wakeRequest(.sleptLate, kind: .sleepCheck), now: clock.now)
+        XCTAssertEqual(result, .completed(title: "Are you up?"))
+        XCTAssertEqual(bedtimes(), [date(year: 2026, month: 9, day: 9, hour: 22, minute: 30)])
+    }
+
     private var calendar: Calendar {
         var value = Calendar(identifier: .gregorian)
         value.timeZone = TimeZone(secondsFromGMT: 0)!

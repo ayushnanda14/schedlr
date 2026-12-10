@@ -356,6 +356,8 @@ struct NotificationActionRequest: Equatable, Sendable {
     var categoryID: String = NotificationCategoryID.viewable.rawValue
     /// When the reminder was planned to fire; recorded as the outcome's planned time.
     var plannedAt: Date? = nil
+    /// What was typed into a text-input action ("I slept at...").
+    var userText: String? = nil
 }
 
 enum NotificationActionResult: Equatable, Sendable {

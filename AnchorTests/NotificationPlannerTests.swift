@@ -452,6 +452,7 @@ final class NotificationPlannerTests: XCTestCase {
     private var calendar: Calendar {
         var value = Calendar(identifier: .gregorian)
         value.timeZone = TimeZone(secondsFromGMT: 0)!
+        value.locale = Locale(identifier: "en_US")
         return value
     }
 }
@@ -525,7 +526,7 @@ extension NotificationPlannerTests {
 
     func testWakeCheckNamesTheBackupAlarmWhenOneWillExist() {
         let item = followUps([morning()], authorized: true).first { $0.kind == .wakeCheck }
-        XCTAssertEqual(item?.body, "Tap I'm up, or the backup alarm rings at 7:15 AM.")
+        XCTAssertEqual(item?.body, "Tap I'm up, or the backup alarm rings at 7:15\u{202F}AM.")
         // Only the first two mornings get a backup alarm.
         let three = followUps([morning(day: 11), morning(day: 12), morning(day: 13)], authorized: true).filter { $0.kind == .wakeCheck }
         XCTAssertEqual(three.map(\.body.isEmpty), [false, false, false])

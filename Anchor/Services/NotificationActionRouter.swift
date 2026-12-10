@@ -1,4 +1,5 @@
 import Foundation
+import SwiftData
 
 @MainActor
 struct NotificationActionRouter {
@@ -38,8 +39,19 @@ struct NotificationActionRouter {
                 store.goToBed()
             }
             return .completed(title: request.title)
-        case .view, .imUp, .moreTime, .sleptOnTime, .sleptLate, .sleptAt:
-            // The wake and sleep buttons only open for now; PLAN-012 step 4 gives them their effects.
+        case .imUp:
+            // The refresh after every action reads this row: the wake check and backup alarm go.
+            record(outcome: .completed, request: request, now: now)
+            return .completed(title: request.title)
+        case .moreTime:
+            return moreTime(request, now: now)
+        case .sleptOnTime:
+            return logSleep(request, now: now) { $0 }
+        case .sleptLate:
+            return logSleep(request, now: now) { $0.addingTimeInterval(60 * 60) }
+        case .sleptAt:
+            return sleptAt(request, now: now)
+        case .view:
             record(outcome: .opened, request: request, now: now)
             return .opened
         case nil:
@@ -101,6 +113,69 @@ struct NotificationActionRouter {
                 categoryID: request.categoryID
             ),
             fireAt: fireAt
+        ))
+    }
+
+    /// The morning a wake or sleep notification is about, which can be a day earlier than `now`
+    /// when it's answered late from Notification Center.
+    private func morning(of request: NotificationActionRequest, now: Date) -> Date {
+        planner.calendar.startOfDay(for: request.plannedAt ?? now)
+    }
+
+    /// "10 more minutes": the planner moves the check and the backup alarm itself; this only
+    /// records the answer, up to the cap.
+    private func moreTime(_ request: NotificationActionRequest, now: Date) -> NotificationActionResult {
+        let day = morning(of: request, now: now)
+        let used = ((try? store.context.fetch(FetchDescriptor<NotificationEvent>())) ?? []).filter {
+            !$0.isDeleted && $0.kind == .wakeCheck && $0.outcome == .snoozed
+                && planner.calendar.startOfDay(for: $0.plannedFireAt) == day
+        }.count
+        guard used < NotificationPlanner.maxMoreTimes else { return .ignored }
+        record(outcome: .snoozed, request: request, now: now, snoozeMinutes: NotificationPlanner.moreTimeMinutes)
+        return .completed(title: request.title)
+    }
+
+    /// "On time" / "An hour late": the usual bedtime of the night before that morning, shifted.
+    private func logSleep(
+        _ request: NotificationActionRequest,
+        now: Date,
+        shift: (Date) -> Date
+    ) -> NotificationActionResult {
+        let calendar = planner.calendar
+        let evening = calendar.date(byAdding: .day, value: -1, to: morning(of: request, now: now)) ?? now
+        store.logBedtime(at: shift(store.sleepPlan().night(of: evening, calendar: calendar).bedtime))
+        record(outcome: .completed, request: request, now: now)
+        return .completed(title: request.title)
+    }
+
+    /// A typed time. Unreadable text is asked about once more, a minute later.
+    private func sleptAt(_ request: NotificationActionRequest, now: Date) -> NotificationActionResult {
+        let day = morning(of: request, now: now)
+        if let text = request.userText,
+           let time = CaptureInterpreter().clockTime(in: text),
+           let bedtime = LocalSwiftDataStore.bedtimeDate(hour: time.hour, minute: time.minute, morning: day, calendar: planner.calendar) {
+            store.logBedtime(at: bedtime)
+            record(outcome: .completed, request: request, now: now)
+            return .completed(title: request.title)
+        }
+        if request.requestIdentifier.hasPrefix(NotificationPlanner.snoozePrefix) {
+            record(outcome: .dismissed, request: request, now: now)
+            return .dismissed
+        }
+        record(outcome: .snoozed, request: request, now: now, snoozeMinutes: 1)
+        return .snoozed(ScheduledNotification(
+            identifier: Self.snoozeIdentifier(for: request.requestIdentifier),
+            title: "When did you get to sleep?",
+            body: "I couldn't read that. Try a time like 1:30.",
+            threadIdentifier: "snooze",
+            payload: NotificationPayload(
+                kind: request.kind,
+                reason: request.reason,
+                relatedIDs: request.relatedIDs,
+                plannedAt: request.plannedAt ?? now,
+                categoryID: request.categoryID
+            ),
+            fireAt: now.addingTimeInterval(60)
         ))
     }
 
