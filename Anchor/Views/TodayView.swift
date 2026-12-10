@@ -66,6 +66,8 @@ struct TodayView: View {
     @State private var morningBriefing: MorningBriefing?
     @State private var morningWake: Date?
     @State private var showBriefing = false
+    @State private var asksAboutSleep = false
+    @State private var showSleepQuestion = false
     @State private var alarmOfferTime: Date?
     private let todayComposer = TodayComposer()
 
@@ -92,6 +94,8 @@ struct TodayView: View {
                             if let morningBriefing, showsMorning(at: timeline.date) {
                                 MorningBriefingSection(
                                     briefing: morningBriefing,
+                                    asksAboutSleep: asksAboutSleep,
+                                    onAskAboutSleep: { showSleepQuestion = true },
                                     onOpen: openBriefing,
                                     onDone: { markMorningDone(at: timeline.date) }
                                 )
@@ -191,6 +195,15 @@ struct TodayView: View {
             }
             .anchorDetailSheet(isPresented: $showBriefing, title: "Morning briefing") {
                 if let morningBriefing { MorningBriefingDetail(briefing: morningBriefing) }
+            }
+            .anchorDetailSheet(isPresented: $showSleepQuestion, title: "When did you get to sleep?") {
+                let now = store.clock.now
+                SleepQuestionSheet(
+                    usualBedtime: store.usualBedtime(before: now),
+                    morning: now,
+                    calendar: store.clock.calendar,
+                    onAnswer: logSleep
+                )
             }
             .anchorDetailSheet(isPresented: $showGlanceDetail, title: "Checklist") {
                 if let profile { glanceDetail(profile: profile) }
@@ -446,6 +459,14 @@ struct TodayView: View {
         morningWake = store.briefingNight(endingOn: now).wake
         morningBriefing = store.morningBriefing(for: now, now: now)
         alarmOfferTime = showsAlarmOffer ? store.nextBriefingTime(now: now) : nil
+        asksAboutSleep = store.needsSleepAnswer(now: now)
+    }
+
+    private func logSleep(at bedtime: Date) {
+        showSleepQuestion = false
+        let time = bedtime.formatted(date: .omitted, time: .shortened)
+        registerStatusUndo(store.logBedtime(at: bedtime), message: "Slept at \(time)")
+        refreshMorning()
     }
 
     private func openBriefing() {
@@ -498,6 +519,7 @@ struct TodayView: View {
         if let token = undoCoordinator.token {
             AnchorNotice(systemImage: "arrow.uturn.backward", message: token.message, tone: .accent, actionTitle: "Undo") {
                 undoCoordinator.undo(using: store)
+                refreshMorning()
                 // An offer follows the action just undone; acting on it now would double-book.
                 nowOffer = nil
                 refreshProposal()

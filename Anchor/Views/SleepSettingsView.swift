@@ -17,6 +17,10 @@ struct SleepSettingsView: View {
                 nightSection(schedule)
                 protectionSection(schedule)
                 reminderSection(schedule)
+                if let prefs = preferences.first {
+                    wakeCheckSection(prefs)
+                    sleepQuestionSection(prefs)
+                }
             }
         }
         .navigationTitle("Sleep")
@@ -87,7 +91,48 @@ struct SleepSettingsView: View {
         }
     }
 
+    private func wakeCheckSection(_ prefs: NotificationPreferences) -> some View {
+        let alarmOn = prefs.briefingEnabled && prefs.briefingAlarmEnabled
+        return AnchorFormSection(
+            "Wake check",
+            footer: alarmOn
+                ? "After your wake alarm, Anchor asks if you're up. If you don't answer, a second alarm rings 5 minutes later."
+                : "Turn on the wake alarm to use this."
+        ) {
+            Toggle("Ask if I'm up", isOn: prefsBinding(\.wakeCheckEnabled, on: prefs))
+                .accessibilityIdentifier("sleep.wakeCheck.toggle")
+            if prefs.wakeCheckEnabled {
+                Stepper(
+                    "Ask after \(prefs.wakeCheckDelayMinutes) min",
+                    value: prefsBinding(\.wakeCheckDelayMinutes, on: prefs),
+                    in: NotificationPlanner.wakeCheckDelayRange,
+                    step: 5
+                )
+                .accessibilityIdentifier("sleep.wakeCheck.delay")
+            }
+        }
+        .disabled(!alarmOn)
+    }
+
+    private func sleepQuestionSection(_ prefs: NotificationPreferences) -> some View {
+        AnchorFormSection(footer: "If last night's bedtime isn't logged, Anchor asks in the morning.") {
+            Toggle("Ask when I got to sleep", isOn: prefsBinding(\.sleepQuestionEnabled, on: prefs))
+                .accessibilityIdentifier("sleep.sleepQuestion.toggle")
+        }
+    }
+
     // MARK: - Bindings
+
+    private func prefsBinding<Value>(_ keyPath: ReferenceWritableKeyPath<NotificationPreferences, Value>, on prefs: NotificationPreferences) -> Binding<Value> {
+        Binding(
+            get: { prefs[keyPath: keyPath] },
+            set: { value in
+                prefs[keyPath: keyPath] = value
+                store.persist(prefs)
+                NotificationScheduler.refreshSoon(context: modelContext)
+            }
+        )
+    }
 
     private func intBinding(_ keyPath: ReferenceWritableKeyPath<SleepSchedule, Int>, on schedule: SleepSchedule) -> Binding<Int> {
         Binding(

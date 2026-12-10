@@ -141,9 +141,7 @@ struct NotificationActionRouter {
         now: Date,
         shift: (Date) -> Date
     ) -> NotificationActionResult {
-        let calendar = planner.calendar
-        let evening = calendar.date(byAdding: .day, value: -1, to: morning(of: request, now: now)) ?? now
-        store.logBedtime(at: shift(store.sleepPlan().night(of: evening, calendar: calendar).bedtime))
+        store.logBedtime(at: shift(store.usualBedtime(before: morning(of: request, now: now))))
         record(outcome: .completed, request: request, now: now)
         return .completed(title: request.title)
     }

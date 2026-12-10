@@ -254,6 +254,22 @@ extension LocalSwiftDataStore {
         return bedtimes(since: night).first { usualNightDay(containing: $0.startedAt) == night }?.startedAt
     }
 
+    /// The usual bedtime of the night that ends on `morning`'s day.
+    func usualBedtime(before morning: Date) -> Date {
+        let calendar = clock.calendar
+        let evening = calendar.date(byAdding: .day, value: -1, to: calendar.startOfDay(for: morning)) ?? morning
+        return sleepPlan().night(of: evening, calendar: calendar).bedtime
+    }
+
+    /// Whether Today should ask "When did you get to sleep?": the question is on, and the night
+    /// that ended this morning has no bedtime logged.
+    func needsSleepAnswer(now: Date) -> Bool {
+        let enabled = fetch(NotificationPreferences.self).first { !$0.isDeleted }?.sleepQuestionEnabled ?? true
+        let calendar = clock.calendar
+        guard enabled, let night = calendar.date(byAdding: .day, value: -1, to: calendar.startOfDay(for: now)) else { return false }
+        return !bedLoggedNights(since: night).contains(night)
+    }
+
     /// The nights (start of their evening's day) you logged going to bed, from `start` on.
     func bedLoggedNights(since start: Date) -> Set<Date> {
         Set(bedtimes(since: start).map { usualNightDay(containing: $0.startedAt) })

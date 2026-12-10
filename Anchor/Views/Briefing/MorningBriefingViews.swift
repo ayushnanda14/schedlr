@@ -4,6 +4,8 @@ import SwiftUI
 /// briefing, and Done, which hides it until tomorrow.
 struct MorningBriefingSection: View {
     let briefing: MorningBriefing
+    var asksAboutSleep = false
+    var onAskAboutSleep: () -> Void = {}
     let onOpen: () -> Void
     let onDone: () -> Void
 
@@ -17,6 +19,20 @@ struct MorningBriefingSection: View {
                 action: onDone,
                 actionAccessibilityLabel: "Done with the morning briefing for today"
             )
+            if asksAboutSleep {
+                Button(action: onAskAboutSleep) {
+                    AnchorRow(systemImage: "bed.double", title: "When did you get to sleep?") {
+                        Image(systemName: "chevron.right")
+                            .font(AnchorFont.footnote)
+                            .foregroundStyle(AnchorColor.textSecondary)
+                            .accessibilityHidden(true)
+                    }
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("When did you get to sleep?")
+                .accessibilityHint("Opens choices for last night's bedtime")
+                .accessibilityIdentifier("today.morning.sleepQuestion")
+            }
             if briefing.items.isEmpty {
                 AnchorRow(systemImage: "sun.horizon", title: briefing.emptyMessage ?? MorningBriefingComposer.clearDay)
             } else {
@@ -42,6 +58,63 @@ struct MorningBriefingSection: View {
     private var openTitle: String {
         let hidden = max(0, briefing.items.count - Self.previewCount) + briefing.moreCount
         return hidden > 0 ? "Full briefing · \(hidden) more" : "Full briefing"
+    }
+}
+
+/// "When did you get to sleep?" (PLAN-012): the usual bedtime, an hour later, or a picked time.
+struct SleepQuestionSheet: View {
+    let usualBedtime: Date
+    let morning: Date
+    let calendar: Calendar
+    let onAnswer: (Date) -> Void
+
+    @State private var picked: Date
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+
+    init(usualBedtime: Date, morning: Date, calendar: Calendar, onAnswer: @escaping (Date) -> Void) {
+        self.usualBedtime = usualBedtime
+        self.morning = morning
+        self.calendar = calendar
+        self.onAnswer = onAnswer
+        _picked = State(initialValue: usualBedtime)
+    }
+
+    var body: some View {
+        let late = usualBedtime.addingTimeInterval(3600)
+        VStack(alignment: .leading, spacing: AnchorSpacing.lg) {
+            Button("On time (\(Self.time(usualBedtime)))") { onAnswer(usualBedtime) }
+                .buttonStyle(AnchorButtonStyle(kind: .secondary, fullWidth: true))
+                .accessibilityIdentifier("sleepQuestion.onTime")
+            Button("About an hour late (\(Self.time(late)))") { onAnswer(late) }
+                .buttonStyle(AnchorButtonStyle(kind: .secondary, fullWidth: true))
+                .accessibilityIdentifier("sleepQuestion.late")
+            // At accessibility sizes the label stacks above the picker instead of squeezing beside it.
+            let layout = dynamicTypeSize.isAccessibilitySize
+                ? AnyLayout(VStackLayout(alignment: .leading, spacing: AnchorSpacing.xs))
+                : AnyLayout(HStackLayout())
+            layout {
+                Text("Another time")
+                    .font(AnchorFont.body)
+                    .foregroundStyle(AnchorColor.textPrimary)
+                if !dynamicTypeSize.isAccessibilitySize { Spacer(minLength: AnchorSpacing.sm) }
+                DatePicker("Another time", selection: $picked, displayedComponents: .hourAndMinute)
+                    .labelsHidden()
+            }
+            Button("Save") {
+                let parts = calendar.dateComponents([.hour, .minute], from: picked)
+                if let hour = parts.hour, let minute = parts.minute,
+                   let date = LocalSwiftDataStore.bedtimeDate(hour: hour, minute: minute, morning: morning, calendar: calendar) {
+                    onAnswer(date)
+                }
+            }
+            .buttonStyle(AnchorButtonStyle(kind: .primary, fullWidth: true))
+            .accessibilityIdentifier("sleepQuestion.save")
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private static func time(_ date: Date) -> String {
+        date.formatted(date: .omitted, time: .shortened)
     }
 }
 

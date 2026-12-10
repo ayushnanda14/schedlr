@@ -241,6 +241,56 @@ final class AnchorUITests: XCTestCase {
         XCTAssertTrue(open.waitForNonExistence(timeout: 5))
     }
 
+    func testAnswerTheSleepQuestionThenUndo() {
+        app.terminate()
+        app.launchArguments = ["-ui-testing", "-ui-testing-morning"]
+        app.launch()
+        finishOnboardingIfShown()
+
+        let question = app.buttons["today.morning.sleepQuestion"]
+        XCTAssertTrue(question.waitForExistence(timeout: 10))
+        question.tap()
+        let onTime = app.buttons["sleepQuestion.onTime"]
+        XCTAssertTrue(onTime.waitForExistence(timeout: 5))
+        onTime.tap()
+        XCTAssertTrue(question.waitForNonExistence(timeout: 5))
+        let undo = app.buttons["Undo"]
+        XCTAssertTrue(undo.waitForExistence(timeout: 5), "Undo notice shows")
+        undo.tap()
+        XCTAssertTrue(question.waitForExistence(timeout: 5), "Undo brings the question back")
+    }
+
+    func testWakeCheckDelayAppearsOnlyWhileAskIfImUpIsOn() {
+        // setUp left the wake alarm off, which disables the wake check; turn it on first.
+        app.tabBars.buttons["Settings"].tap()
+        let reminders = app.staticTexts["Quiet hours and reminder types"]
+        XCTAssertTrue(app.navigationBars["Settings"].waitForExistence(timeout: 5))
+        for _ in 0..<6 where !reminders.isHittable { app.swipeUp() }
+        reminders.tap()
+        let alarm = app.switches["settings.wakeAlarm"]
+        for _ in 0..<3 where !alarm.exists { app.swipeUp() }
+        XCTAssertTrue(alarm.waitForExistence(timeout: 5))
+        alarm.coordinate(withNormalizedOffset: CGVector(dx: 0.93, dy: 0.5)).tap()
+        XCTAssertEqual(alarm.value as? String, "1")
+        app.navigationBars.buttons.element(boundBy: 0).tap()
+        for _ in 0..<6 where !app.staticTexts["Sleep schedule"].isHittable { app.swipeDown() }
+        let link = app.staticTexts["Sleep schedule"]
+        XCTAssertTrue(app.navigationBars["Settings"].waitForExistence(timeout: 5))
+        for _ in 0..<6 where !link.isHittable { app.swipeUp() }
+        link.tap()
+        let toggle = app.switches["sleep.wakeCheck.toggle"]
+        for _ in 0..<4 where !toggle.exists { app.swipeUp() }
+        XCTAssertTrue(toggle.waitForExistence(timeout: 5))
+        let delay = app.steppers["sleep.wakeCheck.delay"]
+        XCTAssertTrue(delay.exists, "On by default")
+        // The switch sits at the right edge; a centre tap lands on its label.
+        let thumb = toggle.coordinate(withNormalizedOffset: CGVector(dx: 0.93, dy: 0.5))
+        thumb.tap()
+        XCTAssertTrue(delay.waitForNonExistence(timeout: 5))
+        thumb.tap()
+        XCTAssertTrue(delay.waitForExistence(timeout: 5))
+    }
+
     func testNotNowOnTheAlarmOfferLeavesTheAlarmOff() {
         // setUp answered the offer with Not now.
         XCTAssertFalse(app.descendants(matching: .any)["today.alarmOffer"].exists, "Answered once, never asked again")
