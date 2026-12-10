@@ -30,6 +30,7 @@ struct ContentView: View {
             .onAppear(perform: consumeDeepLink)
             .onChange(of: deepLinks?.requestedRoute) { _, _ in consumeDeepLink() }
             .onChange(of: deepLinks?.briefingRequested) { _, _ in consumeDeepLink() }
+            .onChange(of: deepLinks?.todayRequested) { _, _ in consumeDeepLink() }
     }
 
     /// A notification action (gym Start) may ask for a screen, including on a cold launch.
@@ -37,6 +38,10 @@ struct ContentView: View {
     private func consumeDeepLink() {
         if deepLinks?.briefingRequested == true {
             selectedTab = .today
+        }
+        if deepLinks?.todayRequested == true {
+            selectedTab = .today
+            deepLinks?.todayRequested = false
         }
         guard let route = deepLinks?.requestedRoute else { return }
         selectedTab = .plan
