@@ -182,6 +182,8 @@ enum NotificationScheduler {
                 calendar: calendar
             )
         }
+        // Whether or not reminders are allowed: the widgets read this file (PLAN-018 step 11).
+        WidgetSnapshotWriter.write(store: statusStore)
     }
 
     /// The coming briefing times (PLAN-007 P5-C) and each morning's one-line summary. The store is
