@@ -184,6 +184,8 @@ struct AnchorCheckRow: View {
     var detailIsAttention = true
     var toggle: () -> Void
 
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
     var body: some View {
         Button {
             if isDone { Haptics.light() } else { Haptics.success() }
@@ -448,6 +450,8 @@ struct AnchorCompleteButton: View {
     var title: String
     var isDone: Bool
     var action: () -> Void
+
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         Button {
