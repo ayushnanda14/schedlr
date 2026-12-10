@@ -224,8 +224,8 @@ extension LocalSwiftDataStore {
         guard bedtime <= clock.now, !bedLoggedNights(since: night).contains(night) else { return StatusChange() }
         let wake = usualNight(containing: bedtime).wake
         let status = StatusEvent(kind: .asleep, startedAt: bedtime, expectedEndAt: nil)
-        // Same rule as endSleepAtWakeIfNeeded: only ended once the wake has passed.
-        if wake <= clock.now { status.endedAt = max(wake, bedtime) }
+        // Always ended: at the usual wake, or now if you're answering before it (you're awake).
+        status.endedAt = max(min(wake, clock.now), bedtime)
         context.insert(status)
         save()
         NotificationScheduler.refreshSoon(context: context)

@@ -368,6 +368,13 @@ final class StatusRepositoryTests: XCTestCase {
         XCTAssertEqual(morning.currentStatus()?.kind, .working)
     }
 
+    func testLoggingABedtimeBeforeTheUsualWakeEndsItNow() throws {
+        let early = store(at: 6, 50)
+        early.logBedtime(at: at(1, 30))
+        XCTAssertNil(early.currentStatus())
+        XCTAssertEqual(try XCTUnwrap(early.bedtimes(since: at(0, 0).addingTimeInterval(-86_400)).first).endedAt, at(6, 50))
+    }
+
     func testBedtimeDateForTheNightBeforeAMorning() {
         let morning = at(8, 0)
         XCTAssertEqual(LocalSwiftDataStore.bedtimeDate(hour: 1, minute: 30, morning: morning, calendar: Self.calendar), at(1, 30))
