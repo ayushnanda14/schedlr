@@ -19,6 +19,8 @@ struct WidgetContent: Equatable {
     static let noGoals = "No goals this week"
 
     init(_ snapshot: WidgetSnapshot?, at date: Date, calendar: Calendar = .current) {
+        // From an earlier day: the empty state, since its status and Away may be stale.
+        let snapshot = snapshot?.isCurrent(at: date, calendar: calendar) == true ? snapshot : nil
         isAway = snapshot?.isAway ?? false
         let shown = snapshot?.display(at: date, calendar: calendar)
         next = isAway ? nil : shown?.next

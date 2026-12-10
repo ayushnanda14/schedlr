@@ -50,6 +50,15 @@ final class WidgetContentTests: XCTestCase {
         XCTAssertNil(content.nextLine)
     }
 
+    func testAnEarlierDaysStatusOrAwayShowsTheEmptyState() {
+        let nextDay = calendar.date(byAdding: .minute, value: 90, to: at(23))!
+        let status = WidgetSnapshot(generatedAt: at(23), status: .init(title: "Cleaning", since: at(22)))
+        XCTAssertEqual(WidgetContent(status, at: nextDay, calendar: calendar).line, "Nothing planned right now", "00:30 next day")
+        let away = WidgetContent(WidgetSnapshot(generatedAt: at(23), isAway: true), at: nextDay, calendar: calendar)
+        XCTAssertEqual(away.line, "Nothing planned right now")
+        XCTAssertFalse(away.isAway)
+    }
+
     func testGoalTotals() {
         XCTAssertNil(WidgetContent.goalTotals(nil))
         XCTAssertNil(WidgetContent.goalTotals(WidgetSnapshot(generatedAt: at(10))))

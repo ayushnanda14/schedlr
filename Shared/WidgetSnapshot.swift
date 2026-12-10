@@ -89,7 +89,7 @@ struct WidgetSnapshot: Codable, Equatable, Sendable {
     /// moves up once it has started. Items that have ended are dropped, and so is everything on
     /// a later day than `generatedAt` (an open-ended item would otherwise stay overnight).
     func display(at date: Date, calendar: Calendar = .current) -> (now: Item?, next: Item?) {
-        guard calendar.isDate(date, inSameDayAs: generatedAt) else { return (nil, nil) }
+        guard isCurrent(at: date, calendar: calendar) else { return (nil, nil) }
         func live(_ item: Item?) -> Item? {
             guard let item else { return nil }
             return (item.endAt.map { date < $0 } ?? true) ? item : nil
@@ -99,6 +99,11 @@ struct WidgetSnapshot: Codable, Equatable, Sendable {
         if let current { return (current, next) }
         if let next, let start = next.startAt, start <= date { return (next, nil) }
         return (nil, next)
+    }
+
+    /// Whether `date` is on the snapshot's day. On a later day nothing in it is shown.
+    func isCurrent(at date: Date, calendar: Calendar = .current) -> Bool {
+        calendar.isDate(date, inSameDayAs: generatedAt)
     }
 
     /// The future times where `display` changes, for timeline entries.
