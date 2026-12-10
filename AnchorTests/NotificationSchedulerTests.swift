@@ -785,6 +785,18 @@ final class NotificationSchedulerTests: XCTestCase {
         XCTAssertEqual(withdrawn.count, Set(withdrawn.map(\.requestIdentifier)).count, "Recorded once per reminder")
     }
 
+    func testTheWidgetSnapshotIsWrittenEvenWhenNotificationsAreDenied() async throws {
+        try insertProfileAndPreferences(gymOnly: true)
+        try context.save()
+        center.status = .denied
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("\(UUID().uuidString).json")
+        defer { try? FileManager.default.removeItem(at: url) }
+
+        await NotificationScheduler.refresh(context: context, center: center, now: now, calendar: Self.calendar, widgetSnapshotURL: url)
+
+        XCTAssertNotNil(WidgetSnapshot.read(from: url))
+    }
+
     func testAMovedReminderCountsOnlyAtItsNewTimeAndAFiredOneThatReturnsCountsTwice() {
         let id = "anchor.block.x.20260910"
         func entry(_ outcome: NotificationOutcome, fire: Int, at: Int) -> NotificationLedger.Entry {

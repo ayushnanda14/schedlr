@@ -90,7 +90,9 @@ enum NotificationScheduler {
         now: Date = Date(),
         calendar: Calendar = .current,
         mayRequestAuthorization: Bool = true,
-        alarmClient: (any AlarmClient)? = BriefingAlarmScheduler.systemClient
+        alarmClient: (any AlarmClient)? = BriefingAlarmScheduler.systemClient,
+        // Nil in the unit-test host, so tests never touch the simulator's real group file or WidgetCenter.
+        widgetSnapshotURL: URL? = automaticRefreshEnabled ? WidgetSnapshot.groupFileURL : nil
     ) async {
         let previous = lastRefresh
         let current = Task {
@@ -101,7 +103,8 @@ enum NotificationScheduler {
                 now: now,
                 calendar: calendar,
                 mayRequestAuthorization: mayRequestAuthorization,
-                alarmClient: alarmClient
+                alarmClient: alarmClient,
+                widgetSnapshotURL: widgetSnapshotURL
             )
         }
         lastRefresh = current
@@ -114,7 +117,8 @@ enum NotificationScheduler {
         now: Date,
         calendar: Calendar,
         mayRequestAuthorization: Bool,
-        alarmClient: (any AlarmClient)?
+        alarmClient: (any AlarmClient)?,
+        widgetSnapshotURL: URL?
     ) async {
         ensurePreferences(in: context)
         // A background refresh can come before the first launch's seed.
@@ -183,7 +187,7 @@ enum NotificationScheduler {
             )
         }
         // Whether or not reminders are allowed: the widgets read this file (PLAN-018 step 11).
-        WidgetSnapshotWriter.write(store: statusStore)
+        WidgetSnapshotWriter.write(store: statusStore, to: widgetSnapshotURL)
     }
 
     /// The coming briefing times (PLAN-007 P5-C) and each morning's one-line summary. The store is

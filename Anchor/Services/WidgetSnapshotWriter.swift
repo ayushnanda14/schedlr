@@ -35,10 +35,8 @@ enum WidgetSnapshotWriter {
         to url: URL? = WidgetSnapshot.groupFileURL,
         reload: () -> Void = { WidgetCenter.shared.reloadAllTimelines() }
     ) {
-        guard let url else {
-            AnchorLog.persistence.error("widget snapshot: no app group container")
-            return
-        }
+        // Nil: no app group here (or the unit-test host); nothing to write.
+        guard let url else { return }
         let snapshot = snapshot(store: store)
         if let existing = WidgetSnapshot.read(from: url), existing.hasSameContent(as: snapshot) { return }
         do {
