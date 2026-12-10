@@ -104,7 +104,7 @@ extension TodayView {
             ? "Bed \(time(night.bedtime)), later after a late finish"
             : "Bed \(time(night.bedtime)) · up \(time(night.wake))"
         if !offersBed {
-            AnchorTimeBlockRow(time: time(night.windDownStart), title: "Wind-down", detail: detail, state: .upcoming)
+            AnchorTimeBlockRow(time: time(night.windDownStart), title: "Wind down", detail: detail, state: .upcoming)
             .accessibilityIdentifier(identifier)
         } else if let since = store.inBedSince(now: now) {
             AnchorTimeBlockRow(time: time(since), title: "In bed", detail: "Usual bed \(time(night.bedtime))", state: .current)
@@ -112,7 +112,7 @@ extension TodayView {
         } else {
             AnchorTimeBlockRow(
                 time: time(night.windDownStart),
-                title: "Wind-down",
+                title: "Wind down",
                 detail: detail,
                 state: night.windDownStart > now ? .upcoming : .current
             ) {
@@ -135,7 +135,7 @@ extension TodayView {
                 Button("Yes, going to bed") { goToBed() }
                 Button("Not yet", role: .cancel) {}
             } message: {
-                Text("It's before wind-down (\(time(night.windDownStart))). Anchor will log your bedtime now and skip tonight's bedtime reminder.")
+                Text("It's before wind down (\(time(night.windDownStart))). Anchor will log your bedtime now and skip tonight's bedtime reminder.")
             }
         }
     }
@@ -156,7 +156,7 @@ extension TodayView {
             onSelect: { editingItem = item }
         ) {
             if item.kind == .dayException {
-                StatusPill(text: "Exception", tone: .attention)
+                StatusPill(text: "Changed", tone: .attention)
             }
             if item.timeBlockID != nil, item.kind != .buffer {
                 AnchorCompleteButton(title: item.title, isDone: false) { completeTimelineItem(item) }

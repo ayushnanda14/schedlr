@@ -54,7 +54,7 @@ extension TodayView {
                         : "tomorrow at \(time)"
                     registerNowUndo(rest.change, message: "Rest of \(item.title) planned for \(when)")
                 } else {
-                    captureNotice = "No free time today or tomorrow for the rest of \(item.title)."
+                    captureNotice = "No room left today or tomorrow for the rest of \(item.title)."
                 }
             } catch {
                 captureNotice = error.localizedDescription
