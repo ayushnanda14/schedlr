@@ -25,6 +25,8 @@ struct NotificationPlanner {
     static let backupAlarmGapMinutes = 5
     static let moreTimeMinutes = 10
     static let maxMoreTimes = 2
+    /// "I'm up" from Shortcuts or the Action button counts only from this long before that morning's alarm.
+    static let imUpEarliestHoursBeforeAlarm = 2
     /// The sleep question comes this long after the wake check it follows.
     static let sleepQuestionGapMinutes = 10
     /// Only the first mornings get a backup alarm.

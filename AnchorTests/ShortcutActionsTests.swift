@@ -49,6 +49,44 @@ final class ShortcutActionsTests: XCTestCase {
         XCTAssertEqual(ShortcutActions.imUp(store: store(container, at: now)), "You're already marked up.")
     }
 
+    /// Today's wake check (alarm 7:00, check 7:10, backup 7:15) and tomorrow's, planned at 4:30.
+    private func plannedWakeChecks(_ container: ModelContainer) async -> (FakeNotificationCenter, FakeAlarmClient) {
+        let center = FakeNotificationCenter()
+        let client = FakeAlarmClient(authorization: .authorized)
+        await NotificationScheduler.refresh(context: container.mainContext, center: center, now: briefingDate(10, 4, 30), calendar: briefingCalendar, alarmClient: client)
+        return (center, client)
+    }
+
+    private func answers(_ container: ModelContainer) throws -> [NotificationEvent] {
+        try container.mainContext.fetch(FetchDescriptor<NotificationEvent>()).filter { $0.outcome == .completed }
+    }
+
+    func testImUpMoreThanTwoHoursBeforeTheAlarmRecordsNothing() async throws {
+        let container = try seededContainer()
+        defer { withExtendedLifetime(container) {} }
+        _ = await plannedWakeChecks(container)
+
+        XCTAssertEqual(ShortcutActions.imUp(store: store(container, at: briefingDate(10, 4, 59))), "Too early. Your wake check is still on.")
+        XCTAssertTrue(try answers(container).isEmpty)
+    }
+
+    func testImUpWithinTwoHoursOfTheAlarmCountsAndLeavesTomorrowAlone() async throws {
+        let container = try seededContainer()
+        defer { withExtendedLifetime(container) {} }
+        let (center, client) = await plannedWakeChecks(container)
+        XCTAssertTrue(client.alarms.values.contains(briefingDate(11, 7, 15)))
+
+        let now = briefingDate(10, 5, 1)
+        XCTAssertEqual(ShortcutActions.imUp(store: store(container, at: now)), "Morning. Logged that you're up.")
+        XCTAssertEqual(try answers(container).map(\.requestIdentifier), ["anchor.wake.check.20260910"])
+        await NotificationScheduler.refresh(context: container.mainContext, center: center, now: now, calendar: briefingCalendar, alarmClient: client)
+
+        XCTAssertNil(center.pending.first { $0.identifier == "anchor.wake.check.20260910" })
+        XCTAssertFalse(client.alarms.values.contains(briefingDate(10, 7, 15)), "Today's backup alarm is cancelled")
+        XCTAssertNotNil(center.pending.first { $0.identifier == "anchor.wake.check.20260911" }, "Tomorrow's wake check stays")
+        XCTAssertTrue(client.alarms.values.contains(briefingDate(11, 7, 15)), "Tomorrow's backup alarm stays")
+    }
+
     func testImUpWithoutAWakeCheckDoesNothing() throws {
         let container = try seededContainer()
         defer { withExtendedLifetime(container) {} }
@@ -74,13 +112,51 @@ final class ShortcutActionsTests: XCTestCase {
         XCTAssertNil(store.currentStatus()?.expectedEndAt)
     }
 
+    /// Sets Thursday 10 September's split.
+    private func setTodaysSplit(_ split: SplitDay, in container: ModelContainer) throws {
+        let context = container.mainContext
+        let weekday = briefingCalendar.component(.weekday, from: briefingDate(10, 0, 0))
+        try context.fetch(FetchDescriptor<GymScheduleDay>()).filter { $0.weekday == weekday }.forEach(context.delete)
+        context.insert(GymScheduleDay(weekday: weekday, splitDay: split))
+        try context.save()
+    }
+
+    private func sessionCount(_ container: ModelContainer) throws -> Int {
+        try container.mainContext.fetch(FetchDescriptor<WorkoutSession>()).count
+    }
+
     func testStartWorkoutTwiceMakesOneSession() throws {
         let container = try seededContainer()
         defer { withExtendedLifetime(container) {} }
+        try setTodaysSplit(.upperA, in: container)
         let store = store(container, at: briefingDate(10, 18, 0))
 
-        XCTAssertEqual(ShortcutActions.startWorkout(store: store), "Workout started.")
-        XCTAssertEqual(ShortcutActions.startWorkout(store: store), "Workout started.")
-        XCTAssertEqual(try container.mainContext.fetch(FetchDescriptor<WorkoutSession>()).count, 1)
+        XCTAssertEqual(ShortcutActions.startWorkout(store: store).line, "Workout started.")
+        XCTAssertTrue(ShortcutActions.startWorkout(store: store).started)
+        XCTAssertEqual(try sessionCount(container), 1)
+    }
+
+    func testStartWorkoutOnARestDayWritesNothing() throws {
+        let container = try seededContainer()
+        defer { withExtendedLifetime(container) {} }
+        try setTodaysSplit(.rest, in: container)
+
+        let result = ShortcutActions.startWorkout(store: store(container, at: briefingDate(10, 18, 0)))
+        XCTAssertEqual(result.line, "Rest day today.")
+        XCTAssertFalse(result.started)
+        XCTAssertEqual(try sessionCount(container), 0)
+    }
+
+    func testStartWorkoutInAwayModeWritesNothing() throws {
+        let container = try seededContainer()
+        defer { withExtendedLifetime(container) {} }
+        try setTodaysSplit(.upperA, in: container)
+        try container.mainContext.fetch(FetchDescriptor<UserProfile>()).forEach { $0.currentMode = .away }
+        try container.mainContext.save()
+
+        let result = ShortcutActions.startWorkout(store: store(container, at: briefingDate(10, 18, 0)))
+        XCTAssertEqual(result.line, "You're in away mode. No workout planned.")
+        XCTAssertFalse(result.started)
+        XCTAssertEqual(try sessionCount(container), 0)
     }
 }

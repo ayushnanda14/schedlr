@@ -59,8 +59,12 @@ struct StartWorkoutIntent: AppIntent {
     @MainActor
     func perform() async throws -> some IntentResult & ProvidesDialog {
         let store = try IntentStore.open()
-        let line = ShortcutActions.startWorkout(store: store)
-        AnchorContainer.deepLinks.requestedRoute = .workout
+        let (line, started) = ShortcutActions.startWorkout(store: store)
+        if started {
+            AnchorContainer.deepLinks.requestedRoute = .workout
+        } else {
+            AnchorContainer.deepLinks.todayRequested = true
+        }
         await IntentStore.reconcile(store)
         return .result(dialog: "\(line)")
     }

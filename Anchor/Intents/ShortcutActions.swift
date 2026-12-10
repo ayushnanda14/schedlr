@@ -27,9 +27,13 @@ enum ShortcutActions {
         // The ledger's latest entry says whether the check is still on (PLAN-008 M3).
         guard let latest = events.filter({ $0.outcome == .scheduled || $0.outcome == .withdrawn })
                 .max(by: { $0.createdAt < $1.createdAt }),
-              latest.outcome == .scheduled else {
+              latest.outcome == .scheduled,
+              let alarm = NotificationScheduler.briefingPlan(context: store.context, now: now, calendar: calendar, withSummaries: false)
+                .mornings.first(where: { $0.day == calendar.startOfDay(for: now) })?.fireAt else {
             return "No wake check this morning, so nothing to do."
         }
+        let earliest = alarm.addingTimeInterval(-TimeInterval(NotificationPlanner.imUpEarliestHoursBeforeAlarm * 3600))
+        guard now >= earliest else { return "Too early. Your wake check is still on." }
         let request = NotificationActionRequest(
             actionIdentifier: NotificationActionID.imUp.rawValue,
             kind: .wakeCheck,
@@ -45,12 +49,16 @@ enum ShortcutActions {
         return "Morning. Logged that you're up."
     }
 
-    /// As Today's workout section: today's session for today's split, created once.
-    static func startWorkout(store: LocalSwiftDataStore) -> String {
+    /// As Today's workout section: today's session for today's split, created once. Like Today, no
+    /// workout on a rest day or in away mode; then `started` is false and nothing is written.
+    static func startWorkout(store: LocalSwiftDataStore) -> (line: String, started: Bool) {
+        let profile = ((try? store.context.fetch(FetchDescriptor<UserProfile>())) ?? []).first { !$0.isDeleted }
+        if profile?.currentMode == .away { return ("You're in away mode. No workout planned.", false) }
         let schedule = ((try? store.context.fetch(FetchDescriptor<GymScheduleDay>())) ?? []).filter { !$0.isDeleted }
         let split = GymDay.split(for: store.clock.now, schedule: schedule, calendar: store.clock.calendar)
+        guard split != .rest else { return ("Rest day today.", false) }
         _ = store.ensureWorkoutSession(splitDay: split, notes: nil)
-        return "Workout started."
+        return ("Workout started.", true)
     }
 
     /// As the status sheet. Minutes count only for statuses that take time; none, or less than
