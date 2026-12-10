@@ -225,37 +225,41 @@ struct AnchorTimeBlockRow<Trailing: View>: View {
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     var body: some View {
+        // The leading content is one spoken element; the trailing view is its own stop after it.
         HStack(alignment: .top, spacing: AnchorSpacing.md) {
-            if dynamicTypeSize.isAccessibilitySize {
-                // At accessibility sizes the time column would squeeze the title to a word
-                // per line, so the time sits above the title instead.
-                Rectangle()
-                    .fill(rail)
-                    .frame(width: state == .current ? 2 : 1)
-                    .frame(minHeight: 28)
-                    .accessibilityHidden(true)
-                VStack(alignment: .leading, spacing: 2) {
+            HStack(alignment: .top, spacing: AnchorSpacing.md) {
+                if dynamicTypeSize.isAccessibilitySize {
+                    // At accessibility sizes the time column would squeeze the title to a word
+                    // per line, so the time sits above the title instead.
+                    Rectangle()
+                        .fill(rail)
+                        .frame(width: state == .current ? 2 : 1)
+                        .frame(minHeight: 28)
+                        .accessibilityHidden(true)
+                    VStack(alignment: .leading, spacing: 2) {
+                        timeText
+                        titleStack
+                    }
+                } else {
                     timeText
+                        .frame(minWidth: 48, alignment: .leading)
+                        .padding(.top, 3)
+                    Rectangle()
+                        .fill(rail)
+                        .frame(width: state == .current ? 2 : 1)
+                        .frame(minHeight: 28)
+                        .accessibilityHidden(true)
                     titleStack
                 }
-            } else {
-                timeText
-                    .frame(minWidth: 48, alignment: .leading)
-                    .padding(.top, 3)
-                Rectangle()
-                    .fill(rail)
-                    .frame(width: state == .current ? 2 : 1)
-                    .frame(minHeight: 28)
-                    .accessibilityHidden(true)
-                titleStack
+                Spacer(minLength: AnchorSpacing.sm)
             }
-            Spacer(minLength: AnchorSpacing.sm)
+            .accessibilityElement(children: .combine)
+            .accessibilityValue(spokenState)
             trailing()
         }
         .padding(.vertical, AnchorSpacing.xs)
         .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
-        .accessibilityElement(children: .combine)
-        .accessibilityValue(spokenState)
+        .accessibilityElement(children: .contain)
     }
 
     private var timeText: some View {
@@ -387,6 +391,7 @@ struct AnchorNowActions<MoreMenu: View>: View {
             Button("+15 min", action: add15)
                 .buttonStyle(AnchorButtonStyle(kind: .secondary, fullWidth: true))
                 .accessibilityLabel("Add 15 minutes")
+                .accessibilityInputLabels(["+15 min", "Add 15 minutes"])
                 .accessibilityIdentifier("\(identifierPrefix).add15")
             Button(isPaused ? "Resume" : "Pause", action: pause)
                 .buttonStyle(AnchorButtonStyle(kind: .secondary, fullWidth: true))

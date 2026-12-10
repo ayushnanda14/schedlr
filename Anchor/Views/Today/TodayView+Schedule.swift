@@ -68,44 +68,28 @@ extension TodayView {
             timeRange: [item.goalContext, timeRangeText(item) ?? item.detail, remainingCopy(for: item)].compactMap { $0 }.joined(separator: " · "),
             progress: item.progress(at: now)
         ) {
-            if item.timeBlockID != nil, item.kind != .buffer {
-                Button("Done") { completeTimelineItem(item) }
-                    .buttonStyle(.anchorPrimary)
-                    .accessibilityIdentifier("today.completeCurrent")
-            }
-            Menu {
-                if item.timeBlockID != nil, item.kind != .buffer {
-                    Button("Add 15 min") { extend(item, by: 15) }
+            let canComplete = item.timeBlockID != nil && item.kind != .buffer
+            let isPaused = currentStatus(at: now)?.kind == .onBreak
+            AnchorNowActions(
+                canComplete: canComplete,
+                isPaused: isPaused,
+                identifierPrefix: "today.now",
+                done: { completeTimelineItem(item) },
+                add15: { extend(item, by: 15) },
+                pause: { isPaused ? resume(item: item) : pause(item) }
+            ) {
+                if canComplete {
                     Button("Add 30 min") { extend(item, by: 30) }
-                    Button("Pause") { pause(item) }
                     Button("Done for now") { doneForNow(item) }
-                    Divider()
                 }
                 Button("Edit or move…") { editingItem = item }
-            } label: {
-                Text("Adjust")
-            }
-            .buttonStyle(.anchorSecondary)
-            .accessibilityHint(item.timeBlockID != nil && item.kind != .buffer
-                ? "Add time, pause, stop for now, or edit"
-                : "Edit or move")
-            .accessibilityIdentifier("today.adjustCurrent")
-            if item.kind != .buffer {
-                Menu {
-                    Button("I'm not doing \(item.plannedTitle ?? item.title)") {
-                        correctCurrent(item, .notThis)
-                    }
+                if item.kind != .buffer {
+                    Divider()
+                    Button("I'm not doing \(item.plannedTitle ?? item.title)") { correctCurrent(item, .notThis) }
                     Button("I'm cleaning") { correctCurrent(item, .cleaning) }
                     Button("I'm outside") { correctCurrent(item, .outside) }
                     Button("I'm doing something else") { correctCurrent(item, .other) }
-                } label: {
-                    Text("Not this")
-                        .font(AnchorFont.subheadlineEmphasized)
-                        .foregroundStyle(AnchorColor.accentStrong)
-                        .padding(.horizontal, AnchorSpacing.xs)
-                        .frame(minHeight: 44)
                 }
-                .accessibilityIdentifier("today.correctCurrent")
             }
         }
         .contextMenu { shiftMenu(item) }
@@ -163,24 +147,25 @@ extension TodayView {
     }
 
     private func timelineRow(_ item: TodayTimelineItem, state: AnchorTimeState) -> some View {
-        Button {
-            editingItem = item
-        } label: {
-            AnchorTimeBlockRow(
-                time: item.startAt?.formatted(date: .omitted, time: .shortened) ?? "Any time",
-                title: item.title,
-                detail: [item.durationMinutes.map(TodayFormat.duration(minutes:)) ?? item.detail, item.goalContext]
-                    .compactMap { $0 }.joined(separator: " · "),
-                state: state
-            ) {
-                if item.kind == .dayException {
-                    StatusPill(text: "Exception", tone: .attention)
-                }
+        // Not a Button: its trailing complete button would nest inside it.
+        AnchorTimeBlockRow(
+            time: item.startAt?.formatted(date: .omitted, time: .shortened) ?? "Any time",
+            title: item.title,
+            detail: [item.durationMinutes.map(TodayFormat.duration(minutes:)) ?? item.detail, item.goalContext]
+                .compactMap { $0 }.joined(separator: " · "),
+            state: state
+        ) {
+            if item.kind == .dayException {
+                StatusPill(text: "Exception", tone: .attention)
             }
-            .contentShape(Rectangle())
+            if item.timeBlockID != nil, item.kind != .buffer {
+                AnchorCompleteButton(title: item.title, isDone: false) { completeTimelineItem(item) }
+                    .accessibilityIdentifier("today.timeline.complete.\(item.id.uuidString)")
+            }
         }
-        .buttonStyle(.plain)
-        .accessibilityHint("Opens edit and remove")
+        .contentShape(Rectangle())
+        .onTapGesture { editingItem = item }
+        .accessibilityAction(named: "Edit or remove") { editingItem = item }
         .contextMenu { shiftMenu(item) }
     }
 
