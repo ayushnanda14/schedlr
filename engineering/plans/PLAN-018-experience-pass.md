@@ -158,6 +158,7 @@ Steps 1, 5, 8 and 11 can each be verified on their own.
 - 2026-12-11, M3 (steps 8–9) done: four Shortcuts intents on one shared container; docs in DATA_FLOWS §16, PERSISTENCE, MODULES. Milestone review fixes merged (b937bfa).
 - Full suite at f1075a4 on iPhone 17: 485 unit (1 skipped) + 21 UI, `** TEST SUCCEEDED **`. Fix merge b937bfa: all unit tests green on its branch; UI tests not re-run.
 - M4 (steps 10–14): the spike (`spike/plan-018-widgets`, never merged) builds and runs in the simulator. The app-group file is written and read back, and the Live Activity shows on the lock screen. Its button wrote nothing in the simulator. Device check 2026-12-11 on the user's iPhone 14 Pro (free account): the app group and the extension's App ID were provisioned, and the widget wrote to the group folder. Live Activity buttons run in the app's process, and iOS launches the app in the background when it isn't running. The user's data stayed in place. Widget refresh timing is still being measured.
+- 2026-12-11, widget gallery (07–09) approved: "Yes, wire them in". This includes widget text that stops growing at the largest standard text size.
 - 2026-12-11, the user: "start the lock screen work". P18-A is in effect. ADR-002 (extensions never open the store) recorded.
 
 ## Outcome
