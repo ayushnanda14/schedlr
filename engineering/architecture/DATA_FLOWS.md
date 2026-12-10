@@ -1,6 +1,6 @@
 # Data Flows
 
-**Status:** Verified baseline. Last verified 2026-12-06 at commit `8da4ee3`. Startup and checklist steps touched up for PLAN-004.
+**Status:** Verified baseline. Last verified 2026-12-06 at commit `8da4ee3`. Startup and checklist steps touched up for PLAN-004. Flows 9 and 15 re-verified against source on 2026-12-11 at commit `2e40388` (PLAN-012, branch `plan-012-follow-ups`, not merged); the other flows were not re-checked then.
 Labels: V = Verified · D = Documented · P = Proposed · U = Unknown.
 
 Each flow below lists the trigger, who owns the state, the operation, what is read and written, any derived values, edge cases, and tests.
@@ -131,13 +131,18 @@ Each flow below lists the trigger, who owns the state, the operation, what is re
 3. **Respond** (`NotificationCenterBridge`, then `NotificationActionRouter`). Each request carries a `NotificationPayload` in `userInfo`: kind, reason, related IDs, planned time and category.
    - **gym** (Start, +15, Skip): Start records `.started` and opens the Workout tab through `DeepLinkInbox`. Skip records `.skipped`, and the next refresh drops the day.
    - **block** (Done, +15, Skip): Done calls `logActivityCompletion` (the same write as Today). Skip records `.skipped`.
-   - **bedtime** (Winding down, +15): records `.completed` only.
+   - **bedtime** (Winding down, +15): records `.completed` only; at bedtime it also logs going to bed (PLAN-010).
+   - **wake check, sleep question:** see flow 15 (PLAN-012).
    - **periodic task** (Done, Snooze, View): Done logs the completion.
    - **movement and task batch:** Snooze, View.
    - Snoozes keep the payload. There is one per original request (`anchor.snooze.<original>`), and bedtime snoozes ignore quiet hours.
    - Outcomes record the payload's planned time. Unknown kinds never write completions.
    - Every action records the delivery if it is missing, then reconciles.
 4. **Status.** `NotificationScheduler.status` gives on, not asked yet, denied in Settings, or all off, plus the next reminder. `NotificationSettingsView` shows it, with Open iOS Settings and Allow reminders actions. Today shows `RemindersOffBanner` when `needsAttention` (permission denied or not yet asked), which links to the same screen.
+- **Follow-up, "Still on?" (PLAN-012).** One per gym or block-start reminder (setting `followUpEnabled`, default on). It is pre-scheduled, not created after the reminder fires:
+   - **Planned** with the same planner pass, for every gym or block reminder whose time plus 20 minutes is ahead and within the next 24 hours (reminders that fired within the last 20 minutes still count). Identifier is the original's plus `.again`; the title starts "Still on?"; same actions and category. A block whose end falls before the follow-up gets none. A follow-up is never itself followed up. Because of the pre-scheduling, these reminders roughly double their pending requests against the cap of 48 (TD-021).
+   - **Answered by** any response to the original or to the follow-up (`opened`, `completed`, `snoozed`, `dismissed`, `skipped`, `started`, swipe-away included), read from the ledger by `NotificationScheduler.answeredIdentifiers`. The next refresh then removes the pending follow-up. The follow-up's own response is stored under the original's identifier, and `.again` deliveries are not counted as separate reminders by the execution facts.
+   - **Not moved out of quiet hours** (TD-023).
 - **Interruption level:** gym and block reminders request `.timeSensitive`. Without the capability (D-03) iOS delivers them as normal.
 - **Tests:** `NotificationPlannerTests`, `NotificationSchedulerTests` (scheduler and bridge against `FakeNotificationCenter`), `NotificationActionRouterTests`.
 - **Not verifiable in the simulator:** real delivery timing, background refresh scheduling, lock-screen actions, Focus behavior.
@@ -188,6 +193,22 @@ From Now's Adjust menu (`TodayView` → `NowActions`):
 4. **Today** (P5-D). The Morning section shows from this morning's wake until 12:00 (`MorningSectionRule`), unless the briefing is off or you tapped Done today (`@AppStorage("briefing.doneDay")`). It shows the first three items and "Full briefing · N more"; the sheet recomputes the briefing when it opens.
 5. **Notification tap.** `NotificationCenterBridge` sets `DeepLinkInbox.briefingRequested`; `ContentView` switches to Today, and `TodayView` clears the flag and opens the sheet once a profile exists. A read-only detail sheet gives way to it; an open editor isn't interrupted (Today with its Morning section is underneath). The section and card also refresh when the day changes while Today stays open.
 - **Tests:** `MorningBriefingTests`, `BriefingAlarmTests`, notification planner and scheduler cases, `SchemaMigrationTests` (V4); UI tests `testOpenTheMorningBriefingThenDone`, `testNotNowOnTheAlarmOfferLeavesTheAlarmOff`.
+
+## 15. Wake check, backup alarm and sleep question (V, PLAN-012)
+
+1. **Settings** (schema V6, `NotificationPreferences`): `wakeCheckEnabled`, `wakeCheckDelayMinutes` (5 to 30, default 10) and `sleepQuestionEnabled`. `WakeCheckUpgrade` sets the first and third from the alarm setting once per install, so existing installs without the alarm get neither. Wake check and backup alarm also need the briefing on, the wake alarm on, and a mode other than Away (`BriefingSettings.wakeCheck`). The sleep question needs the briefing on, and comes in every mode.
+2. **Plan.** `NotificationScheduler.morningFollowUps` builds a `MorningFollowUp` per morning from the ledger and statuses: that morning's alarm time, the "10 more minutes" count, when "I'm up" (or opening the wake check) was answered, and whether the night before has a bedtime. The morning is read from the identifier's day stamp, so an answer after midnight still belongs to its morning. `NotificationPlanner.followUpNotifications` then plans:
+   - **Wake check** ("Are you up?"; *I'm up*, *10 more minutes*) at alarm + N minutes, plus 10 for each "10 more minutes". No quiet-hours move.
+   - **Sleep question** ("When did you get to sleep?"; *On time*, *About an hour late*, *Enter time*) for a morning whose night has no bedtime: 10 minutes after the wake check, or a minute after "I'm up", or 10 minutes after the alarm when there is no wake check. Dropped once a bedtime is logged by any route.
+   - **Backup alarm**: an AlarmKit alarm 5 minutes after the wake check, for the first 2 mornings that have one. `BriefingAlarmScheduler.sync` (end of every refresh) keeps it in step and reconciles by minute. It is only scheduled when notifications are allowed to schedule, and the wake-check text promises it only when alarm permission is granted and the last sync did not fail.
+3. **Answers.** *I'm up* records a `.completed` ledger row for the wake check; the refresh the bridge runs afterwards cancels the check and the backup alarm, so this works with the app closed (Unknown on a device). *10 more minutes* records a `.snoozed` row; the planner moves the check and the backup by 10 minutes. It is offered a third time but does nothing (TD-026).
+4. **Sleep answers** all end in `LocalSwiftDataStore.logBedtime(at:)`, which stores a `StatusEvent` of kind `asleep` for the night that time belongs to, always ended (at that night's usual wake, or now if that is earlier). It does nothing if the night already has a bedtime or the time is in the future. Going to bed from Today uses the same kind of record.
+   - *On time*: the usual bedtime of the night before that morning. *About an hour late*: an hour after it.
+   - *Enter time*: the bridge passes the typed text (`UNTextInputNotificationResponse`) to the router, `CaptureInterpreter.clockTime` reads it (a bare hour 0 to 23 is accepted), and `LocalSwiftDataStore.typedBedtime` places it. A time with no am/pm that falls after the usual wake or after now is read as the evening before; an unmarked 12:xx is read as just after midnight (not when the text contains "pm"). It is accepted only from 6 hours before the usual bedtime until the usual wake. Otherwise the question is asked once more, a minute later, with "I couldn't read that"; a second failure is dropped (`dismissed`).
+5. **In the app.** `needsSleepAnswer` shows the same question in Today's Morning section (which shows until midday, unless you tapped Done) when the night has no bedtime and the question is on. `SleepQuestionSheet` offers the same two buttons and a time picker, and logs through `logBedtime` with an Undo notice. If nothing was logged, the sheet stays open and says "That time isn't in last night. Pick another." (TD-026 notes this also shows when the night is already logged.)
+6. **Stored where:** bedtimes in `StatusEvent`; every answer, "10 more minutes" and delivery in `NotificationEvent` (the ledger); nothing new beyond the three settings.
+- **Tests:** `NotificationPlannerTests`, `BriefingAlarmTests` (including the bridge with a fake alarm client), `NotificationActionRouterTests`, `NotificationSchedulerTests`, `StatusRepositoryTests` (`logBedtime`, `typedBedtime`, window edges), `CaptureInterpreterTests` (`clockTime`), `ExecutionIntelligenceTests`, `SchemaMigrationTests` (V6); UI tests `testAnswerTheSleepQuestionThenUndo`, `testWakeCheckDelayAppearsOnlyWhileAskIfImUpIsOn`.
+- **Not verified on a device (U):** a typed answer from the lock screen, the backup alarm ringing with the app closed, *I'm up* stopping it, behavior under Focus, and how many alarms AlarmKit allows one app (`maximumLimitReached` is handled, the limit is unknown; TD-022).
 
 ## Not traced (U)
 

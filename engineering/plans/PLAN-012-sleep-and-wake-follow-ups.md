@@ -1,6 +1,6 @@
 # PLAN-012: Sleep and wake follow-ups
 
-- **Status:** In progress
+- **Status:** Implemented on branch `plan-012-follow-ups`; not merged; device check pending (user)
 - **Created:** 2026-12-11
 - **Approved:** 2026-12-11, by you: "Approve as recommended". P12-A to P12-E as recommended.
 - **Related:** [Roadmap 2](ROADMAP-2-assistant-and-mom.md) phase A; PLAN-007 (briefing, AlarmKit wake alarm); PLAN-010 ("Going to bed"); PLAN-003 (reminder actions, ledger); ADR-001 (schema V6); D-03 and PLAN-011 (time-sensitive delivery, still open).
@@ -14,15 +14,15 @@ Anchor follows up like someone who is in the room:
 
 ## Acceptance criteria
 
-- [ ] **Wake check.** N minutes after each morning's wake alarm (setting, 5–30, default 10), a notification asks "Are you up?" with *I'm up* and *10 more minutes*.
-- [ ] **Backup alarm.** A second AlarmKit alarm is scheduled N+5 minutes after the first. *I'm up* cancels it with the app closed. *10 more minutes* moves the check and the backup by 10, at most twice.
-- [ ] **Sleep question.** For a morning whose night has no bedtime logged, a notification asks "When did you get to sleep?" with *On time*, *About an hour late* and *Enter time* (typed, e.g. "1:30"). The answer is stored exactly as "Going to bed" stores it, at that time. Logging bedtime any other way removes the question.
-- [ ] **Same question in the app.** Today's Morning section shows it with a time picker until answered or midday, so a missed notification isn't a dead end.
-- [ ] **One follow-up.** Gym and block-start reminders that get no action are re-posted once after 20 minutes, marked "Still on?", with the same buttons. Never more than once.
-- [ ] **Settings** in Sleep settings: wake check on/off and delay; sleep question on/off. Follow-up on/off in Notification settings.
-- [ ] **Away mode:** no wake check and no backup alarm, as for the main alarm (P5-F).
-- [ ] **Schema V6** under ADR-001: V5 frozen first, a V5 fixture, migration tests from every fixture. Existing data opens unchanged.
-- [ ] Tests for every rule below pass with a fixed clock and the fakes; the full suite stays green.
+- [x] **Wake check.** N minutes after each morning's wake alarm (setting, 5–30, default 10), a notification asks "Are you up?" with *I'm up* and *10 more minutes*.
+- [x] **Backup alarm.** A second AlarmKit alarm is scheduled N+5 minutes after the first. *I'm up* cancels it with the app closed. *10 more minutes* moves the check and the backup by 10, at most twice.
+- [x] **Sleep question.** For a morning whose night has no bedtime logged, a notification asks "When did you get to sleep?" with *On time*, *About an hour late* and *Enter time* (typed, e.g. "1:30"). The answer is stored exactly as "Going to bed" stores it, at that time. Logging bedtime any other way removes the question.
+- [x] **Same question in the app.** Today's Morning section shows it with a time picker until answered or midday, so a missed notification isn't a dead end.
+- [x] **One follow-up.** Gym and block-start reminders that get no action are re-posted once after 20 minutes, marked "Still on?", with the same buttons. Never more than once.
+- [x] **Settings** in Sleep settings: wake check on/off and delay; sleep question on/off. Follow-up on/off in Notification settings.
+- [x] **Away mode:** no wake check and no backup alarm, as for the main alarm (P5-F).
+- [x] **Schema V6** under ADR-001: V5 frozen first, a V5 fixture, migration tests from every fixture. Existing data opens unchanged.
+- [x] Tests for every rule below pass with a fixed clock and the fakes; the full suite stays green (474 unit tests with 1 skipped, 15 UI tests, `** TEST SUCCEEDED **`, at `2e40388`).
 - [ ] **Device check by you:** typed answer from the lock screen; backup alarm rings with the app closed; *I'm up* stops it.
 
 ## Current state (evidence)
@@ -109,12 +109,52 @@ All Verified on `main` at `c4bc069` unless marked.
 | AlarmKit refuses the extra alarms | Backups limited to 2 mornings; main alarms are scheduled first; the failure already shows in Settings |
 | iOS doesn't run the action handler quickly and the backup rings after *I'm up* | Device check; if it happens, the check moves earlier relative to the backup |
 | Too many morning notifications | The sleep question only comes for unlogged nights; each part has its own switch |
-| Follow-ups push the pending set over 48 | Follow-ups exist only for reminders that already fired, so at most a few at a time |
+| Follow-ups push the pending set over 48 | Not mitigated as first planned. Follow-ups are pre-scheduled for every gym and block reminder in the next 24 hours and removed when you respond, so those reminders roughly double their pending requests (TD-021). Movement is still dropped first at the cap |
 | A wrong bedtime answer | It's a normal status entry: Undo right away, editable in History as today |
 | Banners still disappear | iOS setting: Settings → Notifications → Anchor → Banner Style → Persistent. Time-sensitive delivery waits on D-03 |
 
 Rollback: each milestone is its own commit; reverting M2 leaves M1 intact. A V6 store can't be opened by a V5 build.
 
+## Progress log
+
+Branch `plan-012-follow-ups`, from `main` at `a40c058`.
+
+| Step | Commit | Note |
+|---|---|---|
+| Fixture | `48175e8` | V5 migration fixture, generated before the schema bump |
+| 1 Schema V6 | `de31fc8` | Four settings fields, V5 frozen, migration tests |
+| 2 Past bedtime | `8bf0744`, `23c29ab` | `logBedtime(at:)`, clock parser, bedtime date helper; fix: a logged bedtime is always ended |
+| 3 Planner | `f5d465d` | Wake check, sleep question and backup alarm planned |
+| 4 Actions | `d64e7f5`, `3253f0d` | Effects of the five new actions; fix: tests kept the model container alive |
+| 5 UI | `cb5a7c8`, `49dc707` | Settings rows and the in-app sleep question; fix: footnote, night-key tests, light screenshots |
+| 7 Follow-up | `4f594dd` | One "Still on?" for ignored gym and block reminders |
+| Final review fixes | `8ddfe3b`, `2e40388` | See below |
+| 8 Docs | this commit | Docs, change record, close |
+
+Step 6 (targeted tests, one full suite, review) was done per milestone as work went on, not as a commit. A whole-branch review covered both milestones instead of one per milestone.
+
+**Review findings fixed** (whole-branch review: no Critical, 5 Important, small items; a scoped re-review confirmed all addressed):
+- Typed 12-hour bedtimes ("10:30" typed at 11:00, "1", "11") are read as the evening before; an unmarked 12:xx is read as just after midnight; a time outside the night asks again once. The sheet stays open and says so.
+- The backup alarm is scheduled only while notifications are allowed.
+- Opening the wake check counts as answering it.
+- `.again` follow-ups are not counted as reminders in the execution facts, and their responses count for the original.
+- A wake check answered after midnight still belongs to its morning (the day comes from the identifier).
+- The wake-check text doesn't promise a backup alarm that failed to schedule.
+- Six tests kept only a context and not its container; a bridge-level typed-answer test was added; doc comments and the sleep-question toggle (disabled without the briefing) were tidied.
+
+**Test results:**
+- Full suite at `4f594dd` (before the review fixes): 465 unit tests (1 skipped) and 15 UI tests, `** TEST SUCCEEDED **`.
+- Full suite at `2e40388` (final code): 474 unit tests (1 skipped, 0 failures) and 15 UI tests (0 failures), `** TEST SUCCEEDED **`.
+- Targeted runs after the fix commits: `** TEST SUCCEEDED **` (235 unit and 2 UI tests after `8ddfe3b`; then the router, capture and status tests after `2e40388`).
+
 ## Outcome
 
-_(filled at Done)_
+**Shipped (on the branch, not merged):** schema V6 with four settings; the wake check ("Are you up?" with *I'm up* and *10 more minutes*, at most twice); a backup AlarmKit alarm 5 minutes after it for the first 2 mornings; the sleep question from the notification (*On time*, *About an hour late*, typed time) and in Today, stored as a normal bedtime; one "Still on?" follow-up for ignored gym and block reminders; settings for each. Away mode gets no wake check or backup alarm. Typed bedtimes follow the rule recorded in `DATA_FLOWS.md` flow 15.
+
+**Left:**
+- **Device check by you** (not verified by anyone): a typed answer from the lock screen; the backup alarm ringing with the app closed; *I'm up* stopping it; behavior under Focus. Also the AlarmKit per-app alarm limit (TD-022).
+- Debt: TD-021 (follow-ups pre-scheduled, doubling pending requests), TD-022, TD-023 (quiet hours), TD-024 (simulator), TD-025 (UI test), TD-026 (small gaps).
+- Persistent banners are an iOS setting (Settings, Notifications, Anchor, Banner Style, Persistent). Time-sensitive delivery waits on D-03.
+- Merge to `main` is your call. A V6 store can't be opened by an older build; back up first.
+
+Change record: [2026-12-11-sleep-and-wake-follow-ups](../changes/2026-12-11-sleep-and-wake-follow-ups.md).

@@ -1,6 +1,6 @@
 # Persistence and SwiftData
 
-**Status:** Verified baseline. Last verified 2026-12-06 at commit `8da4ee3`. Updated by PLAN-002 (Phase 0) on branch `phase-0-safety-net`, and for schema V2 by PLAN-005 (Phase 3) on `phase-3-status-sleep`, and for schema V3 by PLAN-006 (Phase 4) on `phase-4-goals`, and for schema V4 by PLAN-007 (Phase 5a) on `phase-5a-briefing`.
+**Status:** Verified baseline. Last verified 2026-12-06 at commit `8da4ee3`. Updated by PLAN-002 (Phase 0) on branch `phase-0-safety-net`, and for schema V2 by PLAN-005 (Phase 3) on `phase-3-status-sleep`, and for schema V3 by PLAN-006 (Phase 4) on `phase-4-goals`, and for schema V4 by PLAN-007 (Phase 5a) on `phase-5a-briefing`, and for schema V6 by PLAN-012 on `plan-012-follow-ups` (verified 2026-12-11 at commit `2e40388`, not merged).
 Labels: V = Verified · D = Documented · P = Proposed · U = Unknown.
 
 ## Container (V)
@@ -33,10 +33,10 @@ Labels: V = Verified · D = Documented · P = Proposed · U = Unknown.
   - `AnchorStore-v1.store`: written by V1 before any model changed for V2.
   - `AnchorStore-v2.store`: written by V2 at `825dbb3`, before any model changed for V3.
   - `AnchorStore-v3.store`: written by V3 at `68ca09d`, before any model changed for V4.
-  - `AnchorStore-v5.store`: written by V5 at `a40c058`, before any model changed for V6 (default values).
   - `AnchorStore-v4.store`: written by V4 at `8d45100`, before any model changed for V5, with a non-default briefing offset and the alarm card answered.
-- **`SchemaMigrationTests`** (15) prove:
-  - v0, V1, V2, V3 and V4 stores open as V5 with their records, the `WorkoutSession`/`SetLog` relationship and the UUID links intact, and get the briefing and pattern defaults; V4's own settings are kept (`testEveryOlderFixtureOpensAsCurrent`, `testV2StoreMigratesToV3`, `testV3StoreMigratesToV4`, `testV4StoreMigratesToV5`).
+  - `AnchorStore-v5.store`: written by V5 at `a40c058`, before any model changed for V6 (default values).
+- **`SchemaMigrationTests`** (16, counted in source) prove:
+  - v0, v0-init, V1, V2, V3, V4 and V5 stores open as V6 with their records and the UUID links intact, and get the briefing, pattern and PLAN-012 defaults (wake check, sleep question and follow-up on, delay 10); V4's own settings are kept (`testEveryOlderFixtureOpensAsCurrent`, `testV2StoreMigratesToV3`, `testV3StoreMigratesToV4`, `testV4StoreMigratesToV5`, `testV5StoreMigratesToV6`, which also keeps V5's pattern switches and the `WorkoutSession`/`SetLog` relationship, and checks that a changed value survives a reopen).
   - Only stores holding nothing but V1 entities may use the bridge (`testOnlyPreV2StoresMayUseTheV1Bridge`).
   - The init-commit store opens through the bridge.
   - A migrated store reopens and accepts writes.
@@ -44,6 +44,7 @@ Labels: V = Verified · D = Documented · P = Proposed · U = Unknown.
 - **Rollback from V3 to a Phase 3 build:** that build has no bridge guard. It fails to open a V3 store through its V1+V2 plan and then bridges it down to V1, so V2 and V3 records (statuses, the sleep schedule, goals) are lost (`testRollbackToPhase3BuildAfterV3`). Back up before the first V3 launch.
 - **Rollback from V4 to a Phase 4 build:** that build has the bridge guard. Its V1–V3 plan can't open a V4 store and the guard keeps the store off the bridge, so it shows the error screen and nothing is lost; the store opens again under V4 with everything in it (`testRollbackToPhase4BuildAfterV4`).
 - **Rollback from V5 to a Phase 5a build:** the same protection. Its V1–V4 plan can't open a V5 store, so it shows the error screen and nothing is lost (`testRollbackToPhase5aBuildAfterV5`).
+- **Rollback from V6 to a PLAN-008 build (expected, not tested):** by the same reasoning its V1–V5 plan can't open a V6 store, so it should show the error screen with nothing lost. No test covers it (there is none like `testRollbackToPhase5aBuildAfterV5` for V6).
 - **Draft schemas on a development simulator:** a store opened by an uncommitted draft of a version has a model hash no committed version knows. It fails with "Cannot use staged migration with an unknown model version", the guard keeps it off the bridge, and the app shows the error screen with the store untouched. This happened to the development simulator during PLAN-006 (see the plan's progress log). Devices only ever get committed versions.
 - **Entity names:** the bare class names, for example `UserProfile` and `WorkoutSession`, as seen in the fixture's `Z_PRIMARYKEY` table.
 - **Sign of an earlier migration:** the comment in `SeedData.swift:35` says SwiftData "applies one default UUID to every migrated row".
@@ -84,7 +85,7 @@ All of these live in `Anchor/Models/`. In the table, "events" are records that o
 | Skincare / routines | `SkincareNightLog`, `RoutineStep`, `RoutineCompletionEvent` (RoutineEvents.swift) | Steps come from `RoutineCatalog` (6 steps) |
 | Schedule | `Activity`, `PlanTask`, `TimeBlock`, `ScheduleConstraint`, `ScheduleChangeEvent` (ScheduleModels.swift), `DayException` | Links are UUIDs (`activityID`, `planTaskID`, `timeBlockID`) |
 | Activity history | `ActivityCompletionEvent` (ActivityEvents.swift) | Planned vs actual activity, corrections |
-| Notifications | `NotificationPreferences`, `NotificationEvent`, `ActionEvent` (NotificationOutcomes.swift) | One preferences row is ensured at launch. Outcomes go into the two event models. Since V4 the preferences row also holds the morning briefing and wake-alarm settings (PLAN-007). Scheduled alarms live in AlarmKit, not the store; they are rebuilt from the plan on every refresh. Since PLAN-008 M3, `NotificationEvent` also holds a ledger (`outcomeRaw` `scheduled` / `withdrawn`, no schema change) and in-app briefing opens (`requestIdentifier` `inApp.briefing`). An unknown `outcomeRaw` reads as `.delivered`, so a build without these values would miscount them; none can open a V5 store. |
+| Notifications | `NotificationPreferences`, `NotificationEvent`, `ActionEvent` (NotificationOutcomes.swift) | One preferences row is ensured at launch. Outcomes go into the two event models. Since V4 the preferences row also holds the morning briefing and wake-alarm settings (PLAN-007). Scheduled alarms live in AlarmKit, not the store; they are rebuilt from the plan on every refresh. Since PLAN-008 M3, `NotificationEvent` also holds a ledger (`outcomeRaw` `scheduled` / `withdrawn`, no schema change) and in-app briefing opens (`requestIdentifier` `inApp.briefing`). An unknown `outcomeRaw` reads as `.delivered`, so a build without these values would miscount them; none can open a V5 store. Since V6 the row also holds `wakeCheckEnabled`, `wakeCheckDelayMinutes`, `sleepQuestionEnabled` and `followUpEnabled` (PLAN-012). New `NotificationKind` values `wakeCheck` and `sleepCheck` are stored as strings in `NotificationEvent` (no stage). The wake check's answers are ledger rows: `.completed` is "I'm up", `.snoozed` is "10 more minutes". A bedtime answered in the morning is a `StatusEvent` of kind `asleep`, as for going to bed. |
 | Suggestions | `RoutineSuggestionRecord`, `SuggestionResponseEvent`, `LearnedPreference`, `SuggestionPreferences` (SuggestionModels.swift) | `rollbackJSON` stored for reversibility |
 | Status (V2) | `StatusEvent` (StatusEvent.swift) | Kind, custom title, `startedAt`, optional `expectedEndAt` and `endedAt`, optional `timeBlockID`. Open when `endedAt == nil`; at most one is open. |
 | Sleep (V2) | `SleepSchedule` (SleepSchedule.swift) | One live row: bedtime, wake, minimum sleep, wind-down, max late shift. `plan` gives the pure `SleepPlan`. |
@@ -136,6 +137,7 @@ The full list of fields with their types and defaults is in the source. This tab
 - **`@AppStorage("goalOffer.dismissed")`** (PLAN-006, `TodayView`): the goals whose Today offer you dismissed with "Not now", as `yyyy-MM-dd|uuid,uuid`. Only entries for today count, so it resets itself the next day. It holds goal IDs only, stays on the device, and losing it only brings an offer back.
 - **`@AppStorage("briefing.doneDay")`** (PLAN-007, `TodayView`): the day (`yyyy-MM-dd`) you tapped Done on the Morning section; it hides the section until the next day. UI tests keep it in memory instead.
 - **`briefing.upgradeDefaultsApplied`** (PLAN-007, `Services/BriefingUpgrade.swift`, standard `UserDefaults`): set the first time a V4 build runs with a preferences row. On that run, if every other reminder type (gym, movement, bedtime, periodic tasks, planned blocks) was off, the briefing and its alarm are turned off and the alarm card counts as answered. Never written in unit or UI tests. Losing it re-runs the check once, which only acts if everything is still off.
+- **`wakeCheck.upgradeDefaultsApplied`** (PLAN-012, `WakeCheckUpgrade` in `Services/BriefingUpgrade.swift`, standard `UserDefaults`): set the first time a V6 build runs with a preferences row. On that run the wake check and sleep question are set to the alarm setting (`briefingAlarmEnabled`). Losing it re-runs that once, which would overwrite a later change of those two switches.
 - **Not used:** `@SceneStorage`, Keychain, and direct file I/O.
 - **Pending notification requests:** state managed by the OS, not app data.
 

@@ -39,6 +39,12 @@ The items below were observed during baseline initialization on 2026-12-06, at c
 | TD-018 | A forgotten open status keeps pushing tonight's bedtime later | Resolved | Low |
 | TD-019 | Reading a model's `isDeleted` in Swift code doesn't reflect the stored soft-delete flag | Resolved for soft-deleted types | Medium |
 | TD-020 | The notification ledger is never pruned | Open | Low |
+| TD-021 | Follow-ups are pre-scheduled for every gym and block reminder in the next 24 hours | Open | Medium |
+| TD-022 | Backup alarms from earlier days can take AlarmKit slots; the per-app limit is unknown | Open | Medium (U) |
+| TD-023 | Follow-ups are not moved out of quiet hours | Open | Low |
+| TD-024 | The iPhone 17 simulator's own store fails to open ("unknown model version"), and it renders everything dark | Open | Low |
+| TD-025 | The settings UI test relies on coordinate taps | Open | Low |
+| TD-026 | Small gaps in the sleep question and wake check | Open | Low |
 
 ### TD-001: Build artifacts and ignored docs tracked in git
 - **Resolution:** PLAN-002 step 2 (`d359caf`). `.derivedData/` untracked; `AGENTS.md` and `docs/` kept tracked.
@@ -176,3 +182,43 @@ The items below were observed during baseline initialization on 2026-12-06, at c
 - **Evidence:** `NotificationLedger.record` adds a `NotificationEvent` (`scheduled` or `withdrawn`) per reminder and fire time; nothing removes old ones. Readers look back at most the facts window plus `NotificationLedger.lookbackDays` (about 22 days).
 - **Impact:** slow growth, roughly one row per reminder per day (a few thousand a year). Fetches are date-limited, so reads stay small.
 - **Remediation (P):** delete ledger entries older than about 30 days during a refresh. It removes stored rows, so it needs your OK first.
+
+### TD-021: Follow-ups are pre-scheduled for every gym and block reminder in the next 24 hours
+- **Observed:** PLAN-012 step 7 and final review, 2026-12-11.
+- **Evidence:** `NotificationPlanner.plan` builds a "Still on?" copy of each gym and block reminder whose time plus 20 minutes is ahead and within `followUpHorizonHours` (24), whether or not the original has fired. A response removes it on the next refresh. `NotificationPlannerTests` cover the gap, the horizon and the answered case. A block created inside its 10-minute lead time has no first reminder (its time has passed), but can still get "Still on?" 20 minutes after that time (U, from reading the code; not tested).
+- **Impact:** these reminders count about twice against the planner cap of 48 pending requests. With many blocks in a day, later reminders are dropped first. A block added late can get "Still on?" with no first reminder, which reads oddly.
+- **Remediation (P):** plan the follow-up only once the original has fired, which needs a refresh at that moment (the background refresh isn't reliable), or skip follow-ups for blocks whose first reminder is already past. Needs your decision.
+
+### TD-022: Backup alarms from earlier days can take AlarmKit slots; the per-app limit is unknown
+- **Observed:** PLAN-012 final review, 2026-12-11.
+- **Evidence:** backup alarms exist for the first 2 mornings only (`backupAlarmMornings`), and main alarms are scheduled first on each sync. `BriefingAlarmScheduler.sync` reconciles by minute and handles `maximumLimitReached`. A backup from an earlier day that is still scheduled can hold a slot until a sync cancels it, ahead of a newly added main alarm (U, from reading the code; not tested). AlarmKit's per-app limit is not documented and has not been measured.
+- **Impact:** if the limit is low, a new main alarm could fail to schedule; the failure shows in Settings. Unknown how likely.
+- **Remediation (P):** measure the limit on a device; if it is tight, drop stale backups before adding alarms.
+
+### TD-023: Follow-ups are not moved out of quiet hours
+- **Observed:** PLAN-012 step 7 review, 2026-12-11.
+- **Evidence:** `NotificationPlanner.followUp(of:...)` copies the original's time plus 20 minutes. Quiet hours don't move block-timed reminders, and the follow-up isn't moved either. The same holds for the wake check and sleep question, which follow the wake time by design.
+- **Impact:** a "Still on?" can land in quiet hours when its original sat near the edge. Rare.
+- **Remediation (P):** decide whether follow-ups should obey quiet hours, then apply the existing delay rule.
+
+### TD-024: The iPhone 17 simulator's own store fails to open, and it renders everything dark
+- **Observed:** PLAN-012 steps 2 and 5, 2026-12-11.
+- **Evidence:** on the iPhone 17 simulator the app's own default store fails to open with "unknown model version" (134504). It also does on `main`, so it is not from PLAN-012. Tests use in-memory stores and pass. The same simulator renders every screen dark; light screenshots for PLAN-012 came from an iPhone 17 Pro. Cause not investigated.
+- **Impact:** the simulator's store may be a leftover from an uncommitted draft schema (see PERSISTENCE.md, "Draft schemas on a development simulator"); that is a guess (U). Devices only get committed versions.
+- **Remediation (P):** investigate; erasing the simulator would clear it but is destructive to that simulator's data, so ask first.
+
+### TD-025: The settings UI test relies on coordinate taps
+- **Observed:** PLAN-012 step 5 review, 2026-12-11.
+- **Evidence:** `AnchorUITests.testWakeCheckDelayAppearsOnlyWhileAskIfImUpIsOn` taps a toggle at a normalized offset (`dx: 0.93`). It passes today.
+- **Impact:** a layout change could break it without a product bug.
+- **Remediation (P):** use an accessibility identifier or value on the switch, as other tests do.
+
+### TD-026: Small gaps in the sleep question and wake check
+- **Observed:** PLAN-012 final review and re-review, 2026-12-11. All Verified by reading source unless noted; none is tested.
+- **Evidence and impact (each Low):**
+  - The in-app sheet says "That time isn't in last night" also when the night is already logged (`logSleep` returns false for an empty change), and gives no VoiceOver announcement for that line.
+  - An unmarked typed "7" or "8" is read as the evening before, with no re-ask.
+  - A typed bedtime uses the usual wake, not a wake moved later by a late night (`typedBedtime`).
+  - The wake-check text about a failed backup alarm lags one refresh (it reads the last sync's state).
+  - A third "10 more minutes" is still offered, though it does nothing (cap 2).
+- **Remediation (P):** small fixes each; none needs a decision except the "7"/"8" reading, which is a product call.
