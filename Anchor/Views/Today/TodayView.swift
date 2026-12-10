@@ -69,7 +69,6 @@ struct TodayView: View {
     @State var asksAboutSleep = false
     @State var showSleepQuestion = false
     @State var alarmOfferTime: Date?
-    let todayComposer = TodayComposer()
 
     var profile: UserProfile? { profiles.first }
     var todaySplit: SplitDay { GymDay.split(schedule: gymSchedule) }
@@ -102,7 +101,7 @@ struct TodayView: View {
                             }
                             noticeSlot(profile: profile, now: timeline.date)
                             if profile.currentMode != .away {
-                                schedule(snapshot: todaySnapshot(at: timeline.date, profile: profile), now: timeline.date)
+                                schedule(snapshot: store.todaySnapshot(at: timeline.date, profile: profile), now: timeline.date)
                             }
                             if profile.currentMode != .away, todaySplit != .rest {
                                 workoutSection

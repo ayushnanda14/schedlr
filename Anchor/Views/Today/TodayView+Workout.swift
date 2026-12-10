@@ -27,34 +27,6 @@ extension TodayView {
         }
     }
 
-    func todaySnapshot(at now: Date, profile: UserProfile) -> TodaySnapshot {
-        let calendar = store.clock.calendar
-        let start = calendar.startOfDay(for: now)
-        let end = calendar.date(byAdding: .day, value: 1, to: start) ?? now
-        let dayInterval = DateInterval(start: start, end: end)
-
-        // Away mode intentionally suppresses timeline interpretation.
-        if profile.currentMode == .away {
-            return TodaySnapshot(now: now, current: nil, next: nil, later: [])
-        }
-
-        let activities = store.fetchActivities()
-        let planTasks = store.fetchPlanTasks(includeClosed: false)
-        let blocks = store.fetchTimeBlocks(overlapping: dayInterval)
-        let exceptions = store.fetchExceptions(overlapping: dayInterval)
-
-        return todayComposer.compose(
-            now: now,
-            activities: activities,
-            planTasks: planTasks,
-            timeBlocks: blocks,
-            exceptions: exceptions,
-            completedTimeBlockIDs: store.completedTimeBlockIDs(on: now),
-            currentOverride: store.currentActivityOverride(for: nil),
-            goalTopicTitles: store.goalTopicTitles()
-        )
-    }
-
     func pressureSummary(at now: Date) -> String? {
         ProposalCoordinator(repository: store, clock: store.clock)
             .currentPressure(now: now)
