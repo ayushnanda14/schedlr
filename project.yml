@@ -67,6 +67,10 @@ targets:
     sources:
       - path: AnchorWidgets
       - path: Shared
+      # The theme is self-contained; the widgets use the app's colours, spacing and Lato.
+      - path: Anchor/Theme/AnchorColor.swift
+      - path: Anchor/Theme/AnchorFont.swift
+      - path: Anchor/Resources/Fonts
     entitlements:
       path: AnchorWidgets/AnchorWidgets.entitlements
       properties:
@@ -76,6 +80,11 @@ targets:
       path: AnchorWidgets/Info.plist
       properties:
         CFBundleDisplayName: Anchor
+        UIAppFonts:
+          - Lato-Regular.ttf
+          - Lato-Medium.ttf
+          - Lato-Bold.ttf
+          - Lato-Italic.ttf
         NSExtension:
           NSExtensionPointIdentifier: com.apple.widgetkit-extension
     settings:
