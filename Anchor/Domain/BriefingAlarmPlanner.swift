@@ -9,10 +9,32 @@ struct BriefingSettings: Equatable, Sendable {
     var offsetMinutes: Int = 0
     var alarmEnabled: Bool = true
     var alarmCardAnswered: Bool = false
+    /// PLAN-012: "Are you up?" after the alarm, and the backup alarm behind it.
+    var wakeCheckEnabled: Bool = true
+    var wakeCheckDelayMinutes: Int = 10
 
     static let `default` = BriefingSettings()
 
     var clampedOffset: Int { min(max(offsetMinutes, 0), Self.maxOffsetMinutes) }
+
+    /// When the morning's wake check asks, or nil when there is none: it needs the briefing and
+    /// the wake alarm on, not Away mode, and "I'm up" not yet tapped. Alarm permission isn't
+    /// needed. Delay D (clamped) plus 10 minutes for each "10 more minutes".
+    func wakeCheck(for morning: MorningFollowUp, mode: AppMode) -> Date? {
+        guard enabled, alarmEnabled, wakeCheckEnabled, mode != .away, morning.wakeAnsweredAt == nil else { return nil }
+        let delay = min(max(wakeCheckDelayMinutes, NotificationPlanner.wakeCheckDelayRange.lowerBound), NotificationPlanner.wakeCheckDelayRange.upperBound)
+        let more = min(max(morning.moreTimes, 0), NotificationPlanner.maxMoreTimes) * NotificationPlanner.moreTimeMinutes
+        return morning.alarmAt.addingTimeInterval(TimeInterval((delay + more) * 60))
+    }
+
+    /// The backup alarm times: just after the wake check, for the first mornings that have one.
+    /// Not filtered by time; the caller keeps the future ones.
+    func backupAlarmTimes(for mornings: [MorningFollowUp], mode: AppMode) -> [Date] {
+        mornings.sorted { $0.alarmAt < $1.alarmAt }
+            .compactMap { wakeCheck(for: $0, mode: mode) }
+            .prefix(NotificationPlanner.backupAlarmMornings)
+            .map { $0.addingTimeInterval(TimeInterval(NotificationPlanner.backupAlarmGapMinutes * 60)) }
+    }
 }
 
 /// One morning's briefing time.
@@ -50,19 +72,32 @@ struct BriefingAlarmPlanner {
     /// The briefing follows wake, which late work moves later and never earlier, plus the offset.
     /// Only future times count.
     func slots(now: Date, nights: [(morning: Date, night: SleepWindow)], settings: BriefingSettings) -> [BriefingSlot] {
+        allSlots(nights: nights, settings: settings).filter { $0.fireAt > now }
+    }
+
+    /// Every morning's slot, including ones whose time has passed: the follow-ups of a morning
+    /// outlive its alarm (PLAN-012).
+    func allSlots(nights: [(morning: Date, night: SleepWindow)], settings: BriefingSettings) -> [BriefingSlot] {
         guard settings.enabled else { return [] }
         let offset = TimeInterval(settings.clampedOffset * 60)
         return nights
             .map { BriefingSlot(day: calendar.startOfDay(for: $0.morning), fireAt: $0.night.wake.addingTimeInterval(offset), wakeMoved: $0.night.wakeMoved) }
-            .filter { $0.fireAt > now }
             .sorted { $0.fireAt < $1.fireAt }
     }
 
     /// Alarm times: one per briefing, only with the alarm on, permission given, and not in Away
-    /// mode (P5-F: the notification still comes, the alarm doesn't).
-    func alarmTimes(slots: [BriefingSlot], settings: BriefingSettings, mode: AppMode, authorization: AlarmAuthorization) -> [Date] {
+    /// mode (P5-F: the notification still comes, the alarm doesn't). Plus a backup alarm for the
+    /// first mornings with a wake check (PLAN-012), while it is still ahead.
+    func alarmTimes(
+        slots: [BriefingSlot],
+        settings: BriefingSettings,
+        mode: AppMode,
+        authorization: AlarmAuthorization,
+        mornings: [MorningFollowUp] = [],
+        now: Date = .distantPast
+    ) -> [Date] {
         guard settings.enabled, settings.alarmEnabled, mode != .away, authorization == .authorized else { return [] }
-        return slots.map(\.fireAt)
+        return slots.map(\.fireAt) + settings.backupAlarmTimes(for: mornings, mode: mode).filter { $0 > now }
     }
 
     /// What to change so the scheduled alarms match `planned`: alarms at a planned minute are

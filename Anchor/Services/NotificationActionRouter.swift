@@ -38,7 +38,8 @@ struct NotificationActionRouter {
                 store.goToBed()
             }
             return .completed(title: request.title)
-        case .view:
+        case .view, .imUp, .moreTime, .sleptOnTime, .sleptLate, .sleptAt:
+            // The wake and sleep buttons only open for now; PLAN-012 step 4 gives them their effects.
             record(outcome: .opened, request: request, now: now)
             return .opened
         case nil:

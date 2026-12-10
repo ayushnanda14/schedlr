@@ -14,6 +14,16 @@ struct NotificationPlanner {
     static let movementHorizonDays = 2
     /// How long before a block starts its reminder fires (gym included, when it follows a block).
     static let blockLeadMinutes = 10
+    /// PLAN-012: the wake check comes this long after the alarm (the stored delay is clamped to it),
+    /// the backup alarm this much after the wake check, and "10 more minutes" adds 10, twice at most.
+    static let wakeCheckDelayRange = 5...30
+    static let backupAlarmGapMinutes = 5
+    static let moreTimeMinutes = 10
+    static let maxMoreTimes = 2
+    /// The sleep question comes this long after the wake check it follows.
+    static let sleepQuestionGapMinutes = 10
+    /// Only the first mornings get a backup alarm.
+    static let backupAlarmMornings = 2
     /// Planner-owned pending requests. iOS keeps at most 64 per app; the rest is room for snoozes.
     static let pendingCap = 48
 
@@ -34,6 +44,8 @@ struct NotificationPlanner {
         gymSuppressedDays: Set<Date> = [],
         briefings: [BriefingReminder] = [],
         bedtimeAnsweredDays: Set<Date> = [],
+        mornings: [MorningFollowUp] = [],
+        backupAlarmsAuthorized: Bool = false,
         limit: Int = NotificationPlanner.pendingCap
     ) -> [PlannedNotification] {
         guard preferences.anyEnabled else { return [] }
@@ -69,6 +81,9 @@ struct NotificationPlanner {
         // The briefing comes in every mode, Away included (PLAN-007 P5-F).
         if preferences.briefingEnabled {
             planned.append(contentsOf: briefingNotifications(now: now, preferences: preferences, briefings: briefings))
+            planned.append(contentsOf: followUpNotifications(
+                now: now, mode: mode, preferences: preferences, mornings: mornings, backupAlarmsAuthorized: backupAlarmsAuthorized
+            ))
         }
 
         return cap(planned, limit: limit)
@@ -139,7 +154,7 @@ struct NotificationPlanner {
             case .bedtime:
                 let day = snooze.payload.plannedAt.map { calendar.startOfDay(for: $0) }
                 return day.map(bedtimeAnswered.contains) == true
-            case .movement, .periodicTaskBatch, .morningBriefing, .unknown:
+            case .movement, .periodicTaskBatch, .morningBriefing, .wakeCheck, .sleepCheck, .unknown:
                 return false
             }
         }.map(\.identifier)
@@ -240,6 +255,86 @@ struct NotificationPlanner {
                 categoryID: .forKind(.morningBriefing)
             )
         }
+    }
+
+    // MARK: - Wake check and sleep question (PLAN-012)
+
+    /// "Are you up?" after the alarm and "When did you get to sleep?" after waking. Like the
+    /// briefing they follow the wake time, so quiet hours don't move them; the question comes in
+    /// every mode. Each is planned while its own time is ahead, even after the alarm has rung.
+    private func followUpNotifications(
+        now: Date,
+        mode: AppMode,
+        preferences: NotificationPreferenceSnapshot,
+        mornings: [MorningFollowUp],
+        backupAlarmsAuthorized: Bool
+    ) -> [PlannedNotification] {
+        let horizonEnd = calendar.date(byAdding: .day, value: Self.horizonDays, to: calendar.startOfDay(for: now)) ?? now
+        let settings = BriefingSettings(
+            enabled: preferences.briefingEnabled,
+            alarmEnabled: preferences.briefingAlarmEnabled,
+            wakeCheckEnabled: preferences.wakeCheckEnabled,
+            wakeCheckDelayMinutes: preferences.wakeCheckDelayMinutes
+        )
+        let backups = backupAlarmsAuthorized ? settings.backupAlarmTimes(for: mornings, mode: mode) : []
+        let backupGap = TimeInterval(Self.backupAlarmGapMinutes * 60)
+        func inRange(_ fire: Date) -> Bool { fire > now && fire < horizonEnd }
+
+        return mornings.flatMap { morning -> [PlannedNotification] in
+            var items: [PlannedNotification] = []
+            let wakeCheck = settings.wakeCheck(for: morning, mode: mode)
+            if let fire = wakeCheck, inRange(fire) {
+                let backup = fire.addingTimeInterval(backupGap)
+                items.append(PlannedNotification(
+                    identifier: identifier(kind: "wake", key: "check", day: morning.day),
+                    kind: .wakeCheck,
+                    title: "Are you up?",
+                    body: backups.contains(backup)
+                        ? "Tap I'm up, or the backup alarm rings at \(timeText(backup))."
+                        : "Tap I'm up when you're out of bed.",
+                    reason: "A check after your wake alarm.",
+                    fireAt: fire,
+                    relatedRecordIDs: [],
+                    actions: NotificationActionID.forKind(.wakeCheck),
+                    threadIdentifier: "briefing",
+                    categoryID: .forKind(.wakeCheck)
+                ))
+            }
+            if preferences.sleepQuestionEnabled, !morning.bedLogged {
+                let fire: Date
+                if let answered = morning.wakeAnsweredAt {
+                    fire = answered.addingTimeInterval(60)
+                } else if let wakeCheck {
+                    fire = wakeCheck.addingTimeInterval(TimeInterval(Self.sleepQuestionGapMinutes * 60))
+                } else {
+                    fire = morning.alarmAt.addingTimeInterval(TimeInterval(Self.sleepQuestionGapMinutes * 60))
+                }
+                if inRange(fire) {
+                    items.append(PlannedNotification(
+                        identifier: identifier(kind: "sleep", key: "question", day: morning.day),
+                        kind: .sleepCheck,
+                        title: "When did you get to sleep?",
+                        body: "Last night isn't logged yet.",
+                        reason: "Last night has no bedtime yet.",
+                        fireAt: fire,
+                        relatedRecordIDs: [],
+                        actions: NotificationActionID.forKind(.sleepCheck),
+                        threadIdentifier: "briefing",
+                        categoryID: .forKind(.sleepCheck)
+                    ))
+                }
+            }
+            return items
+        }
+    }
+
+    private func timeText(_ date: Date) -> String {
+        let formatter = DateFormatter()
+        formatter.calendar = calendar
+        formatter.timeZone = calendar.timeZone
+        formatter.locale = Locale(identifier: "en_US")
+        formatter.dateFormat = "h:mm a"
+        return formatter.string(from: date)
     }
 
     // MARK: - Timeline blocks

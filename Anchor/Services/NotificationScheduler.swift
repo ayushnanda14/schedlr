@@ -25,6 +25,8 @@ enum NotificationScheduler {
         case .block: return NotificationActionID.forKind(.timeBlock)
         case .bedtime: return NotificationActionID.forKind(.bedtime)
         case .briefing: return NotificationActionID.forKind(.morningBriefing)
+        case .wakeCheck: return NotificationActionID.forKind(.wakeCheck)
+        case .sleepCheck: return NotificationActionID.forKind(.sleepCheck)
         }
     }
 
@@ -38,6 +40,18 @@ enum NotificationScheduler {
         case .plus15: return UNNotificationAction(identifier: id.rawValue, title: "+15 min", options: [])
         case .skip: return UNNotificationAction(identifier: id.rawValue, title: "Skip", options: [])
         case .windDown: return UNNotificationAction(identifier: id.rawValue, title: "Winding down", options: [])
+        case .imUp: return UNNotificationAction(identifier: id.rawValue, title: "I'm up", options: [])
+        case .moreTime: return UNNotificationAction(identifier: id.rawValue, title: "10 more minutes", options: [])
+        case .sleptOnTime: return UNNotificationAction(identifier: id.rawValue, title: "On time", options: [])
+        case .sleptLate: return UNNotificationAction(identifier: id.rawValue, title: "About an hour late", options: [])
+        case .sleptAt:
+            return UNTextInputNotificationAction(
+                identifier: id.rawValue,
+                title: "Enter time",
+                options: [],
+                textInputButtonTitle: "Save",
+                textInputPlaceholder: "e.g. 1:30"
+            )
         }
     }
 
@@ -128,7 +142,8 @@ enum NotificationScheduler {
         let events = ((try? context.fetch(FetchDescriptor<NotificationEvent>())) ?? []).filter { !$0.isDeleted }
         // Summaries are only needed when a notification can be shown; the alarm needs the times only.
         let notificationsDenied = await center.authorizationStatus() == .denied
-        let (slots, briefings) = briefingPlan(context: context, now: now, calendar: calendar, withSummaries: !notificationsDenied)
+        let (slots, briefings, mornings) = briefingPlan(context: context, now: now, calendar: calendar, withSummaries: !notificationsDenied)
+        let followUps = morningFollowUps(mornings, events: events, statusStore: statusStore, calendar: calendar)
 
         await refresh(
             profile: profile,
@@ -143,6 +158,8 @@ enum NotificationScheduler {
             bedtimeAnsweredDays: statusStore.bedtimeCueDaysAnswered(
                 since: calendar.date(byAdding: .day, value: -2, to: start) ?? start
             ),
+            mornings: followUps,
+            backupAlarmsAuthorized: alarmClient?.authorization == .authorized,
             center: center,
             now: now,
             calendar: calendar,
@@ -153,6 +170,8 @@ enum NotificationScheduler {
         if let alarmClient {
             await BriefingAlarmScheduler.sync(
                 slots: profile == nil ? [] : slots,
+                mornings: profile == nil ? [] : followUps,
+                now: now,
                 settings: preferences?.briefing ?? .default,
                 mode: profile?.currentMode ?? .normal,
                 client: alarmClient,
@@ -168,14 +187,16 @@ enum NotificationScheduler {
         now: Date,
         calendar: Calendar,
         withSummaries: Bool = true
-    ) -> (slots: [BriefingSlot], reminders: [BriefingReminder]) {
+    ) -> (slots: [BriefingSlot], reminders: [BriefingReminder], mornings: [BriefingSlot]) {
         let store = LocalSwiftDataStore(context: context, clock: FixedAnchorClock(now: now, calendar: calendar))
         let settings = store.briefingSettings()
-        guard settings.enabled else { return ([], []) }
+        guard settings.enabled else { return ([], [], []) }
         let planner = BriefingAlarmPlanner(calendar: calendar)
         let nights = planner.mornings(from: now).map { ($0.morning, store.briefingNight(endingOn: $0.morning)) }
-        let slots = planner.slots(now: now, nights: nights, settings: settings)
-        guard withSummaries, let first = slots.first, let last = slots.last else { return (slots, []) }
+        // Today's slot is kept even after its time: the morning's follow-ups outlive the alarm.
+        let mornings = planner.allSlots(nights: nights, settings: settings)
+        let slots = mornings.filter { $0.fireAt > now }
+        guard withSummaries, let first = slots.first, let last = slots.last else { return (slots, [], mornings) }
         let end = calendar.date(byAdding: .day, value: 1, to: last.day) ?? last.day
         let sources = store.briefingSources(in: DateInterval(start: first.day, end: max(first.day, end)))
         let nightByDay = Dictionary(nights.map { (calendar.startOfDay(for: $0.0), $0.1) }, uniquingKeysWith: { first, _ in first })
@@ -187,7 +208,33 @@ enum NotificationScheduler {
                 summary: store.morningBriefing(for: slot.day, now: slot.fireAt, night: night, sources: sources).summary
             )
         }
-        return (slots, reminders)
+        return (slots, reminders, mornings)
+    }
+
+    /// Each morning's wake-check state from the stored rows (PLAN-012): "I'm up" is a completed
+    /// wake-check outcome, each "10 more minutes" a snoozed one (two count at most), and the night
+    /// before is logged when it has a bedtime.
+    static func morningFollowUps(
+        _ mornings: [BriefingSlot],
+        events: [NotificationEvent],
+        statusStore: LocalSwiftDataStore,
+        calendar: Calendar
+    ) -> [MorningFollowUp] {
+        guard let first = mornings.map(\.day).min(),
+              let firstEvening = calendar.date(byAdding: .day, value: -1, to: first) else { return [] }
+        let loggedNights = statusStore.bedLoggedNights(since: firstEvening)
+        let wakeEvents = events.filter { $0.kind == .wakeCheck }
+        return mornings.map { slot in
+            let today = wakeEvents.filter { calendar.startOfDay(for: $0.plannedFireAt) == slot.day }
+            let evening = calendar.date(byAdding: .day, value: -1, to: slot.day) ?? slot.day
+            return MorningFollowUp(
+                day: slot.day,
+                alarmAt: slot.fireAt,
+                moreTimes: min(today.filter { $0.outcome == .snoozed }.count, NotificationPlanner.maxMoreTimes),
+                wakeAnsweredAt: today.filter { $0.outcome == .completed }.map(\.createdAt).min(),
+                bedLogged: loggedNights.contains(evening)
+            )
+        }
     }
 
     static func refresh(
@@ -200,6 +247,8 @@ enum NotificationScheduler {
         gymSuppressedDays: Set<Date> = [],
         briefings: [BriefingReminder] = [],
         bedtimeAnsweredDays: Set<Date> = [],
+        mornings: [MorningFollowUp] = [],
+        backupAlarmsAuthorized: Bool = false,
         center: any NotificationCenterClient = SystemNotificationCenter.shared,
         now: Date = Date(),
         calendar: Calendar = .current,
@@ -231,7 +280,9 @@ enum NotificationScheduler {
                 blocks: blocks,
                 gymSuppressedDays: gymSuppressedDays,
                 briefings: briefings,
-                bedtimeAnsweredDays: bedtimeAnsweredDays
+                bedtimeAnsweredDays: bedtimeAnsweredDays,
+                mornings: mornings,
+                backupAlarmsAuthorized: backupAlarmsAuthorized
             )
         } else {
             planned = []

@@ -39,6 +39,8 @@ enum BriefingAlarmScheduler {
     @discardableResult
     static func sync(
         slots: [BriefingSlot],
+        mornings: [MorningFollowUp] = [],
+        now: Date = Date(),
         settings: BriefingSettings,
         mode: AppMode,
         client: any AlarmClient,
@@ -46,7 +48,7 @@ enum BriefingAlarmScheduler {
     ) async -> BriefingAlarmState {
         let planner = BriefingAlarmPlanner(calendar: calendar)
         let authorization = client.authorization
-        let planned = planner.alarmTimes(slots: slots, settings: settings, mode: mode, authorization: authorization)
+        let planned = planner.alarmTimes(slots: slots, settings: settings, mode: mode, authorization: authorization, mornings: mornings, now: now)
         let changes = planner.reconcile(scheduled: client.scheduledAlarms(), planned: planned)
         for id in changes.cancel {
             client.cancel(id: id)

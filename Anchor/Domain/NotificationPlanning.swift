@@ -10,6 +10,10 @@ enum NotificationKind: String, Codable, Equatable, CaseIterable {
     case timeBlock
     /// The morning briefing at wake (PLAN-007).
     case morningBriefing
+    /// "Are you up?" after the wake alarm (PLAN-012).
+    case wakeCheck
+    /// "When did you get to sleep?" after waking (PLAN-012).
+    case sleepCheck
     /// A kind this build doesn't recognize (for example, written by a newer build).
     /// Never triggers a completion write.
     case unknown
@@ -38,6 +42,16 @@ enum NotificationActionID: String, Equatable {
     case skip = "anchor.skip"
     /// Bedtime acknowledgement.
     case windDown = "anchor.winddown"
+    /// Wake check: you're up.
+    case imUp = "anchor.up"
+    /// Wake check: ask again in 10 minutes.
+    case moreTime = "anchor.more10"
+    /// Sleep question: got to sleep at the usual bedtime.
+    case sleptOnTime = "anchor.slept.ontime"
+    /// Sleep question: about an hour after the usual bedtime.
+    case sleptLate = "anchor.slept.late"
+    /// Sleep question: type the time (a text-input action).
+    case sleptAt = "anchor.slept.at"
 
     /// The actions each kind offers (PLAN-003 "Actions").
     static func forKind(_ kind: NotificationKind) -> [NotificationActionID] {
@@ -48,6 +62,8 @@ enum NotificationActionID: String, Equatable {
         case .periodicTask: return [.done, .snooze, .view]
         case .periodicTaskBatch, .movement, .unknown: return [.snooze, .view]
         case .morningBriefing: return [.view]
+        case .wakeCheck: return [.imUp, .moreTime]
+        case .sleepCheck: return [.sleptOnTime, .sleptLate, .sleptAt]
         }
     }
 }
@@ -61,6 +77,10 @@ enum NotificationCategoryID: String, Equatable, CaseIterable {
     case bedtime = "anchor.bedtime"
     /// Morning briefing: View only. Snoozing a briefing isn't offered.
     case briefing = "anchor.briefing"
+    /// Wake check: I'm up, 10 more minutes (PLAN-012).
+    case wakeCheck = "anchor.wakecheck"
+    /// Sleep question: On time, About an hour late, Enter time (PLAN-012).
+    case sleepCheck = "anchor.sleepcheck"
 
     static func forKind(_ kind: NotificationKind) -> NotificationCategoryID {
         switch kind {
@@ -70,6 +90,8 @@ enum NotificationCategoryID: String, Equatable, CaseIterable {
         case .timeBlock: return .block
         case .bedtime: return .bedtime
         case .morningBriefing: return .briefing
+        case .wakeCheck: return .wakeCheck
+        case .sleepCheck: return .sleepCheck
         }
     }
 }
@@ -121,6 +143,12 @@ struct NotificationPreferenceSnapshot: Equatable, Sendable {
     var blockRemindersEnabled: Bool = true
     /// The morning briefing notification (PLAN-007, schema V4).
     var briefingEnabled: Bool = true
+    /// Whether the wake alarm is on (the wake check and the backup alarm follow it).
+    var briefingAlarmEnabled: Bool = true
+    /// PLAN-012 (schema V6).
+    var wakeCheckEnabled: Bool = true
+    var wakeCheckDelayMinutes: Int = 10
+    var sleepQuestionEnabled: Bool = true
 
     static let `default` = NotificationPreferenceSnapshot(
         gymEnabled: true,
@@ -145,6 +173,21 @@ struct NotificationPreferenceSnapshot: Equatable, Sendable {
         batchLowPriority: true,
         snoozeMinutes: 30
     )
+}
+
+/// One morning's follow-ups as the planner needs them (PLAN-012): the wake check, the sleep
+/// question and the backup alarm. The wake check is the same morning's alarm plus a delay.
+struct MorningFollowUp: Equatable, Sendable {
+    /// Start of the morning's day.
+    var day: Date
+    /// That morning's briefing/alarm time (`BriefingSlot.fireAt`).
+    var alarmAt: Date
+    /// Times "10 more minutes" was used that morning (already capped at 2).
+    var moreTimes: Int
+    /// When "I'm up" was tapped, if it was.
+    var wakeAnsweredAt: Date?
+    /// The night before already has a bedtime.
+    var bedLogged: Bool
 }
 
 /// One morning's briefing notification: when, and its one-line summary (PLAN-007).

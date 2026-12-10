@@ -468,3 +468,115 @@ private func date(year: Int, month: Int, day: Int, hour: Int, minute: Int) -> Da
         minute: minute
     ))!
 }
+
+// MARK: - Wake check and sleep question (PLAN-012)
+
+extension NotificationPlannerTests {
+    private func morning(moreTimes: Int = 0, answeredAt: Date? = nil, bedLogged: Bool = false, day: Int = 11) -> MorningFollowUp {
+        MorningFollowUp(
+            day: date(year: 2026, month: 9, day: day, hour: 0, minute: 0),
+            alarmAt: date(year: 2026, month: 9, day: day, hour: 7, minute: 0),
+            moreTimes: moreTimes, wakeAnsweredAt: answeredAt, bedLogged: bedLogged
+        )
+    }
+
+    private func followUps(
+        _ mornings: [MorningFollowUp],
+        mode: AppMode = .normal,
+        preferences: NotificationPreferenceSnapshot = .default,
+        authorized: Bool = false,
+        now: Date? = nil
+    ) -> [PlannedNotification] {
+        planner.plan(
+            now: now ?? self.nowForFollowUps, mode: mode, lateNight: false, preferences: preferences, gymDays: [], tasks: [],
+            mornings: mornings, backupAlarmsAuthorized: authorized
+        ).filter { $0.kind == .wakeCheck || $0.kind == .sleepCheck }
+    }
+
+    private var nowForFollowUps: Date { date(year: 2026, month: 9, day: 10, hour: 9, minute: 0) }
+
+    private func at(_ hour: Int, _ minute: Int, day: Int = 11) -> Date {
+        date(year: 2026, month: 9, day: day, hour: hour, minute: minute)
+    }
+
+    func testWakeCheckComesAtTheAlarmPlusTheDelayAndEachMoreTime() {
+        func wake(_ m: MorningFollowUp, _ prefs: NotificationPreferenceSnapshot = .default) -> PlannedNotification? {
+            followUps([m], preferences: prefs).first { $0.kind == .wakeCheck }
+        }
+        let item = wake(morning())
+        XCTAssertEqual(item?.fireAt, at(7, 10))
+        XCTAssertEqual(item?.identifier, "anchor.wake.check.20260911")
+        XCTAssertEqual(item?.title, "Are you up?")
+        XCTAssertEqual(item?.body, "Tap I'm up when you're out of bed.")
+        XCTAssertEqual(item?.actions, [.imUp, .moreTime])
+        XCTAssertEqual(item?.categoryID, .wakeCheck)
+        XCTAssertEqual(item?.threadIdentifier, "briefing")
+        XCTAssertEqual(wake(morning(moreTimes: 1))?.fireAt, at(7, 20))
+        XCTAssertEqual(wake(morning(moreTimes: 2))?.fireAt, at(7, 30))
+
+        var prefs = NotificationPreferenceSnapshot.default
+        prefs.wakeCheckDelayMinutes = 2
+        XCTAssertEqual(wake(morning(), prefs)?.fireAt, at(7, 5))
+        prefs.wakeCheckDelayMinutes = 90
+        XCTAssertEqual(wake(morning(), prefs)?.fireAt, at(7, 30))
+        prefs.wakeCheckDelayMinutes = 20
+        XCTAssertEqual(wake(morning(moreTimes: 2), prefs)?.fireAt, at(7, 40))
+    }
+
+    func testWakeCheckNamesTheBackupAlarmWhenOneWillExist() {
+        let item = followUps([morning()], authorized: true).first { $0.kind == .wakeCheck }
+        XCTAssertEqual(item?.body, "Tap I'm up, or the backup alarm rings at 7:15 AM.")
+        // Only the first two mornings get a backup alarm.
+        let three = followUps([morning(day: 11), morning(day: 12), morning(day: 13)], authorized: true).filter { $0.kind == .wakeCheck }
+        XCTAssertEqual(three.map(\.body.isEmpty), [false, false, false])
+        XCTAssertTrue(three[1].body.contains("backup alarm"))
+        XCTAssertFalse(three[2].body.contains("backup alarm"))
+    }
+
+    func testNoWakeCheckWhenAwayAlarmOffBriefingOffSettingOffOrAnswered() {
+        func wakeChecks(_ mode: AppMode = .normal, _ edit: (inout NotificationPreferenceSnapshot) -> Void = { _ in }, _ m: MorningFollowUp? = nil) -> [PlannedNotification] {
+            var prefs = NotificationPreferenceSnapshot.default
+            edit(&prefs)
+            return followUps([m ?? morning()], mode: mode, preferences: prefs).filter { $0.kind == .wakeCheck }
+        }
+        XCTAssertEqual(wakeChecks().count, 1)
+        XCTAssertTrue(wakeChecks(.away).isEmpty)
+        XCTAssertTrue(wakeChecks(.normal, { $0.briefingAlarmEnabled = false }).isEmpty)
+        XCTAssertTrue(wakeChecks(.normal, { $0.briefingEnabled = false }).isEmpty)
+        XCTAssertTrue(wakeChecks(.normal, { $0.wakeCheckEnabled = false }).isEmpty)
+        XCTAssertTrue(wakeChecks(.normal, { _ in }, morning(answeredAt: at(7, 3))).isEmpty)
+    }
+
+    func testSleepQuestionTimeFollowsTheWakeCheck() {
+        func sleep(_ m: MorningFollowUp, _ mode: AppMode = .normal, _ edit: (inout NotificationPreferenceSnapshot) -> Void = { _ in }) -> PlannedNotification? {
+            var prefs = NotificationPreferenceSnapshot.default
+            edit(&prefs)
+            return followUps([m], mode: mode, preferences: prefs).first { $0.kind == .sleepCheck }
+        }
+        let planned = sleep(morning())
+        XCTAssertEqual(planned?.fireAt, at(7, 20), "Wake check at 7:10 plus 10")
+        XCTAssertEqual(planned?.identifier, "anchor.sleep.question.20260911")
+        XCTAssertEqual(planned?.title, "When did you get to sleep?")
+        XCTAssertEqual(planned?.body, "Last night isn't logged yet.")
+        XCTAssertEqual(planned?.actions, [.sleptOnTime, .sleptLate, .sleptAt])
+        XCTAssertEqual(planned?.categoryID, .sleepCheck)
+        XCTAssertEqual(sleep(morning(moreTimes: 1))?.fireAt, at(7, 30))
+        XCTAssertEqual(sleep(morning(answeredAt: at(7, 4)))?.fireAt, at(7, 5), "A minute after I'm up")
+        XCTAssertEqual(sleep(morning(), .away)?.fireAt, at(7, 10), "Away: no wake check, so the alarm plus 10")
+        XCTAssertEqual(sleep(morning()) { $0.wakeCheckEnabled = false }?.fireAt, at(7, 10))
+        XCTAssertNil(sleep(morning(bedLogged: true)))
+        XCTAssertNil(sleep(morning()) { $0.sleepQuestionEnabled = false })
+        XCTAssertNil(sleep(morning()) { $0.briefingEnabled = false })
+    }
+
+    func testFollowUpsOnlyPlanFutureTimesInsideTheHorizon() {
+        let m = morning()
+        let late = followUps([m], now: at(7, 12))
+        XCTAssertEqual(late.map(\.kind), [.sleepCheck], "The wake check at 7:10 has passed, the question at 7:20 hasn't")
+        XCTAssertTrue(followUps([m], now: at(7, 21)).isEmpty)
+        XCTAssertTrue(followUps([morning(day: 20)]).isEmpty, "Beyond the 7-day horizon")
+        // Quiet hours (22:00 to 06:00) don't move an early morning.
+        let early = MorningFollowUp(day: at(0, 0), alarmAt: at(5, 0), moreTimes: 0, wakeAnsweredAt: nil, bedLogged: false)
+        XCTAssertEqual(followUps([early]).first { $0.kind == .wakeCheck }?.fireAt, at(5, 10))
+    }
+}

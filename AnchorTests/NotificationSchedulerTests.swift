@@ -429,6 +429,8 @@ final class NotificationSchedulerTests: XCTestCase {
         XCTAssertEqual(byID["anchor.block"], ["anchor.done", "anchor.plus15", "anchor.skip"])
         XCTAssertEqual(byID["anchor.bedtime"], ["anchor.winddown", "anchor.plus15"])
         XCTAssertEqual(byID["anchor.actionable"], ["anchor.done", "anchor.snooze", "anchor.view"])
+        XCTAssertEqual(byID["anchor.wakecheck"], ["anchor.up", "anchor.more10"])
+        XCTAssertEqual(byID["anchor.sleepcheck"], ["anchor.slept.ontime", "anchor.slept.late", "anchor.slept.at"])
     }
 
     func testGymSkipStopsTodaysGymReminder() async throws {

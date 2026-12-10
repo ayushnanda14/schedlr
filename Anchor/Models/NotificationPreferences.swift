@@ -108,7 +108,9 @@ final class NotificationPreferences {
             enabled: briefingEnabled,
             offsetMinutes: briefingOffsetMinutes,
             alarmEnabled: briefingAlarmEnabled,
-            alarmCardAnswered: briefingAlarmCardAnswered
+            alarmCardAnswered: briefingAlarmCardAnswered,
+            wakeCheckEnabled: wakeCheckEnabled,
+            wakeCheckDelayMinutes: wakeCheckDelayMinutes
         )
     }
 
@@ -136,7 +138,11 @@ final class NotificationPreferences {
             batchLowPriority: batchLowPriority,
             snoozeMinutes: max(5, snoozeMinutes),
             blockRemindersEnabled: blockRemindersEnabled,
-            briefingEnabled: briefingEnabled
+            briefingEnabled: briefingEnabled,
+            briefingAlarmEnabled: briefingAlarmEnabled,
+            wakeCheckEnabled: wakeCheckEnabled,
+            wakeCheckDelayMinutes: wakeCheckDelayMinutes,
+            sleepQuestionEnabled: sleepQuestionEnabled
         )
     }
 }

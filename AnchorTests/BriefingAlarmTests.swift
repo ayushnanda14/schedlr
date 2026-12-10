@@ -196,7 +196,7 @@ final class BriefingAlarmTests: XCTestCase {
         XCTAssertEqual(briefings.first?.fireAt, briefingDate(10, 7, 0))
         XCTAssertEqual(briefings.first?.title, "Good morning")
         XCTAssertFalse(briefings.first?.body.isEmpty ?? true)
-        XCTAssertEqual(client.alarms.count, BriefingAlarmPlanner.horizonDays)
+        XCTAssertEqual(client.alarms.count, BriefingAlarmPlanner.horizonDays + NotificationPlanner.backupAlarmMornings, "Mornings plus the first backups")
         XCTAssertTrue(center.categoryIdentifiers.contains("anchor.briefing"))
 
         // Away: the notification stays, the alarms go (P5-F).
@@ -227,7 +227,7 @@ final class BriefingAlarmTests: XCTestCase {
         let client = FakeAlarmClient(authorization: .authorized)
         await NotificationScheduler.refresh(context: context, center: center, now: briefingDate(10, 5, 0), calendar: briefingCalendar, alarmClient: client)
         XCTAssertTrue(center.pending.isEmpty)
-        XCTAssertEqual(client.alarms.count, BriefingAlarmPlanner.horizonDays)
+        XCTAssertEqual(client.alarms.count, BriefingAlarmPlanner.horizonDays + NotificationPlanner.backupAlarmMornings)
     }
 
     func testUnitTestsNeverGetTheRealAlarmClient() {
@@ -363,5 +363,127 @@ final class FakeAlarmClient: AlarmClient, @unchecked Sendable {
     func cancel(id: UUID) {
         alarms[id] = nil
         cancelled.append(id)
+    }
+}
+
+// MARK: - Backup alarm and the follow-ups after the alarm (PLAN-012)
+
+@MainActor
+extension BriefingAlarmTests {
+    private var plannerForFollowUps: BriefingAlarmPlanner { BriefingAlarmPlanner(calendar: briefingCalendar) }
+
+    private func follow(_ day: Int, moreTimes: Int = 0, answered: Date? = nil) -> MorningFollowUp {
+        MorningFollowUp(day: briefingDate(day, 0, 0), alarmAt: briefingDate(day, 7, 0), moreTimes: moreTimes, wakeAnsweredAt: answered, bedLogged: false)
+    }
+
+    private func daySlots(_ days: [Int]) -> [BriefingSlot] {
+        days.map { BriefingSlot(day: briefingDate($0, 0, 0), fireAt: briefingDate($0, 7, 0), wakeMoved: false) }
+    }
+
+    func testBackupAlarmRingsFiveMinutesAfterTheWakeCheckForTheFirstTwoMornings() {
+        let now = briefingDate(10, 9, 0)
+        let slots = daySlots([11, 12, 13])
+        let times = plannerForFollowUps.alarmTimes(
+            slots: slots, settings: .default, mode: .normal, authorization: .authorized,
+            mornings: [follow(11), follow(12), follow(13)], now: now
+        )
+        XCTAssertEqual(times, slots.map(\.fireAt) + [briefingDate(11, 7, 15), briefingDate(12, 7, 15)])
+
+        var wider = BriefingSettings.default
+        wider.wakeCheckDelayMinutes = 99
+        XCTAssertEqual(
+            plannerForFollowUps.alarmTimes(slots: [], settings: wider, mode: .normal, authorization: .authorized, mornings: [follow(11, moreTimes: 2)], now: now),
+            [briefingDate(11, 7, 55)], "30 clamped, plus two more times, plus 5"
+        )
+        // The count skips mornings that already have an answer.
+        XCTAssertEqual(
+            plannerForFollowUps.alarmTimes(slots: [], settings: .default, mode: .normal, authorization: .authorized,
+                mornings: [follow(11, answered: briefingDate(11, 7, 1)), follow(12), follow(13), follow(14)], now: now),
+            [briefingDate(12, 7, 15), briefingDate(13, 7, 15)]
+        )
+    }
+
+    func testNoBackupAlarmWhenDeniedAwayOffOrAnswered() {
+        let now = briefingDate(10, 9, 0)
+        func times(_ mode: AppMode = .normal, _ auth: AlarmAuthorization = .authorized, _ settings: BriefingSettings = .default, _ m: MorningFollowUp? = nil) -> [Date] {
+            plannerForFollowUps.alarmTimes(slots: [], settings: settings, mode: mode, authorization: auth, mornings: [m ?? follow(11)], now: now)
+        }
+        XCTAssertEqual(times(), [briefingDate(11, 7, 15)])
+        XCTAssertTrue(times(.normal, .denied).isEmpty)
+        XCTAssertTrue(times(.away).isEmpty)
+        var off = BriefingSettings.default
+        off.wakeCheckEnabled = false
+        XCTAssertTrue(times(.normal, .authorized, off).isEmpty)
+        XCTAssertTrue(times(.normal, .authorized, .default, follow(11, answered: briefingDate(11, 7, 2))).isEmpty)
+    }
+
+    func testAPassedBackupAlarmIsNotPlannedAndStillCountsAsOneOfTheTwo() {
+        let times = plannerForFollowUps.alarmTimes(
+            slots: [], settings: .default, mode: .normal, authorization: .authorized,
+            mornings: [follow(11), follow(12), follow(13)], now: briefingDate(11, 7, 20)
+        )
+        XCTAssertEqual(times, [briefingDate(12, 7, 15)])
+    }
+
+    /// A refresh after the alarm rang keeps today's wake check, sleep question and backup alarm.
+    func testARefreshAfterTheAlarmKeepsTodaysFollowUps() async throws {
+        let container = try ModelContainer(for: AnchorSchema.make(), configurations: [ModelConfiguration(isStoredInMemoryOnly: true)])
+        let context = container.mainContext
+        try SeedData.seedIfNeeded(context: context)
+        context.insert(UserProfile(age: 30, currentMode: .normal))
+        try context.save()
+        let center = FakeNotificationCenter()
+        let client = FakeAlarmClient(authorization: .authorized)
+
+        await NotificationScheduler.refresh(context: context, center: center, now: briefingDate(10, 5, 0), calendar: briefingCalendar, alarmClient: client)
+        XCTAssertTrue(client.alarms.values.contains(briefingDate(10, 7, 15)))
+        XCTAssertEqual(center.pending.first { $0.identifier == "anchor.wake.check.20260910" }?.fireAt, briefingDate(10, 7, 10))
+        XCTAssertTrue(center.pending.first { $0.identifier == "anchor.wake.check.20260910" }?.body.contains("7:15 AM") ?? false)
+
+        // Two minutes after the alarm: the briefing itself is gone, the follow-ups are not.
+        await NotificationScheduler.refresh(context: context, center: center, now: briefingDate(10, 7, 2), calendar: briefingCalendar, alarmClient: client)
+        XCTAssertNil(center.pending.first { $0.identifier == "anchor.briefing.morning.20260910" })
+        XCTAssertEqual(center.pending.first { $0.identifier == "anchor.wake.check.20260910" }?.fireAt, briefingDate(10, 7, 10))
+        XCTAssertEqual(center.pending.first { $0.identifier == "anchor.sleep.question.20260910" }?.fireAt, briefingDate(10, 7, 20))
+        XCTAssertTrue(client.alarms.values.contains(briefingDate(10, 7, 15)), "Today's backup alarm survives")
+        XCTAssertTrue(client.alarms.values.contains(briefingDate(11, 7, 15)))
+        XCTAssertFalse(client.alarms.values.contains(briefingDate(10, 7, 0)), "The main alarm isn't planned again")
+    }
+
+    func testTheSchedulerReadsFollowUpStateFromStoredRows() throws {
+        let container = try ModelContainer(for: AnchorSchema.make(), configurations: [ModelConfiguration(isStoredInMemoryOnly: true)])
+        let context = container.mainContext
+        try SeedData.seedIfNeeded(context: context)
+        let now = briefingDate(10, 5, 0)
+        func event(_ outcome: NotificationOutcome, day: Int, at time: Date, kind: NotificationKind = .wakeCheck) {
+            context.insert(NotificationEvent(
+                requestIdentifier: "anchor.wake.check.2026091\(day - 10)", kind: kind, title: "Are you up?", body: "",
+                plannedFireAt: briefingDate(day, 7, 10), outcome: outcome, createdAt: time
+            ))
+        }
+        // 10 Sep: three "more minutes" (capped at two). 11 Sep: answered. 12 Sep: another kind's rows only.
+        for _ in 0..<3 { event(.snoozed, day: 10, at: briefingDate(10, 7, 11)) }
+        event(.completed, day: 11, at: briefingDate(11, 7, 4))
+        event(.completed, day: 12, at: briefingDate(12, 7, 4), kind: .gym)
+        // A bedtime on the evening of 11 Sep covers the morning of 12 Sep.
+        let night = StatusEvent(kind: .asleep, startedAt: briefingDate(11, 23, 30), expectedEndAt: nil)
+        night.endedAt = briefingDate(12, 7, 0)
+        context.insert(night)
+        try context.save()
+
+        let store = LocalSwiftDataStore(context: context, clock: FixedAnchorClock(now: now, calendar: briefingCalendar))
+        let mornings = NotificationScheduler.briefingPlan(context: context, now: now, calendar: briefingCalendar).mornings
+        let events = try context.fetch(FetchDescriptor<NotificationEvent>())
+        let result = NotificationScheduler.morningFollowUps(mornings, events: events, statusStore: store, calendar: briefingCalendar)
+
+        let byDay = Dictionary(uniqueKeysWithValues: result.map { (briefingCalendar.component(.day, from: $0.day), $0) })
+        XCTAssertEqual(byDay[10]?.moreTimes, 2)
+        XCTAssertNil(byDay[10]?.wakeAnsweredAt)
+        XCTAssertEqual(byDay[10]?.bedLogged, false)
+        XCTAssertEqual(byDay[11]?.wakeAnsweredAt, briefingDate(11, 7, 4))
+        XCTAssertEqual(byDay[11]?.moreTimes, 0)
+        XCTAssertNil(byDay[12]?.wakeAnsweredAt)
+        XCTAssertEqual(byDay[12]?.bedLogged, true)
+        XCTAssertEqual(byDay[10]?.alarmAt, briefingDate(10, 7, 0), "Today's slot is kept after its time too")
     }
 }
