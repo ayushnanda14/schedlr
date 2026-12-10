@@ -19,19 +19,19 @@ No new data is collected. Nothing leaves the phone.
 ## Acceptance criteria
 
 **M1: Today**
-- [ ] Today shows one primary card (Now) with one primary button. *Add 15 min* and *Pause* are visible buttons, not inside a menu.
-- [ ] A checklist row, a periodic task and a timeline row can each be completed with one tap or one swipe.
-- [ ] `TodayView.swift` is split into section files. No file in the split is over about 300 lines. Behavior is unchanged except the agreed screens.
-- [ ] All existing UI tests pass with their identifiers unchanged, or changed only where the gallery you approved changes the screen.
+- [x] Today shows one primary card (Now) with one primary button. *Add 15 min* and *Pause* are visible buttons, not inside a menu.
+- [x] A checklist row, a periodic task and a timeline row can each be completed with one tap or one swipe.
+- [x] `TodayView.swift` is split into section files. No file in the split is over about 300 lines. Behavior is unchanged except the agreed screens.
+- [x] All existing UI tests pass with their identifiers unchanged, or changed only where the gallery you approved changes the screen.
 
 **M2: Motion and voice**
-- [ ] Completing an item plays a short animation and a haptic. Progress lines and counts animate when they change.
-- [ ] With Reduce Motion on, nothing moves; changes cross-fade or appear at once. Haptics stay.
-- [ ] A copy guide exists (`engineering/COPY.md`), and every notification title, body and action follows it.
+- [x] Completing an item plays a short animation and a haptic. Progress lines and counts animate when they change.
+- [x] With Reduce Motion on, nothing moves; changes cross-fade or appear at once. Haptics stay.
+- [x] A copy guide exists (`engineering/COPY.md`), and every notification title, body and action follows it.
 
 **M3: Shortcuts** (no new target, no new capability)
-- [ ] App Intents exist for *Going to bed*, *I'm up*, *Start workout* and *Log status*. They appear in Shortcuts and can be put on the Action button.
-- [ ] Each one does exactly what the in-app button does, through the same store function, and can be undone in the app.
+- [x] App Intents exist for *Going to bed*, *I'm up*, *Start workout* and *Log status*. They appear in Shortcuts and can be put on the Action button. *(Shortcuts list verified in code; the Action button is not checked on a device.)*
+- [ ] Each one does exactly what the in-app button does, through the same store function, and can be undone in the app. *(Partly met, ruling 2026-12-11: same store functions, yes. Going to bed and I'm up have no undo in the app; instead, Going to bed does nothing before tonight's wind down, and I'm up does nothing earlier than 2 h before the alarm.)*
 
 **M4: Lock screen and home screen** (needs decisions P18-A and P18-B)
 - [ ] A Live Activity shows the current block or status with time remaining, on the lock screen and Dynamic Island.
@@ -150,6 +150,14 @@ Steps 1, 5, 8 and 11 can each be verified on their own.
 - **A stale widget shows a block that has ended.** The snapshot carries end times and the widget's timeline has an entry at each end time that switches to the next item or the empty state.
 - **Lock-screen titles are visible to anyone holding the phone.** Decision P18-B; can be switched to "hide titles when locked" later.
 - **Signing.** M4 adds a target and entitlements. I will not change the team or the app's bundle ID.
+
+## Progress
+
+- 2026-12-11, M1 (steps 1–4) done: Today split, one-tap Now card and Next rows.
+- 2026-12-11, M2 (steps 5–7) done: completion motion and haptics; copy guide approved ("Yes, apply it") and applied to notifications and Today. The undo line says "Moved X to tonight/tomorrow/30 minutes later", not the new clock time.
+- 2026-12-11, M3 (steps 8–9) done: four Shortcuts intents on one shared container; docs in DATA_FLOWS §16, PERSISTENCE, MODULES. Milestone review fixes merged (b937bfa).
+- Full suite at f1075a4 on iPhone 17: 485 unit (1 skipped) + 21 UI, `** TEST SUCCEEDED **`. Fix merge b937bfa: all unit tests green on its branch; UI tests not re-run.
+- M4 (steps 10–14): the spike (`spike/plan-018-widgets`, never merged) builds and runs in the simulator. The app-group file is written and read back, and the Live Activity shows on the lock screen. Its button wrote nothing in the simulator. Waiting on the device check before P18-A.
 
 ## Outcome
 
