@@ -6,5 +6,16 @@
       "Read(**/*secret*)",
       "Read(**/*credentials*)"
     ]
+  },
+  "enabledPlugins": {
+    "superpowers@anthropic-plugin-directory": true,
+    "feature-dev@anthropic-plugin-directory": true,
+    "security-guidance@anthropic-plugin-directory": true,
+    "playwright@anthropic-plugin-directory": true,
+    "context7@anthropic-plugin-directory": true,
+    "claude-md-management@anthropic-plugin-directory": true,
+    "frontend-design@anthropic-plugin-directory": true,
+    "code-review@claude-plugins-official": true,
+    "chrome-devtools-mcp@claude-plugins-official": true
   }
 }
