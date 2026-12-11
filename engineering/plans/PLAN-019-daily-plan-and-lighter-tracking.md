@@ -1,6 +1,6 @@
 # PLAN-019: A proposed day, lighter tracking, late bedtimes, bigger widget
 
-- **Status:** Approved 2026-12-11; in progress
+- **Status:** Implemented on branch `plan-019-daily-plan`, not merged; device check pending (you)
 - **Created:** 2026-12-11
 - **Approved:** 2026-12-11, "Approve as recommended" (P19-A to P19-H). Gallery approved 2026-12-11: "Yes, build it".
 - **Related:** Roadmap 2 (phase C "bending timetable" overlaps step 7), PLAN-016 (home training), PLAN-018 (widgets), PLAN-012 (sleep question), ADR-001 (schema V8), ADR-002 (widget reads only the snapshot)
@@ -154,4 +154,4 @@ These run with `superpowers:subagent-driven-development`: one task at a time, a 
 
 ## Outcome
 
-_(filled in when done)_
+Implemented 2026-12-11/12 as approved: eight reviewed steps plus one final-review fix wave. Full suite at `e8014dd` (iPhone 17, iOS 26.5): 642 unit tests (1 skipped) and 29 UI tests, 0 failures, `** TEST SUCCEEDED **`. Change record: [2026-12-12](../changes/2026-12-12-daily-plan-and-lighter-tracking.md). Still open: your device check (large widget, a night up, logging from the notification, an accepted day).
