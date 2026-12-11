@@ -86,6 +86,22 @@ final class HistoryInsightQueryTests: XCTestCase {
         XCTAssertTrue(row.detail.contains("same top weight"))
     }
 
+    func testHomeProgressionComparesRepsOrSecondsNeverKg() throws {
+        func detail(_ name: String, _ before: [Int], _ after: [Int], isTimed: Bool = false) throws -> String {
+            let workouts = before.map {
+                HistoryWorkoutSample(exerciseName: name, date: date(year: 2026, month: 9, day: 8, hour: 8, minute: 0), weightKg: 0, reps: $0, isTimed: isTimed)
+            } + after.map {
+                HistoryWorkoutSample(exerciseName: name, date: date(year: 2026, month: 9, day: 10, hour: 8, minute: 0), weightKg: 0, reps: $0, isTimed: isTimed)
+            }
+            return try XCTUnwrap(snapshotAll(facts: [], workouts: workouts).workoutProgression.first).detail
+        }
+        XCTAssertEqual(try detail("Push-up", [12, 13], [15, 14]), "Last 15 reps, 2 more reps than the session before.")
+        XCTAssertEqual(try detail("Push-up", [15], [14]), "Last 14 reps, 1 fewer rep than the session before.")
+        XCTAssertEqual(try detail("Push-up", [15], [15]), "Last 15 reps, same reps as the session before.")
+        XCTAssertEqual(try detail("Plank hold", [40], [45], isTimed: true), "Last 45 s, 5 s longer than the session before.")
+        XCTAssertFalse(try detail("Push-up", [12], [15]).contains("kg"))
+    }
+
     func testWeightTrendRequiresMeaningfulChange() {
         let small = [
             HistoryWeightSample(date: date(year: 2026, month: 8, day: 20, hour: 8, minute: 0), weightKg: 85.1),

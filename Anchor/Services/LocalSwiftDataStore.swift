@@ -456,7 +456,8 @@ final class LocalSwiftDataStore: DataStore {
                         exerciseName: set.exerciseName,
                         date: session.date,
                         weightKg: set.weightKg,
-                        reps: set.reps
+                        reps: set.reps,
+                        isTimed: HomeProgram.entry(named: set.exerciseName, on: session.splitDay)?.isTimed == true
                     )
                 }
             }

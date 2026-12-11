@@ -251,7 +251,7 @@ final class NotificationActionRouterTests: XCTestCase {
     private func walkRequest(_ action: NotificationActionID, plannedAt: Date) -> NotificationActionRequest {
         NotificationActionRequest(
             actionIdentifier: action.rawValue, kind: .walk, relatedIDs: [],
-            requestIdentifier: "anchor.walk.1830.20260910", title: "Evening walk", body: "",
+            requestIdentifier: "anchor.walk.second.20260910", title: "Evening walk", body: "",
             categoryID: NotificationCategoryID.walk.rawValue, plannedAt: plannedAt
         )
     }
@@ -277,7 +277,7 @@ final class NotificationActionRouterTests: XCTestCase {
         let router = NotificationActionRouter(store: store, preferences: .default, calendar: calendar)
         let afterMidnight = date(year: 2026, month: 9, day: 11, hour: 0, minute: 10)
         var request = walkRequest(.done, plannedAt: afterMidnight)
-        request.requestIdentifier = "anchor.walk.1830.20260910.later"
+        request.requestIdentifier = "anchor.walk.second.20260910.later"
         _ = router.handle(request, now: afterMidnight)
         XCTAssertEqual(try walks().map(\.date), [date(year: 2026, month: 9, day: 10, hour: 0, minute: 0)])
     }
@@ -285,7 +285,7 @@ final class NotificationActionRouterTests: XCTestCase {
     func testWalkFiredCountsOnlyNudgesThatReachedTheirTime() {
         func row(_ outcome: NotificationOutcome, fire: (Int, Int), created: (Int, Int)) -> NotificationEvent {
             NotificationEvent(
-                requestIdentifier: "anchor.walk.1330.20260910", kind: .walk, title: "", body: "",
+                requestIdentifier: "anchor.walk.first.20260910", kind: .walk, title: "", body: "",
                 plannedFireAt: date(year: 2026, month: 9, day: 10, hour: fire.0, minute: fire.1),
                 outcome: outcome, createdAt: date(year: 2026, month: 9, day: 10, hour: created.0, minute: created.1)
             )
@@ -295,7 +295,7 @@ final class NotificationActionRouterTests: XCTestCase {
         let moved = [row(.scheduled, fire: (13, 30), created: (9, 0)), row(.scheduled, fire: (14, 0), created: (13, 0))]
         XCTAssertTrue(NotificationScheduler.walkFired(moved, now: date(year: 2026, month: 9, day: 10, hour: 13, minute: 40), since: since).isEmpty)
         XCTAssertEqual(NotificationScheduler.walkFired(moved, now: date(year: 2026, month: 9, day: 10, hour: 14, minute: 1), since: since),
-                       ["anchor.walk.1330.20260910"])
+                       ["anchor.walk.first.20260910"])
         let delivered = [row(.delivered, fire: (13, 30), created: (13, 30))]
         XCTAssertEqual(NotificationScheduler.walkFired(delivered, now: date(year: 2026, month: 9, day: 10, hour: 13, minute: 40), since: since).count, 1)
     }
@@ -307,7 +307,7 @@ final class NotificationActionRouterTests: XCTestCase {
         XCTAssertTrue(try walks().isEmpty)
         let events = try container.mainContext.fetch(FetchDescriptor<NotificationEvent>())
         XCTAssertEqual(events.map(\.outcome), [.snoozed])
-        XCTAssertEqual(NotificationScheduler.walkLaters(events, since: clock.now), ["anchor.walk.1830.20260910": evening])
+        XCTAssertEqual(NotificationScheduler.walkLaters(events, since: clock.now), ["anchor.walk.second.20260910": evening])
     }
 
     func testUndoClearsTheDaysWalk() throws {

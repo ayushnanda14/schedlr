@@ -133,13 +133,13 @@ struct HomeWalksGallery: View {
             }
             if isPushUp {
                 HStack(alignment: .center, spacing: AnchorSpacing.sm) {
-                    Text("All sets at 15 — try decline push-ups next time.")
+                    Text("All sets at 15 — try decline push-up next time.")
                         .font(AnchorFont.footnote)
                         .foregroundStyle(AnchorColor.accentStrong)
                         .fixedSize(horizontal: false, vertical: true)
                     Spacer(minLength: 0)
                     AnchorCompactActionButton(title: "Switch") {}
-                        .accessibilityLabel("Switch to decline push-ups")
+                        .accessibilityLabel("Switch to Decline push-up")
                 }
             }
             VStack(spacing: 0) {

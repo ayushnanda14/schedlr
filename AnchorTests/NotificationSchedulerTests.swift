@@ -442,7 +442,7 @@ final class NotificationSchedulerTests: XCTestCase {
     private func walkNudge(_ identifier: String, at hour: Int, _ minute: Int) async throws -> DeliveredNotification {
         try insertProfileWithWalksOnly()
         await NotificationScheduler.refresh(context: context, center: center, now: now, calendar: Self.calendar)
-        XCTAssertNotNil(center.pending.first { $0.identifier == "anchor.walk.1830.20260910" })
+        XCTAssertNotNil(center.pending.first { $0.identifier == "anchor.walk.second.20260910" })
         return try XCTUnwrap(center.deliver(identifier, at: Self.date(year: 2026, month: 9, day: 10, hour: hour, minute: minute)))
     }
 
@@ -451,7 +451,7 @@ final class NotificationSchedulerTests: XCTestCase {
     }
 
     func testWalkDoneWritesTheDayAndDropsTheEveningNudge() async throws {
-        let nudge = try await walkNudge("anchor.walk.1330.20260910", at: 13, 30)
+        let nudge = try await walkNudge("anchor.walk.first.20260910", at: 13, 30)
         let after = Self.date(year: 2026, month: 9, day: 10, hour: 13, minute: 31)
         let result = await NotificationCenterBridge(context: context, center: center)
             .handle(actionIdentifier: NotificationActionID.done.rawValue, delivered: nudge, now: after, calendar: Self.calendar)
@@ -460,11 +460,11 @@ final class NotificationSchedulerTests: XCTestCase {
         XCTAssertEqual(try walkDays().map(\.date), [walkDay])
         XCTAssertEqual(try walkDays().map(\.status), [.done])
         XCTAssertFalse(center.pending.contains { $0.identifier.hasSuffix(".20260910") && $0.payload.kind == .walk })
-        XCTAssertTrue(center.pending.contains { $0.identifier == "anchor.walk.1330.20260911" })
+        XCTAssertTrue(center.pending.contains { $0.identifier == "anchor.walk.first.20260911" })
     }
 
     func testWalkSkipTodayWritesASkippedDay() async throws {
-        let nudge = try await walkNudge("anchor.walk.1330.20260910", at: 13, 30)
+        let nudge = try await walkNudge("anchor.walk.first.20260910", at: 13, 30)
         let after = Self.date(year: 2026, month: 9, day: 10, hour: 13, minute: 31)
         let result = await NotificationCenterBridge(context: context, center: center)
             .handle(actionIdentifier: NotificationActionID.skipToday.rawValue, delivered: nudge, now: after, calendar: Self.calendar)
@@ -472,16 +472,16 @@ final class NotificationSchedulerTests: XCTestCase {
         XCTAssertEqual(result, .skipped)
         XCTAssertEqual(try walkDays().map(\.status), [.skipped])
         XCTAssertEqual(try walkDays().map(\.date), [walkDay])
-        XCTAssertFalse(center.pending.contains { $0.identifier == "anchor.walk.1830.20260910" })
+        XCTAssertFalse(center.pending.contains { $0.identifier == "anchor.walk.second.20260910" })
     }
 
     func testWalkLaterRepostsOnceIn30Minutes() async throws {
-        let nudge = try await walkNudge("anchor.walk.1330.20260910", at: 13, 30)
+        let nudge = try await walkNudge("anchor.walk.first.20260910", at: 13, 30)
         let after = Self.date(year: 2026, month: 9, day: 10, hour: 13, minute: 31)
         let bridge = NotificationCenterBridge(context: context, center: center)
         _ = await bridge.handle(actionIdentifier: NotificationActionID.later.rawValue, delivered: nudge, now: after, calendar: Self.calendar)
 
-        let again = try XCTUnwrap(center.pending.first { $0.identifier == "anchor.walk.1330.20260910.later" })
+        let again = try XCTUnwrap(center.pending.first { $0.identifier == "anchor.walk.first.20260910.later" })
         XCTAssertEqual(again.fireAt, Self.date(year: 2026, month: 9, day: 10, hour: 14, minute: 1))
         XCTAssertEqual(again.payload.categoryID, NotificationCategoryID.walkAgain.rawValue)
         XCTAssertTrue(try walkDays().isEmpty)
@@ -524,7 +524,7 @@ final class NotificationSchedulerTests: XCTestCase {
         let counter = FakeStepCounter(steps: 5200)
         await NotificationScheduler.refresh(context: context, center: center, now: now, calendar: Self.calendar, stepCounter: counter)
         XCTAssertTrue(try walkDays().isEmpty)
-        let evening = try XCTUnwrap(center.pending.first { $0.identifier == "anchor.walk.1830.20260910" })
+        let evening = try XCTUnwrap(center.pending.first { $0.identifier == "anchor.walk.second.20260910" })
         XCTAssertEqual(evening.title, "About 2,800 steps to go")
 
         let store = LocalSwiftDataStore(context: context, clock: FixedAnchorClock(now: now, calendar: Self.calendar))
@@ -540,7 +540,7 @@ final class NotificationSchedulerTests: XCTestCase {
         await NotificationScheduler.refresh(context: context, center: center, now: now, calendar: Self.calendar, stepCounter: counter)
         XCTAssertEqual(counter.reads, 0)
         XCTAssertTrue(try walkDays().isEmpty)
-        XCTAssertEqual(center.pending.first { $0.identifier == "anchor.walk.1830.20260910" }?.title, "Evening walk")
+        XCTAssertEqual(center.pending.first { $0.identifier == "anchor.walk.second.20260910" }?.title, "Evening walk")
 
         // On, but no steps (denied, no pedometer, or an error): as before.
         let preferences = try XCTUnwrap(try context.fetch(FetchDescriptor<NotificationPreferences>()).first)
@@ -550,7 +550,7 @@ final class NotificationSchedulerTests: XCTestCase {
         await NotificationScheduler.refresh(context: context, center: center, now: now, calendar: Self.calendar, stepCounter: counter)
         XCTAssertEqual(counter.reads, 1)
         XCTAssertTrue(try walkDays().isEmpty)
-        XCTAssertEqual(center.pending.first { $0.identifier == "anchor.walk.1830.20260910" }?.title, "Evening walk")
+        XCTAssertEqual(center.pending.first { $0.identifier == "anchor.walk.second.20260910" }?.title, "Evening walk")
     }
 
     /// Fix 1: a refresh never makes the first read, which would show the iOS prompt.
@@ -563,7 +563,7 @@ final class NotificationSchedulerTests: XCTestCase {
         }
         XCTAssertEqual(counter.reads, 0)
         XCTAssertTrue(try walkDays().isEmpty)
-        XCTAssertEqual(center.pending.first { $0.identifier == "anchor.walk.1830.20260910" }?.title, "Evening walk")
+        XCTAssertEqual(center.pending.first { $0.identifier == "anchor.walk.second.20260910" }?.title, "Evening walk")
     }
 
     func testTheWalkRowShowsStepsUnlessTheAnswerSaysMore() {

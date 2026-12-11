@@ -678,8 +678,8 @@ extension NotificationPlannerTests {
 
 extension NotificationPlannerTests {
     private var walkPrefs: NotificationPreferenceSnapshot { only(\.walkEnabled) }
-    private var walkFirst: String { "anchor.walk.1330.20260910" }
-    private var walkSecond: String { "anchor.walk.1830.20260910" }
+    private var walkFirst: String { "anchor.walk.first.20260910" }
+    private var walkSecond: String { "anchor.walk.second.20260910" }
 
     private func walks(
         preferences: NotificationPreferenceSnapshot? = nil,
@@ -773,7 +773,7 @@ extension NotificationPlannerTests {
     func testADoneOrSkippedDayGetsNoMoreWalkNudges() {
         let planned = walks(answered: [today(15, 0)])
         XCTAssertTrue(todaysWalks(planned).isEmpty)
-        XCTAssertTrue(planned.contains { $0.identifier == "anchor.walk.1330.20260911" })
+        XCTAssertTrue(planned.contains { $0.identifier == "anchor.walk.first.20260911" })
     }
 
     func testLaterBringsTheNudgeBackOnceIn30MinutesOfFreeTime() throws {
@@ -837,7 +837,7 @@ extension NotificationPlannerTests {
         XCTAssertTrue(todaysWalks(walks(steps: 8000)).isEmpty)
         XCTAssertTrue(todaysWalks(walks(steps: 9400)).isEmpty)
         // Tomorrow's steps aren't known yet: its nudges stay.
-        XCTAssertTrue(walks(steps: 8000).contains { $0.identifier == "anchor.walk.1330.20260911" })
+        XCTAssertTrue(walks(steps: 8000).contains { $0.identifier == "anchor.walk.first.20260911" })
     }
 
     func testUnderTheTargetTheEveningNudgeSaysWhatsLeft() throws {
@@ -847,7 +847,7 @@ extension NotificationPlannerTests {
         XCTAssertEqual(evening.body, "A 30-minute walk does it.")
         // The after-lunch nudge and tomorrow's evening one keep their copy.
         XCTAssertEqual(planned.first { $0.identifier == walkFirst }?.title, "Time for a walk")
-        XCTAssertEqual(planned.first { $0.identifier == "anchor.walk.1830.20260911" }?.title, "Evening walk")
+        XCTAssertEqual(planned.first { $0.identifier == "anchor.walk.second.20260911" }?.title, "Evening walk")
     }
 
     func testStepsLeftRoundUpAndTheWalkIsAtLeastTenMinutes() {
@@ -862,5 +862,34 @@ extension NotificationPlannerTests {
     func testWithoutStepsTheNudgesAreUnchanged() {
         XCTAssertEqual(walks(steps: nil).map(\.title), walks().map(\.title))
         XCTAssertEqual(walks(steps: nil).map(\.body), walks().map(\.body))
+    }
+
+    func testNoMovementBreakWithinHalfAnHourOfAWalkNudge() {
+        for batched in [true, false] {
+            var preferences = NotificationPreferenceSnapshot.default
+            preferences.batchLowPriority = batched
+            let planned = planner.plan(
+                now: now, mode: .normal, lateNight: false, preferences: preferences, gymDays: [], tasks: []
+            )
+            let walkTimes = planned.filter { $0.kind == .walk }.map(\.fireAt)
+            let moves = planned.filter { $0.kind == .movement }
+            XCTAssertFalse(walkTimes.isEmpty)
+            XCTAssertFalse(moves.isEmpty, "Breaks away from the walks stay")
+            for move in moves {
+                XCTAssertFalse(walkTimes.contains { abs($0.timeIntervalSince(move.fireAt)) < 30 * 60 },
+                               "\(move.identifier) collides with a walk (batched: \(batched))")
+            }
+        }
+    }
+
+    func testWalkIdentifiersAreKeyedBySlotNotTime() {
+        var moved = walkPrefs
+        moved.walkFirstHour = 15
+        // The first nudge already fired today; moving its time must not bring it back.
+        XCTAssertNil(todaysWalks(walks(preferences: moved, fired: [walkFirst]))[walkFirst])
+        var same = walkPrefs
+        same.walkSecondHour = 13
+        same.walkSecondMinute = 30
+        XCTAssertEqual(todaysWalks(walks(preferences: same)), [walkFirst: today(13, 30), walkSecond: today(13, 30)])
     }
 }

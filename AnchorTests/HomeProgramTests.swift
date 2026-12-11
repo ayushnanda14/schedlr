@@ -68,13 +68,28 @@ final class HomeProgramTests: XCTestCase {
         func hint(_ name: String, _ reps: [Int]) -> String? {
             HomeProgram.variationHint(name: name, on: .upperA, targetSets: 3, top: 15, lastReps: reps)
         }
-        XCTAssertEqual(hint("Push-up", [15, 15, 15]), "All sets at 15 — try decline push-ups next time.")
-        XCTAssertEqual(hint("Push-up", [16, 15, 15]), "All sets at 15 — try decline push-ups next time.")
+        XCTAssertEqual(hint("Push-up", [15, 15, 15]), "All sets at 15 — try decline push-up next time.")
+        XCTAssertEqual(hint("Push-up", [16, 15, 15]), "All sets at 15 — try decline push-up next time.")
+        XCTAssertEqual(
+            HomeProgram.variationHint(name: "Glute bridge", on: .lowerA, targetSets: 3, top: 20, lastReps: [20, 20, 20]),
+            "All sets at 20 — try glute bridge, one leg next time."
+        )
         XCTAssertNil(hint("Push-up", [15, 15, 14]), "One set short")
         XCTAssertNil(hint("Push-up", [15, 15]), "Too few sets")
         XCTAssertNil(hint("Push-up", []), "No last session")
         XCTAssertNil(hint("Archer push-up", [15, 15, 15]), "Last rung")
         XCTAssertNil(hint("Plank hold", [60, 60, 60]), "No ladder")
+    }
+
+    func testHistorySetsShowRepsOrSecondsAtHomeAndKgAtTheGym() {
+        func line(_ name: String, _ weight: Double, _ reps: Int) -> String {
+            WorkoutProgression.formattedHistorySet(
+                SetLog(exerciseName: name, weightKg: weight, reps: reps, setNumber: 1, session: nil), split: .upperA
+            )
+        }
+        XCTAssertEqual(line("Push-up", 0, 15), "15 reps")
+        XCTAssertEqual(line("Plank hold", 0, 45), "45 s")
+        XCTAssertEqual(line("Bench Press", 60, 8), "60 kg × 8")
     }
 
     // MARK: - Seed

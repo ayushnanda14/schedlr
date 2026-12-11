@@ -92,6 +92,14 @@ struct HistoryInsightQuery {
             guard sessions.count >= 2 else { return nil }
             let last = sessions[sessions.count - 1]
             let previous = sessions[sessions.count - 2]
+            // Home sets carry no weight: compare reps (or seconds for a hold), never "0 kg".
+            if last.weightKg == 0, previous.weightKg == 0 {
+                let isTimed = inRange.contains { $0.exerciseName == name && $0.isTimed }
+                return (last.date, HistoryWorkoutProgression(
+                    name: name,
+                    detail: "Last \(formatCount(last.reps, isTimed: isTimed)), \(repComparison(last.reps - previous.reps, isTimed: isTimed))."
+                ))
+            }
             let delta = last.weightKg - previous.weightKg
             let comparison: String
             if abs(delta) < 0.25 {
@@ -213,6 +221,18 @@ struct HistoryInsightQuery {
 
     private func formatLift(_ lift: (date: Date, weightKg: Double, reps: Int)) -> String {
         "\(formatKg(lift.weightKg)) × \(lift.reps)"
+    }
+
+    /// "15 reps", "1 rep", "45 s".
+    private func formatCount(_ value: Int, isTimed: Bool) -> String {
+        isTimed ? "\(value) s" : (value == 1 ? "1 rep" : "\(value) reps")
+    }
+
+    private func repComparison(_ delta: Int, isTimed: Bool) -> String {
+        if delta == 0 { return isTimed ? "same hold as the session before" : "same reps as the session before" }
+        if isTimed { return "\(abs(delta)) s \(delta > 0 ? "longer" : "shorter") than the session before" }
+        let count = abs(delta)
+        return "\(count) \(delta > 0 ? "more" : "fewer") \(count == 1 ? "rep" : "reps") than the session before"
     }
 
     private func formatKg(_ value: Double) -> String {
