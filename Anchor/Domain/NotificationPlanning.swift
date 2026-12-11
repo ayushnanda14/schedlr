@@ -162,7 +162,7 @@ struct NotificationPreferenceSnapshot: Equatable, Sendable {
     var wakeCheckDelayMinutes: Int = 10
     var sleepQuestionEnabled: Bool = true
     var followUpEnabled: Bool = true
-    /// PLAN-016 (schema V7): daily walk nudges. `stepCountEnabled` is not read yet.
+    /// PLAN-016 (schema V7): daily walk nudges. The scheduler reads `stepCountEnabled` and passes today's steps in.
     var walkEnabled: Bool = true
     var walkStepTarget: Int = 8000
     var walkFirstHour: Int = 13

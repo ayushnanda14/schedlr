@@ -80,8 +80,22 @@ extension TodayView {
         return WalkTodayRow(
             stepTarget: prefs.walkStepTarget,
             status: walkDays.first { $0.date == day }?.status,
+            steps: store.clock.calendar.isDate(day, inSameDayAs: store.clock.now) ? stepsToday : nil,
             onAnswer: { answerWalk($0, on: day) }
         )
+    }
+
+    /// Reads today's steps for the walk row; nil while walks or step counting are off.
+    func loadSteps() {
+        guard let prefs = notificationPrefs.first, prefs.walkEnabled, prefs.stepCountEnabled,
+              let counter = MotionStepCounter.system
+        else {
+            stepsToday = nil
+            return
+        }
+        let now = store.clock.now
+        let calendar = store.clock.calendar
+        Task { stepsToday = await counter.stepsToday(now: now, calendar: calendar) }
     }
 
     func answerWalk(_ status: WalkDayStatus, on day: Date) {

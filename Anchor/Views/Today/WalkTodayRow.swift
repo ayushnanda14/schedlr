@@ -1,14 +1,48 @@
 import SwiftUI
 
 /// Today's walk under "Also today" (PLAN-016, gallery screen 4): Done / Skip today until you
-/// answer, then the answer.
+/// answer, then the answer. With today's steps (PLAN-016 task 5) it shows them against the target.
 struct WalkTodayRow: View {
     let stepTarget: Int
     let status: WalkDayStatus?
+    /// Nil without step counting or Motion & Fitness: the row is as it was before steps.
+    var steps: Int?
     let onAnswer: (WalkDayStatus) -> Void
 
     var body: some View {
         let target = stepTarget.formatted()
+        if let steps, status != .skipped, steps >= stepTarget || status == nil {
+            stepsRow(steps)
+        } else {
+            answerRow(target)
+        }
+    }
+
+    /// "5,200 of 8,000 steps" with a progress line and the answers; at or over the target, done.
+    private func stepsRow(_ steps: Int) -> some View {
+        let reached = steps >= stepTarget
+        let text = reached
+            ? "Walk · \(steps.formatted()) steps — done for today"
+            : "Walk · \(steps.formatted()) of \(stepTarget.formatted()) steps"
+        let label = reached
+            ? "Walk, \(steps.formatted()) steps, done for today"
+            : "Walk, \(steps.formatted()) of \(stepTarget.formatted()) steps"
+        return VStack(alignment: .leading, spacing: AnchorSpacing.sm) {
+            VStack(alignment: .leading, spacing: AnchorSpacing.sm) {
+                title(text, isDone: reached)
+                AnchorProgressLine(value: Double(steps) / Double(max(1, stepTarget)))
+                    .padding(.leading, 24 + AnchorSpacing.md)
+            }
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(label)
+            .accessibilityIdentifier("today.walk")
+            if !reached { answerButtons }
+        }
+        .padding(.vertical, AnchorSpacing.md)
+    }
+
+    @ViewBuilder
+    private func answerRow(_ target: String) -> some View {
         switch status {
         case .done:
             title("Walk · done for today", isDone: true)
@@ -28,20 +62,24 @@ struct WalkTodayRow: View {
                     .accessibilityElement(children: .ignore)
                     .accessibilityLabel("Walk, aim for \(target) steps")
                     .accessibilityIdentifier("today.walk")
-                HStack(spacing: AnchorSpacing.sm) {
-                    Button("Done") { onAnswer(.done) }
-                        .buttonStyle(.anchorSecondary)
-                        .accessibilityLabel("Walk done")
-                        .accessibilityIdentifier("today.walk.done")
-                    Button("Skip today") { onAnswer(.skipped) }
-                        .buttonStyle(.anchorQuiet)
-                        .accessibilityLabel("Skip today's walk")
-                        .accessibilityIdentifier("today.walk.skip")
-                }
-                .padding(.leading, 24 + AnchorSpacing.md)
+                answerButtons
             }
             .padding(.vertical, AnchorSpacing.md)
         }
+    }
+
+    private var answerButtons: some View {
+        HStack(spacing: AnchorSpacing.sm) {
+            Button("Done") { onAnswer(.done) }
+                .buttonStyle(.anchorSecondary)
+                .accessibilityLabel("Walk done")
+                .accessibilityIdentifier("today.walk.done")
+            Button("Skip today") { onAnswer(.skipped) }
+                .buttonStyle(.anchorQuiet)
+                .accessibilityLabel("Skip today's walk")
+                .accessibilityIdentifier("today.walk.skip")
+        }
+        .padding(.leading, 24 + AnchorSpacing.md)
     }
 
     private func title(_ text: String, isDone: Bool, systemImage: String? = nil) -> some View {

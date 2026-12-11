@@ -9,6 +9,10 @@ struct NotificationSettingsView: View {
     @State private var status: NotificationStatus?
     @State private var alarmAuthorization: AlarmAuthorization = BriefingAlarmScheduler.systemClient?.authorization ?? .notDetermined
     @Query(filter: #Predicate<NotificationPreferences> { $0.isDeleted == false }) private var preferences: [NotificationPreferences]
+    /// "Count my steps" asks here first, then iOS asks for Motion & Fitness (PLAN-016 task 5).
+    @State private var showStepsExplainer = false
+    /// The phone can't count steps for Anchor: no pedometer, or Motion & Fitness is off.
+    @State private var stepsBlocked = false
 
     @Query(filter: #Predicate<SleepSchedule> { $0.isDeleted == false }, sort: \SleepSchedule.createdAt)
     private var sleepSchedules: [SleepSchedule]
@@ -40,6 +44,13 @@ struct NotificationSettingsView: View {
         .toolbarBackground(AnchorColor.background, for: .navigationBar)
         .onAppear {
             NotificationScheduler.ensurePreferences(in: modelContext)
+        }
+        .sheet(isPresented: $showStepsExplainer) {
+            StepCountExplainer(
+                onAllow: { Task { await allowStepCounting() } },
+                onNotNow: { showStepsExplainer = false }
+            )
+            .presentationDetents([.medium, .large])
         }
         .task { await loadStatus() }
         .onChange(of: scenePhase) { _, phase in
@@ -111,6 +122,22 @@ struct NotificationSettingsView: View {
     private func loadStatus() async {
         status = await NotificationScheduler.status(context: modelContext)
         alarmAuthorization = BriefingAlarmScheduler.systemClient?.authorization ?? .notDetermined
+        stepsBlocked = MotionStepCounter.system.map { !$0.canCount } ?? false
+        // Motion & Fitness turned off in iOS Settings since: step counting goes back off.
+        if stepsBlocked, let prefs, prefs.stepCountEnabled {
+            prefs.stepCountEnabled = false
+            save(prefs)
+        }
+    }
+
+    /// Allow on the explainer: the first query shows the iOS prompt. No steps, no step counting.
+    private func allowStepCounting() async {
+        showStepsExplainer = false
+        let steps = await MotionStepCounter.system?.stepsToday(now: Date(), calendar: .current)
+        stepsBlocked = steps == nil
+        guard let prefs else { return }
+        prefs.stepCountEnabled = steps != nil
+        save(prefs)
     }
 
     // MARK: - Morning briefing (PLAN-007)
@@ -272,7 +299,7 @@ struct NotificationSettingsView: View {
     // MARK: - Walks (PLAN-016)
 
     private func walksSection(_ prefs: NotificationPreferences) -> some View {
-        AnchorFormSection("Walks") {
+        AnchorFormSection("Walks", footer: prefs.walkEnabled ? stepsFootnote : nil) {
             Toggle("Walk reminders", isOn: boolBinding(\.walkEnabled, on: prefs))
                 .accessibilityIdentifier("notifications.walk.toggle")
             if prefs.walkEnabled {
@@ -296,8 +323,26 @@ struct NotificationSettingsView: View {
                     ),
                     displayedComponents: .hourAndMinute
                 )
+                Toggle("Count my steps", isOn: Binding(
+                    get: { prefs.stepCountEnabled },
+                    set: { value in
+                        if value {
+                            showStepsExplainer = true
+                        } else {
+                            prefs.stepCountEnabled = false
+                            save(prefs)
+                        }
+                    }
+                ))
+                .accessibilityIdentifier("notifications.walk.steps")
             }
         }
+    }
+
+    private var stepsFootnote: String {
+        stepsBlocked
+            ? "Turn on Motion & Fitness for Anchor in Settings to count steps."
+            : "Anchor reads today's step count from your iPhone's motion sensor. It stays on this phone."
     }
 
     private func boolBinding(
@@ -345,6 +390,43 @@ struct NotificationSettingsView: View {
             await NotificationScheduler.refresh(context: modelContext)
             await loadStatus()
         }
+    }
+}
+
+/// Before the iOS Motion & Fitness prompt (PLAN-016 gallery screen 7).
+private struct StepCountExplainer: View {
+    let onAllow: () -> Void
+    let onNotNow: () -> Void
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: AnchorSpacing.md) {
+                Image(systemName: "figure.walk")
+                    .font(.system(size: 28, weight: .light))
+                    .foregroundStyle(AnchorColor.accentStrong)
+                    .accessibilityHidden(true)
+                Text("Count your steps?")
+                    .font(AnchorFont.heading)
+                    .foregroundStyle(AnchorColor.textPrimary)
+                    .accessibilityAddTraits(.isHeader)
+                Text("Anchor can skip the evening nudge when you've already walked enough. Your steps stay on this phone.")
+                    .font(AnchorFont.body)
+                    .foregroundStyle(AnchorColor.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                VStack(spacing: AnchorSpacing.xs) {
+                    Button("Allow", action: onAllow)
+                        .buttonStyle(AnchorButtonStyle(kind: .primary, fullWidth: true))
+                        .accessibilityIdentifier("steps.allow")
+                    Button("Not now", action: onNotNow)
+                        .buttonStyle(.anchorQuiet)
+                        .accessibilityIdentifier("steps.notNow")
+                }
+                .frame(maxWidth: .infinity)
+                .padding(.top, AnchorSpacing.sm)
+            }
+            .padding(AnchorSpacing.xl)
+        }
+        .background(AnchorColor.surface)
     }
 }
 

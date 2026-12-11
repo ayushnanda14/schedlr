@@ -493,6 +493,66 @@ final class NotificationSchedulerTests: XCTestCase {
         XCTAssertFalse(center.pending.contains { $0.identifier.hasSuffix(".later") })
     }
 
+    // MARK: Steps (PLAN-016 task 5)
+
+    private func stepsPreferences(countSteps: Bool = true) throws {
+        try insertProfileWithWalksOnly()
+        let preferences = try XCTUnwrap(try context.fetch(FetchDescriptor<NotificationPreferences>()).first)
+        preferences.stepCountEnabled = countSteps
+        try context.save()
+    }
+
+    func testReachingTheStepTargetWritesTheDayDoneWithItsCountOnce() async throws {
+        try stepsPreferences()
+        let counter = FakeStepCounter(steps: 8200)
+        await NotificationScheduler.refresh(context: context, center: center, now: now, calendar: Self.calendar, stepCounter: counter)
+
+        XCTAssertEqual(counter.reads, 1)
+        XCTAssertEqual(try walkDays().map(\.status), [.done])
+        XCTAssertEqual(try walkDays().map(\.stepCount), [8200])
+        XCTAssertEqual(try walkDays().map(\.date), [walkDay])
+        XCTAssertFalse(center.pending.contains { $0.identifier.hasSuffix(".20260910") && $0.payload.kind == .walk })
+
+        counter.steps = 8900
+        await NotificationScheduler.refresh(context: context, center: center, now: now.addingTimeInterval(600), calendar: Self.calendar, stepCounter: counter)
+        XCTAssertEqual(try walkDays().count, 1)
+        XCTAssertEqual(try walkDays().map(\.stepCount), [8900])
+    }
+
+    func testUnderTheTargetStepsAreStoredOnlyOnAnAnsweredDay() async throws {
+        try stepsPreferences()
+        let counter = FakeStepCounter(steps: 5200)
+        await NotificationScheduler.refresh(context: context, center: center, now: now, calendar: Self.calendar, stepCounter: counter)
+        XCTAssertTrue(try walkDays().isEmpty)
+        let evening = try XCTUnwrap(center.pending.first { $0.identifier == "anchor.walk.1830.20260910" })
+        XCTAssertEqual(evening.title, "About 2,800 steps to go")
+
+        let store = LocalSwiftDataStore(context: context, clock: FixedAnchorClock(now: now, calendar: Self.calendar))
+        store.setWalk(.skipped, on: now)
+        await NotificationScheduler.refresh(context: context, center: center, now: now, calendar: Self.calendar, stepCounter: counter)
+        XCTAssertEqual(try walkDays().map(\.status), [.skipped])
+        XCTAssertEqual(try walkDays().map(\.stepCount), [5200])
+    }
+
+    func testStepCountingOffOrNoStepsKeepsTheNudgesAsTheyWere() async throws {
+        try stepsPreferences(countSteps: false)
+        let counter = FakeStepCounter(steps: 9000)
+        await NotificationScheduler.refresh(context: context, center: center, now: now, calendar: Self.calendar, stepCounter: counter)
+        XCTAssertEqual(counter.reads, 0)
+        XCTAssertTrue(try walkDays().isEmpty)
+        XCTAssertEqual(center.pending.first { $0.identifier == "anchor.walk.1830.20260910" }?.title, "Evening walk")
+
+        // On, but no steps (denied, no pedometer, or an error): as before.
+        let preferences = try XCTUnwrap(try context.fetch(FetchDescriptor<NotificationPreferences>()).first)
+        preferences.stepCountEnabled = true
+        try context.save()
+        counter.steps = nil
+        await NotificationScheduler.refresh(context: context, center: center, now: now, calendar: Self.calendar, stepCounter: counter)
+        XCTAssertEqual(counter.reads, 1)
+        XCTAssertTrue(try walkDays().isEmpty)
+        XCTAssertEqual(center.pending.first { $0.identifier == "anchor.walk.1830.20260910" }?.title, "Evening walk")
+    }
+
     func testGymSkipStopsTodaysGymReminder() async throws {
         try insertProfileAndPreferences(gymOnly: true)
         let exercise = try insertBlock("Gym", kind: .exercise, hour: 11)
@@ -953,5 +1013,22 @@ final class NotificationSchedulerTests: XCTestCase {
 
     private static func date(year: Int, month: Int, day: Int, hour: Int, minute: Int) -> Date {
         calendar.date(from: DateComponents(calendar: calendar, year: year, month: month, day: day, hour: hour, minute: minute))!
+    }
+}
+
+/// Today's steps, set by the test (PLAN-016 task 5). Counts reads.
+final class FakeStepCounter: StepCounting, @unchecked Sendable {
+    var steps: Int?
+    private(set) var reads = 0
+
+    init(steps: Int?) {
+        self.steps = steps
+    }
+
+    var canCount: Bool { steps != nil }
+
+    func stepsToday(now: Date, calendar: Calendar) async -> Int? {
+        reads += 1
+        return steps
     }
 }

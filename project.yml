@@ -50,6 +50,8 @@ targets:
         NSSupportsLiveActivities: true
         # Wake alarm for the morning briefing (PLAN-007 P5-B; text approved 2026-12-06).
         NSAlarmKitUsageDescription: "Anchor can wake you with an alarm for your morning briefing. You choose when; you can turn it off in Settings."
+        # Today's step count for walk nudges (PLAN-016 P16-B, approved 2026-12-11). CoreMotion only.
+        NSMotionUsageDescription: "Anchor reads today's step count so it can skip walk reminders once you've walked enough. Your steps stay on this phone."
         # Background app refresh reconciles reminders when the app isn't opened (PLAN-003 P1-A).
         UIBackgroundModes:
           - fetch

@@ -17,7 +17,7 @@ You train at home for now, with no equipment, and walk 7,000–10,000 steps a da
 - Switching back to Gym brings back the gym program and reminders. No sets, sessions or history are lost either way.
 - A daily walk target (default 8,000 steps; you can set 7,000–10,000) with two walk nudges: after lunch and early evening. Each nudge goes in free time only, never inside a planned block, quiet hours or wind-down. Actions: *Done*, *Later* (30 min), *Skip today*.
 - **If you allow Motion & Fitness** (option B below), Today shows today's step count. The evening nudge is skipped when you're already at the target and otherwise says how far you are ("About 3,000 steps to go — a 30-minute walk does it").
-- Everything stays on the phone. Step counts are read from the phone's motion chip and never stored beyond today's total.
+- Everything stays on the phone. Step counts are read from the phone's motion chip and never stored beyond today's total. (Task 5: CoreMotion only; the total goes on that day's `WalkDay.stepCount`, and only on a day you've answered or that reached the target.)
 
 ## Current state (evidence)
 

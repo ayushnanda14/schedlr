@@ -63,6 +63,7 @@ struct NotificationPlanner {
         walkAnsweredDays: Set<Date> = [],
         walkLaters: [String: Date] = [:],
         walkFired: Set<String> = [],
+        stepsToday: Int? = nil,
         limit: Int = NotificationPlanner.pendingCap
     ) -> [PlannedNotification] {
         guard preferences.anyEnabled else { return [] }
@@ -107,7 +108,7 @@ struct NotificationPlanner {
         if preferences.walkEnabled, !away {
             planned.append(contentsOf: walkNotifications(
                 now: now, preferences: preferences, blocks: blocks, answeredDays: walkAnsweredDays, laters: walkLaters,
-                fired: walkFired
+                fired: walkFired, stepsToday: stepsToday
             ))
         }
         // The briefing comes in every mode, Away included (PLAN-007 P5-F).
@@ -597,14 +598,18 @@ struct NotificationPlanner {
     /// Two nudges a day, after lunch and in the evening, in free time only. A day whose walk is
     /// done or skipped gets none. Later (a `.snoozed` row, read into `laters` by the original's
     /// identifier) brings that nudge back once, 30 minutes after the tap, under the same rules.
+    /// With today's steps known, today gets no nudge at or over the target, and the evening one
+    /// says how many steps are left. Other days don't have steps yet.
     private func walkNotifications(
         now: Date,
         preferences: NotificationPreferenceSnapshot,
         blocks: [TimelineBlockReminder],
         answeredDays: Set<Date>,
         laters: [String: Date],
-        fired: Set<String>
+        fired: Set<String>,
+        stepsToday: Int?
     ) -> [PlannedNotification] {
+        let today = calendar.startOfDay(for: now)
         let answered = Set(answeredDays.map { calendar.startOfDay(for: $0) })
         let occupied = blocks.filter(\.isOccupied)
         let target = preferences.walkStepTarget.formatted(.number.locale(calendar.locale ?? .current))
@@ -619,13 +624,22 @@ struct NotificationPlanner {
         }
         var planned: [PlannedNotification] = []
         for day in horizon(from: now, days: Self.horizonDays) where !answered.contains(day) {
-            for nudge in nudges {
+            let steps = day == today ? stepsToday : nil
+            if let steps, steps >= preferences.walkStepTarget { continue }
+            for (index, nudge) in nudges.enumerated() {
                 let id = identifier(kind: "walk", key: String(format: "%02d%02d", nudge.hour, nudge.minute), day: day)
+                var title = nudge.title
+                var body = nudge.body
+                if index == 1, let steps {
+                    let left = Self.walkStepsLeft(steps: steps, target: preferences.walkStepTarget)
+                    title = "About \(left.steps.formatted(.number.locale(calendar.locale ?? .current))) steps to go"
+                    body = "A \(left.minutes)-minute walk does it."
+                }
                 let item = PlannedNotification(
                     identifier: id,
                     kind: .walk,
-                    title: nudge.title,
-                    body: nudge.body,
+                    title: title,
+                    body: body,
                     reason: "Your daily walk, in free time.",
                     fireAt: day,
                     relatedRecordIDs: [],
@@ -655,6 +669,13 @@ struct NotificationPlanner {
             }
         }
         return planned
+    }
+
+    /// Steps under `target`, rounded up to the nearest 100, and the minutes of walking that covers
+    /// them: 100 steps a minute, rounded up to the nearest 5, at least 10.
+    static func walkStepsLeft(steps: Int, target: Int) -> (steps: Int, minutes: Int) {
+        let left = (max(0, target - steps) + 99) / 100 * 100
+        return (left, max(10, (left / 100 + 4) / 5 * 5))
     }
 
     /// `wanted`, or the end of the busy block it falls in (and of any block that follows on).

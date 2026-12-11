@@ -1,7 +1,7 @@
 import Foundation
 import SwiftData
 
-/// Reads and writes of `WalkDay` (PLAN-016): one row per day, done or skipped.
+/// Reads and writes of `WalkDay` (PLAN-016): one row per day, done or skipped, with its steps.
 extension LocalSwiftDataStore {
     /// The day's walk, if you've answered it.
     func walkDay(on date: Date) -> WalkDay? {
@@ -30,6 +30,24 @@ extension LocalSwiftDataStore {
         walk.markDeleted(at: clock.now)
         save()
         NotificationScheduler.refreshSoon(context: context)
+    }
+
+    /// Today's step total from the phone (PLAN-016). Kept on a day you've already answered;
+    /// reaching `target` marks an unanswered day done. No refresh here: the refresh calls this.
+    func recordSteps(_ steps: Int, on date: Date, target: Int) {
+        if let walk = walkDay(on: date) {
+            guard walk.stepCount != steps else { return }
+            walk.stepCount = steps
+            walk.markDirty(at: clock.now)
+        } else if steps >= target {
+            let walk = WalkDay(date: date, status: .done, stepCount: steps, calendar: clock.calendar)
+            walk.createdAt = clock.now
+            walk.updatedAt = clock.now
+            context.insert(walk)
+        } else {
+            return
+        }
+        save()
     }
 
     /// Days from `start` on whose walk is done or skipped: they get no more nudges.
