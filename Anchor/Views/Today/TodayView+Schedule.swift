@@ -143,6 +143,7 @@ extension TodayView {
                     }
                 }
                 .buttonStyle(.anchorQuiet)
+                .accessibilityHint(bedIsLastNight ? "Logs last night's bedtime" : "")
                 .accessibilityIdentifier("today.goingToBed")
             }
             .accessibilityIdentifier(identifier)
