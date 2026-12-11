@@ -33,6 +33,7 @@ extension TodayView {
                     actionTitle: "Set up my usual day"
                 ) { showUsualDay = true }
             }
+            .accessibilityElement(children: .contain)
             .accessibilityIdentifier("today.dayPlan.setUp")
         } else if let proposal = shownDayProposal(at: now) {
             dayCardContainer {
@@ -63,6 +64,7 @@ extension TodayView {
                     .foregroundStyle(AnchorColor.textSecondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
+            .accessibilityElement(children: .contain)
             .accessibilityIdentifier("today.dayPlan")
         }
     }
@@ -184,7 +186,8 @@ private struct DayPlanRow: View {
     var end: Date?
 
     var body: some View {
-        AnchorTimeBlockRow(time: Self.text(time), title: title, detail: detail, state: .upcoming)
+        // Wrapped, so this element replaces the row's own (time, title, detail, "Later").
+        HStack { AnchorTimeBlockRow(time: Self.text(time), title: title, detail: detail, state: .upcoming) }
             .accessibilityElement(children: .ignore)
             .accessibilityLabel([Self.text(time), title, end.map { "until \(Self.text($0))" }].compactMap { $0 }.joined(separator: ", "))
     }

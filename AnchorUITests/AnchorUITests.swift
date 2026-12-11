@@ -640,6 +640,49 @@ final class AnchorUITests: XCTestCase {
         XCTAssertEqual(toggle.value as? String, "0")
     }
 
+    // MARK: - Suggested day (PLAN-019 task 7)
+
+    func testSetUpMyUsualDayThenAcceptAndUndoTheSuggestedDay() {
+        let zone = Self.timeZoneWhereItIsNineAM()
+        app.terminate()
+        app.launchArguments = ["-ui-testing"]
+        app.launchEnvironment["TZ"] = zone
+        app.launch()
+        finishOnboardingIfShown()
+
+        let setUp = app.buttons["Set up my usual day"]
+        XCTAssertTrue(setUp.waitForExistence(timeout: 10), "Without a usual day, Today offers to set one up")
+        setUp.tap()
+        // The defaults (work Monday to Friday); make today a work day whatever the weekday.
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(identifier: zone)!
+        let today = app.buttons["usualDay.\(calendar.component(.weekday, from: Date()))"]
+        XCTAssertTrue(today.waitForExistence(timeout: 5), "My usual day lists the week")
+        today.tap()
+        let workDay = app.switches["usualDay.workDay"]
+        XCTAssertTrue(workDay.waitForExistence(timeout: 5))
+        if workDay.value as? String == "0" {
+            workDay.coordinate(withNormalizedOffset: CGVector(dx: 0.93, dy: 0.5)).tap()
+        }
+        app.navigationBars.buttons.element(boundBy: 0).tap()
+        app.buttons["usualDay.done"].tap()
+
+        let accept = app.buttons["today.dayPlan.accept"]
+        XCTAssertTrue(accept.waitForExistence(timeout: 5), "Today shows Your day, suggested")
+        XCTAssertTrue(app.staticTexts["Your day, suggested"].exists)
+        let work = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", ", Work, until ")).firstMatch
+        XCTAssertTrue(work.exists, "A row reads its time, title and end")
+        accept.tap()
+
+        XCTAssertTrue(accept.waitForNonExistence(timeout: 5), "Accepting hides the card")
+        XCTAssertFalse(app.staticTexts["Your day, suggested"].exists)
+        XCTAssertTrue(app.staticTexts["Work"].waitForExistence(timeout: 5), "Today lists Work")
+        XCTAssertTrue(app.staticTexts["Lunch"].exists, "Today lists Lunch")
+
+        app.buttons["Undo"].tap()
+        XCTAssertTrue(accept.waitForExistence(timeout: 5), "Undo brings the suggestion back")
+    }
+
     // MARK: - Helpers
 
     private func launchWithCurrentBlock() {
