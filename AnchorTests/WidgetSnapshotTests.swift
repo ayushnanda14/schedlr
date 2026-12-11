@@ -218,6 +218,17 @@ final class WidgetSnapshotTests: XCTestCase {
         XCTAssertNil(WidgetSnapshot.read(from: fileURL)?.current)
     }
 
+    func testWriterRewritesUnchangedContentOnALaterDay() throws {
+        context.insert(UserProfile())
+        var reloads = 0
+        let tuesday = calendar.date(byAdding: .day, value: 1, to: at(9))!
+
+        WidgetSnapshotWriter.write(store: store(at(9)), to: fileURL) { reloads += 1 }
+        WidgetSnapshotWriter.write(store: store(tuesday), to: fileURL) { reloads += 1 }
+        XCTAssertEqual(reloads, 2, "Same content, new day: generatedAt must move")
+        XCTAssertEqual(WidgetSnapshot.read(from: fileURL)?.generatedAt, tuesday)
+    }
+
     // MARK: - Helpers
 
     private func store(_ now: Date) -> LocalSwiftDataStore {

@@ -41,7 +41,7 @@ extension TodayView {
 
         let night = ProposalCoordinator(repository: store, clock: store.clock).tonight(now: now)
         // After midnight, before the usual wake, "tonight" is the night already under way.
-        let afterMidnight = store.usualNightDay(containing: now) < store.clock.calendar.startOfDay(for: now)
+        let afterMidnight = store.isAfterMidnightOfTonight(at: now)
         if night.windDownStart <= now || afterMidnight {
             VStack(alignment: .leading, spacing: AnchorSpacing.xs) {
                 AnchorSectionHeader(title: "Tonight")
