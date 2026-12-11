@@ -160,6 +160,7 @@
 		9D04FB133B6D0C47C31D25BB /* AnchorLog.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1124A9DE0F29462A3EDD874C /* AnchorLog.swift */; };
 		A0E101BA8C9178BB40EE3455 /* WalkTodayRow.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5368E17BE7869D60C1B87D51 /* WalkTodayRow.swift */; };
 		A18E228A8857BC25E18BD334 /* ProgressHomeView.swift in Sources */ = {isa = PBXBuildFile; fileRef = E82E706B1956E8E3AF80C53F /* ProgressHomeView.swift */; };
+		A2994EE0EF92487783BB5EF9 /* DayProposerTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 26E4581161D3AED169860123 /* DayProposerTests.swift */; };
 		A31D8083F65783CCF3F02EAE /* WidgetContent.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0A51CB602359ECA1E89B00F3 /* WidgetContent.swift */; };
 		A617CF692CDEB4AAA0DB7CB8 /* SkincareView.swift in Sources */ = {isa = PBXBuildFile; fileRef = D63EA1F3F3F83A3860628F72 /* SkincareView.swift */; };
 		A6CA6EB97AB4A9B91F8B8AE8 /* WidgetSnapshotWriter.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4AA4AB1AE6F7797C0D1E5D95 /* WidgetSnapshotWriter.swift */; };
@@ -242,6 +243,7 @@
 		F2910780C4CBB2C4A24E8DB4 /* DayLogicTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C609067E251E0A0DE5EA532F /* DayLogicTests.swift */; };
 		F3AE23A8CBA515EB0F4EBE65 /* UndoBanner.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0DDE8845D3EEB341C5669963 /* UndoBanner.swift */; };
 		F555A586575BD91A0DE56C67 /* DataStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 98EE2F7AB5E53B859DD1A23B /* DataStore.swift */; };
+		F7DB9E429FC6593D3ACD444E /* DayProposer.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7B32C5A016E80A307F52F33D /* DayProposer.swift */; };
 		F86F65B4076DE95C728311DE /* AnchorFont.swift in Sources */ = {isa = PBXBuildFile; fileRef = 70CEA33B7B50932EF722E9D5 /* AnchorFont.swift */; };
 		FD091FE323D9A0CE58F7D4FB /* WidgetSnapshotTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 42E24F34C5EB0E0386496C74 /* WidgetSnapshotTests.swift */; };
 		FE0817C58BB7A36DEA63C55C /* UndoAction.swift in Sources */ = {isa = PBXBuildFile; fileRef = 82A8EB8CCA0B5B9F854433BC /* UndoAction.swift */; };
@@ -324,6 +326,7 @@
 		222A66A42FC3D3EB69944685 /* GoalRepository.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GoalRepository.swift; sourceTree = "<group>"; };
 		234E7E429AE59E1BC01A4F3E /* AnchorSchemaV1.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AnchorSchemaV1.swift; sourceTree = "<group>"; };
 		25D27B23FC62681DF354A773 /* AnchorSchemaV3.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AnchorSchemaV3.swift; sourceTree = "<group>"; };
+		26E4581161D3AED169860123 /* DayProposerTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DayProposerTests.swift; sourceTree = "<group>"; };
 		2751577A2A234EC7090F2D58 /* RoutineRepository.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RoutineRepository.swift; sourceTree = "<group>"; };
 		27CCFC083B48ECC356452352 /* ActivityEventRepository.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ActivityEventRepository.swift; sourceTree = "<group>"; };
 		29AFDE45E4490197081F9820 /* HistoryComposer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HistoryComposer.swift; sourceTree = "<group>"; };
@@ -400,6 +403,7 @@
 		7631D83A1AA507F44B6CD077 /* DurationPicker.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DurationPicker.swift; sourceTree = "<group>"; };
 		789A179A9EB3FA9B38C45F1A /* UndoCoordinator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UndoCoordinator.swift; sourceTree = "<group>"; };
 		7A7F7C1512E432B71506DAE6 /* WalkDay.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WalkDay.swift; sourceTree = "<group>"; };
+		7B32C5A016E80A307F52F33D /* DayProposer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DayProposer.swift; sourceTree = "<group>"; };
 		7B4805705762364B0BAFCDC9 /* NotificationLedger.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NotificationLedger.swift; sourceTree = "<group>"; };
 		7E181F61DEE8EEE38736D19B /* TodayGrouping.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TodayGrouping.swift; sourceTree = "<group>"; };
 		7EB5D6F9BCED2FB609688144 /* PreviewContainer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PreviewContainer.swift; sourceTree = "<group>"; };
@@ -586,6 +590,7 @@
 				550D38F9942EF58565FAB52D /* ChecklistSettingsTests.swift */,
 				1F2EBF58502335D6E45880A8 /* CompletionUndoTests.swift */,
 				C609067E251E0A0DE5EA532F /* DayLogicTests.swift */,
+				26E4581161D3AED169860123 /* DayProposerTests.swift */,
 				C4CD4634AC6C2C545A8C37E2 /* ExecutionIntelligenceTests.swift */,
 				4F016B66B9A1D1FD3394FF7E /* FakeNotificationCenter.swift */,
 				5163829C0DEDEB1B8DBFD8DB /* GoalCoordinatorTests.swift */,
@@ -642,6 +647,7 @@
 				B6D78DD91695209F00898B14 /* BriefingAlarmPlanner.swift */,
 				547E71BED91A5AA942852EB7 /* CaptureDraft.swift */,
 				88A6D8D1247ED6DD8C1BC030 /* CaptureInterpreter.swift */,
+				7B32C5A016E80A307F52F33D /* DayProposer.swift */,
 				A14CDA1833EAF91791EC4A61 /* DurationFormatting.swift */,
 				6D18BD6AAAEA04811E13631D /* ExecutionObservations.swift */,
 				B4BF948E276CB0F687F64F8D /* GoalDomain.swift */,
@@ -1136,6 +1142,7 @@
 				29DDB131BA09C931BC7B973B /* ChecklistSettingsTests.swift in Sources */,
 				EB6512A0FD4A1FC626C1E153 /* CompletionUndoTests.swift in Sources */,
 				F2910780C4CBB2C4A24E8DB4 /* DayLogicTests.swift in Sources */,
+				A2994EE0EF92487783BB5EF9 /* DayProposerTests.swift in Sources */,
 				357B34A35A1DB3036CA9B769 /* ExecutionIntelligenceTests.swift in Sources */,
 				2DE9CFFE04C4C9CE05B19616 /* FakeNotificationCenter.swift in Sources */,
 				CE926BE0C024106CEDF786DF /* GoalCoordinatorTests.swift in Sources */,
@@ -1223,6 +1230,7 @@
 				F555A586575BD91A0DE56C67 /* DataStore.swift in Sources */,
 				20967F6E84DF57B14E97A467 /* DayException.swift in Sources */,
 				19C55BCE7A0B46B39A47DA9F /* DayPlanGallery.swift in Sources */,
+				F7DB9E429FC6593D3ACD444E /* DayProposer.swift in Sources */,
 				3E4D9CAB8A09AEE627D59E05 /* DayScopedFlag.swift in Sources */,
 				2E3E28D4B0A28D1AC68CF2FA /* DeepLinkInbox.swift in Sources */,
 				01F5F34AD582CAB51A2971B4 /* DurationFormatting.swift in Sources */,
