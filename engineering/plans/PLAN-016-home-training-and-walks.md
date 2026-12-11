@@ -1,6 +1,6 @@
 # PLAN-016: Home training and daily walks
 
-- **Status:** Approved 2026-12-11; in progress
+- **Status:** Implemented on branch `plan-016-home-training-and-walks`, not merged; device check pending (you)
 - **Created:** 2026-12-11
 - **Approved:** 2026-12-11, by you: "Approve as recommended". P16-A option 1 (Where I train), P16-B option B (walk nudges + step count, Motion & Fitness permission), P16-C schema V7, P16-D defaults (8,000; 13:30 and 18:30), P16-E program gallery before building. Gallery approved 2026-12-11: "Yes, build it".
 - **Related:** [Roadmap 2](ROADMAP-2-assistant-and-mom.md) phase E, plus walks (new); PLAN-006 (workout as a fitness goal); PLAN-003 (reminders, actions); ADR-001 (schema V7); PLAN-018 (in progress on its own branch).
@@ -95,4 +95,4 @@ You train at home for now, with no equipment, and walk 7,000–10,000 steps a da
 
 ## Outcome
 
-_(filled in when done)_
+Implemented 2026-12-11 as approved, in six reviewed steps plus one final-review fix wave. Full suite at `217022f`: 571 unit and 24 UI tests green on iPhone 17. Change record: [2026-12-11](../changes/2026-12-11-home-training-and-walks.md). Still open: your device check (steps vs Health, a day of walk nudges, Gym ↔ Home).
