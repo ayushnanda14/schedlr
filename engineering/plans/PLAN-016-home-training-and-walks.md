@@ -1,8 +1,8 @@
 # PLAN-016: Home training and daily walks
 
-- **Status:** Draft
+- **Status:** Approved 2026-12-11; in progress
 - **Created:** 2026-12-11
-- **Approved:** _(empty until you approve)_
+- **Approved:** 2026-12-11, by you: "Approve as recommended". P16-A option 1 (Where I train), P16-B option B (walk nudges + step count, Motion & Fitness permission), P16-C schema V7, P16-D defaults (8,000; 13:30 and 18:30), P16-E program gallery before building.
 - **Related:** [Roadmap 2](ROADMAP-2-assistant-and-mom.md) phase E, plus walks (new); PLAN-006 (workout as a fitness goal); PLAN-003 (reminders, actions); ADR-001 (schema V7); PLAN-018 (in progress on its own branch).
 
 ## Goal
