@@ -41,6 +41,8 @@ final class UndoCoordinator {
             GoalCoordinator(store: store).undo(createdBlockIDs: ids)
         case .autoEndedStatus(let id):
             store.keepAutoEndedStatus(id: id)
+        case .walk(let day):
+            store.clearWalk(on: day)
         }
         self.token = nil
     }

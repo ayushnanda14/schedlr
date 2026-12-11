@@ -95,6 +95,7 @@ final class NotificationPlannerTests: XCTestCase {
         preferences.gymEnabled = false
         preferences.movementEnabled = false
         preferences.bedtimeEnabled = false
+        preferences.walkEnabled = false
         let planned = planner.plan(
             now: now,
             mode: .livingAlone,
@@ -133,6 +134,7 @@ final class NotificationPlannerTests: XCTestCase {
         XCTAssertEqual(newYork.component(.hour, from: gym?.fireAt ?? localNow), 7)
     }
 
+    /// Movement breaks and walk nudges (PLAN-016) are the low-priority kinds.
     func testCapDropsMovementFirst() {
         var preferences = NotificationPreferenceSnapshot.default
         preferences.batchLowPriority = false
@@ -144,7 +146,7 @@ final class NotificationPlannerTests: XCTestCase {
             gymDays: [GymReminderDay(weekday: 2, title: "Upper A", isRest: false)],
             tasks: [dueTask(title: "Laundry")]
         )
-        let nonMovement = full.filter { $0.kind != .movement }.count
+        let nonMovement = full.filter { $0.kind != .movement && $0.kind != .walk }.count
         let capped = planner.plan(
             now: now,
             mode: .normal,
@@ -156,7 +158,7 @@ final class NotificationPlannerTests: XCTestCase {
         )
         XCTAssertGreaterThan(full.count, nonMovement)
         XCTAssertEqual(capped.count, nonMovement)
-        XCTAssertFalse(capped.contains { $0.kind == .movement })
+        XCTAssertFalse(capped.contains { $0.kind == .movement || $0.kind == .walk })
         XCTAssertTrue(capped.contains { $0.kind == .periodicTask })
         XCTAssertTrue(capped.contains { $0.kind == .bedtime })
         XCTAssertTrue(capped.contains { $0.kind == .gym })
@@ -181,6 +183,7 @@ final class NotificationPlannerTests: XCTestCase {
         batched.gymEnabled = false
         batched.bedtimeEnabled = false
         batched.periodicTasksEnabled = false
+        batched.walkEnabled = false
         batched.batchLowPriority = true
         var hourly = batched
         hourly.batchLowPriority = false
@@ -502,6 +505,7 @@ final class NotificationPlannerTests: XCTestCase {
         preferences.movementEnabled = false
         preferences.bedtimeEnabled = false
         preferences.periodicTasksEnabled = false
+        preferences.walkEnabled = false
         preferences[keyPath: keyPath] = true
         return preferences
     }
@@ -667,5 +671,161 @@ extension NotificationPlannerTests {
         // Quiet hours (22:00 to 06:00) don't move an early morning.
         let early = MorningFollowUp(day: at(0, 0), alarmAt: at(5, 0), moreTimes: 0, wakeAnsweredAt: nil, bedLogged: false)
         XCTAssertEqual(followUps([early]).first { $0.kind == .wakeCheck }?.fireAt, at(5, 10))
+    }
+}
+
+// MARK: - Walk nudges (PLAN-016)
+
+extension NotificationPlannerTests {
+    private var walkPrefs: NotificationPreferenceSnapshot { only(\.walkEnabled) }
+    private var walkFirst: String { "anchor.walk.1330.20260910" }
+    private var walkSecond: String { "anchor.walk.1830.20260910" }
+
+    private func walks(
+        preferences: NotificationPreferenceSnapshot? = nil,
+        blocks: [TimelineBlockReminder] = [],
+        answered: Set<Date> = [],
+        laters: [String: Date] = [:],
+        fired: Set<String> = [],
+        mode: AppMode = .normal,
+        now: Date? = nil
+    ) -> [PlannedNotification] {
+        planner.plan(
+            now: now ?? self.now, mode: mode, lateNight: false, preferences: preferences ?? walkPrefs,
+            gymDays: [], tasks: [], blocks: blocks, walkAnsweredDays: answered, walkLaters: laters, walkFired: fired
+        ).filter { $0.kind == .walk }
+    }
+
+    /// Today's walk nudges, by identifier.
+    private func todaysWalks(_ planned: [PlannedNotification]) -> [String: Date] {
+        Dictionary(uniqueKeysWithValues: planned.filter { $0.identifier.contains(".20260910") }.map { ($0.identifier, $0.fireAt) })
+    }
+
+    private func busy(_ startHour: Int, _ startMinute: Int, _ endHour: Int, _ endMinute: Int) -> TimelineBlockReminder {
+        TimelineBlockReminder(
+            id: UUID(), title: "Busy",
+            startAt: today(startHour, startMinute), endAt: today(endHour, endMinute),
+            role: .busy, isDone: false
+        )
+    }
+
+    private func today(_ hour: Int, _ minute: Int) -> Date {
+        date(year: 2026, month: 9, day: 10, hour: hour, minute: minute)
+    }
+
+    func testAFreeDayGetsTwoWalkNudgesWithTheirCopyAndActions() throws {
+        let planned = walks()
+        XCTAssertEqual(todaysWalks(planned), [walkFirst: today(13, 30), walkSecond: today(18, 30)])
+        XCTAssertEqual(planned.count, 2 * NotificationPlanner.horizonDays)
+        let first = try XCTUnwrap(planned.first { $0.identifier == walkFirst })
+        XCTAssertEqual(first.title, "Time for a walk")
+        XCTAssertEqual(first.body, "A 20-minute walk now covers a good part of today's 8,000 steps.")
+        XCTAssertEqual(first.actions, [.done, .later, .skipToday])
+        XCTAssertEqual(first.categoryID, .walk)
+        XCTAssertEqual(first.threadIdentifier, "walk")
+        let second = try XCTUnwrap(planned.first { $0.identifier == walkSecond })
+        XCTAssertEqual(second.title, "Evening walk")
+        XCTAssertEqual(second.body, "A 30-minute walk before wind-down gets you most of the way to 8,000 steps.")
+    }
+
+    func testAWalkNudgeInsideABusyBlockMovesToItsEnd() {
+        XCTAssertEqual(todaysWalks(walks(blocks: [busy(13, 0, 14, 0)]))[walkFirst], today(14, 0))
+        // Back-to-back blocks: it moves past both, and exactly 90 minutes late is still allowed.
+        XCTAssertEqual(todaysWalks(walks(blocks: [busy(13, 0, 14, 0), busy(14, 0, 15, 0)]))[walkFirst], today(15, 0))
+        // Buffers aren't busy.
+        var buffer = busy(13, 0, 14, 0)
+        buffer.role = .buffer
+        XCTAssertEqual(todaysWalks(walks(blocks: [buffer]))[walkFirst], today(13, 30))
+    }
+
+    func testAWalkNudgeMovedMoreThan90MinutesIsDropped() {
+        let planned = todaysWalks(walks(blocks: [busy(13, 0, 15, 1)]))
+        XCTAssertNil(planned[walkFirst])
+        XCTAssertEqual(planned[walkSecond], today(18, 30))
+    }
+
+    func testAWalkNudgeNeverLandsInQuietHours() {
+        var prefs = walkPrefs
+        prefs.quietHoursStartHour = 18
+        XCTAssertNil(todaysWalks(walks(preferences: prefs))[walkSecond])
+        prefs.quietHoursStartHour = 19
+        XCTAssertEqual(todaysWalks(walks(preferences: prefs))[walkSecond], today(18, 30))
+        XCTAssertNil(todaysWalks(walks(preferences: prefs, blocks: [busy(18, 0, 19, 0)]))[walkSecond])
+    }
+
+    func testAWalkNudgeAtOrAfterWindDownIsDropped() {
+        var prefs = walkPrefs
+        prefs.bedtimeHour = 19
+        prefs.bedtimeMinute = 0
+        XCTAssertEqual(todaysWalks(walks(preferences: prefs))[walkSecond], today(18, 30))
+        XCTAssertNil(todaysWalks(walks(preferences: prefs, blocks: [busy(18, 0, 19, 0)]))[walkSecond])
+        prefs.bedtimeHour = 18
+        XCTAssertNil(todaysWalks(walks(preferences: prefs))[walkSecond])
+        // A wind-down after midnight leaves the evening alone.
+        prefs.bedtimeHour = 0
+        prefs.bedtimeMinute = 30
+        prefs.quietHoursEnabled = false
+        XCTAssertEqual(todaysWalks(walks(preferences: prefs))[walkSecond], today(18, 30))
+    }
+
+    func testADoneOrSkippedDayGetsNoMoreWalkNudges() {
+        let planned = walks(answered: [today(15, 0)])
+        XCTAssertTrue(todaysWalks(planned).isEmpty)
+        XCTAssertTrue(planned.contains { $0.identifier == "anchor.walk.1330.20260911" })
+    }
+
+    func testLaterBringsTheNudgeBackOnceIn30MinutesOfFreeTime() throws {
+        let tapped = today(13, 35)
+        let planned = walks(laters: [walkFirst: tapped], now: today(13, 36))
+        let again = try XCTUnwrap(planned.first { $0.identifier == walkFirst + ".later" })
+        XCTAssertEqual(again.fireAt, today(14, 5))
+        XCTAssertEqual(again.actions, [.done, .skipToday])
+        XCTAssertEqual(again.categoryID, .walkAgain)
+        XCTAssertEqual(again.title, "Time for a walk")
+        XCTAssertFalse(planned.contains { $0.identifier == walkFirst })
+        // The same free-time rule applies, and an answered day gets nothing.
+        let moved = walks(blocks: [busy(14, 0, 14, 30)], laters: [walkFirst: tapped], now: today(13, 36))
+        XCTAssertEqual(moved.first { $0.identifier == walkFirst + ".later" }?.fireAt, today(14, 30))
+        XCTAssertTrue(todaysWalks(walks(answered: [tapped], laters: [walkFirst: tapped], now: today(13, 36))).isEmpty)
+        XCTAssertTrue(planner.isPlannerOwned(walkFirst + ".later"))
+    }
+
+    /// Fix 1: wind-down is the nudge's own night, so a Later after midnight can't slip past it.
+    func testALaterPastMidnightIsPastThatNightsWindDown() {
+        let night = date(year: 2026, month: 9, day: 11, hour: 0, minute: 0)
+        var prefs = walkPrefs
+        prefs.quietHoursEnabled = false
+        let late = walks(preferences: prefs, laters: [walkSecond: today(23, 50)], now: today(23, 51))
+        XCTAssertFalse(late.contains { $0.identifier == walkSecond + ".later" })
+        prefs.bedtimeHour = 0
+        prefs.bedtimeMinute = 30
+        let tapped = night.addingTimeInterval(15 * 60)
+        let afterWindDown = walks(preferences: prefs, laters: [walkSecond: tapped], now: tapped.addingTimeInterval(60))
+        XCTAssertFalse(afterWindDown.contains { $0.identifier == walkSecond + ".later" }, "00:45 is past the 00:30 wind-down")
+        // With no sleep plan the bedtime fields are bedtime: the nudge stops the lead time before it.
+        var bedtime = walkPrefs
+        bedtime.bedtimeHour = 19
+        bedtime.bedtimeMinute = 0
+        bedtime.walkWindDownLeadMinutes = 45
+        XCTAssertNil(todaysWalks(walks(preferences: bedtime))[walkSecond])
+    }
+
+    /// Fix 2: a nudge that already fired, or got a Later, isn't posted again.
+    func testANudgeThatFiredOrGotALaterIsNotPostedAgain() {
+        let block = busy(13, 0, 14, 0)
+        let at1340 = today(13, 40)
+        // Moved past a block and still waiting: stays planned.
+        XCTAssertEqual(todaysWalks(walks(blocks: [block], now: at1340))[walkFirst], today(14, 0))
+        // Fired at 13:30, then a block was added over it: not again.
+        XCTAssertNil(todaysWalks(walks(blocks: [block], fired: [walkFirst], now: at1340))[walkFirst])
+        // Later tapped: only the re-post.
+        let planned = todaysWalks(walks(blocks: [block], laters: [walkFirst: today(13, 35)], now: at1340))
+        XCTAssertNil(planned[walkFirst])
+        XCTAssertEqual(planned[walkFirst + ".later"], today(14, 5))
+    }
+
+    func testNoWalkNudgesWhenSwitchedOffOrAway() {
+        XCTAssertTrue(walks(preferences: only(\.bedtimeEnabled)).isEmpty)
+        XCTAssertTrue(walks(mode: .away).isEmpty)
     }
 }

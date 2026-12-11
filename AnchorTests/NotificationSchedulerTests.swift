@@ -431,6 +431,66 @@ final class NotificationSchedulerTests: XCTestCase {
         XCTAssertEqual(byID["anchor.actionable"], ["anchor.done", "anchor.snooze", "anchor.view"])
         XCTAssertEqual(byID["anchor.wakecheck"], ["anchor.up", "anchor.more10"])
         XCTAssertEqual(byID["anchor.sleepcheck"], ["anchor.slept.ontime", "anchor.slept.late", "anchor.slept.at"])
+        XCTAssertEqual(byID["anchor.walk"], ["anchor.done", "anchor.later", "anchor.skiptoday"])
+        XCTAssertEqual(byID["anchor.walk.again"], ["anchor.done", "anchor.skiptoday"])
+    }
+
+    // MARK: - Walks (PLAN-016)
+
+    private var walkDay: Date { Self.date(year: 2026, month: 9, day: 10, hour: 0, minute: 0) }
+
+    private func walkNudge(_ identifier: String, at hour: Int, _ minute: Int) async throws -> DeliveredNotification {
+        try insertProfileWithWalksOnly()
+        await NotificationScheduler.refresh(context: context, center: center, now: now, calendar: Self.calendar)
+        XCTAssertNotNil(center.pending.first { $0.identifier == "anchor.walk.1830.20260910" })
+        return try XCTUnwrap(center.deliver(identifier, at: Self.date(year: 2026, month: 9, day: 10, hour: hour, minute: minute)))
+    }
+
+    private func walkDays() throws -> [WalkDay] {
+        try context.fetch(FetchDescriptor<WalkDay>(predicate: #Predicate { $0.isDeleted == false }))
+    }
+
+    func testWalkDoneWritesTheDayAndDropsTheEveningNudge() async throws {
+        let nudge = try await walkNudge("anchor.walk.1330.20260910", at: 13, 30)
+        let after = Self.date(year: 2026, month: 9, day: 10, hour: 13, minute: 31)
+        let result = await NotificationCenterBridge(context: context, center: center)
+            .handle(actionIdentifier: NotificationActionID.done.rawValue, delivered: nudge, now: after, calendar: Self.calendar)
+
+        XCTAssertEqual(result, .completed(title: nudge.title))
+        XCTAssertEqual(try walkDays().map(\.date), [walkDay])
+        XCTAssertEqual(try walkDays().map(\.status), [.done])
+        XCTAssertFalse(center.pending.contains { $0.identifier.hasSuffix(".20260910") && $0.payload.kind == .walk })
+        XCTAssertTrue(center.pending.contains { $0.identifier == "anchor.walk.1330.20260911" })
+    }
+
+    func testWalkSkipTodayWritesASkippedDay() async throws {
+        let nudge = try await walkNudge("anchor.walk.1330.20260910", at: 13, 30)
+        let after = Self.date(year: 2026, month: 9, day: 10, hour: 13, minute: 31)
+        let result = await NotificationCenterBridge(context: context, center: center)
+            .handle(actionIdentifier: NotificationActionID.skipToday.rawValue, delivered: nudge, now: after, calendar: Self.calendar)
+
+        XCTAssertEqual(result, .skipped)
+        XCTAssertEqual(try walkDays().map(\.status), [.skipped])
+        XCTAssertEqual(try walkDays().map(\.date), [walkDay])
+        XCTAssertFalse(center.pending.contains { $0.identifier == "anchor.walk.1830.20260910" })
+    }
+
+    func testWalkLaterRepostsOnceIn30Minutes() async throws {
+        let nudge = try await walkNudge("anchor.walk.1330.20260910", at: 13, 30)
+        let after = Self.date(year: 2026, month: 9, day: 10, hour: 13, minute: 31)
+        let bridge = NotificationCenterBridge(context: context, center: center)
+        _ = await bridge.handle(actionIdentifier: NotificationActionID.later.rawValue, delivered: nudge, now: after, calendar: Self.calendar)
+
+        let again = try XCTUnwrap(center.pending.first { $0.identifier == "anchor.walk.1330.20260910.later" })
+        XCTAssertEqual(again.fireAt, Self.date(year: 2026, month: 9, day: 10, hour: 14, minute: 1))
+        XCTAssertEqual(again.payload.categoryID, NotificationCategoryID.walkAgain.rawValue)
+        XCTAssertTrue(try walkDays().isEmpty)
+
+        // Later on the nudge it brought back (only possible from an older category) doesn't repeat it.
+        let repost = try XCTUnwrap(center.deliver(again.identifier, at: again.fireAt ?? after))
+        let later = Self.date(year: 2026, month: 9, day: 10, hour: 14, minute: 2)
+        _ = await bridge.handle(actionIdentifier: NotificationActionID.later.rawValue, delivered: repost, now: later, calendar: Self.calendar)
+        XCTAssertFalse(center.pending.contains { $0.identifier.hasSuffix(".later") })
     }
 
     func testGymSkipStopsTodaysGymReminder() async throws {
@@ -850,7 +910,16 @@ final class NotificationSchedulerTests: XCTestCase {
         preferences.movementEnabled = !(gymOnly || tasksOnly)
         preferences.bedtimeEnabled = !(gymOnly || tasksOnly)
         preferences.briefingEnabled = !(gymOnly || tasksOnly)
+        preferences.walkEnabled = !(gymOnly || tasksOnly)
         context.insert(preferences)
+        try context.save()
+    }
+
+    private func insertProfileWithWalksOnly() throws {
+        try insertProfileAndPreferences(gymOnly: true)
+        let preferences = try XCTUnwrap(try context.fetch(FetchDescriptor<NotificationPreferences>()).first)
+        preferences.gymEnabled = false
+        preferences.walkEnabled = true
         try context.save()
     }
 

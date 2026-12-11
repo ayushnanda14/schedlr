@@ -59,6 +59,8 @@ struct TodayView: View {
     @AppStorage("goalOffer.dismissed") var dismissedGoalOffers = ""
     @Environment(DeepLinkInbox.self) var deepLinks: DeepLinkInbox?
     @Query(filter: #Predicate<NotificationPreferences> { $0.isDeleted == false }) var notificationPrefs: [NotificationPreferences]
+    /// Drives the walk row (PLAN-016); writes go through `WalkRepository`.
+    @Query(filter: #Predicate<WalkDay> { $0.isDeleted == false }) var walkDays: [WalkDay]
     /// The day you tapped Done on the Morning section (PLAN-007 P5-D), `yyyy-MM-dd`.
     @AppStorage("briefing.doneDay") var briefingDoneDay = ""
     /// UI tests keep Done in memory so they never write the marker into the app's real defaults.
@@ -116,7 +118,8 @@ struct TodayView: View {
                                 },
                                 onMarkTask: { task in
                                     completePeriodicTask(task)
-                                }
+                                },
+                                walk: walkRow(on: timeline.date)
                             )
                         } else {
                             ContentUnavailableView(

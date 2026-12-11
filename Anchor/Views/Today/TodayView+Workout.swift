@@ -73,6 +73,26 @@ extension TodayView {
         }
     }
 
+    /// Today's walk row, while walk nudges are on (PLAN-016).
+    func walkRow(on date: Date) -> WalkTodayRow? {
+        guard let prefs = notificationPrefs.first, prefs.walkEnabled else { return nil }
+        let day = store.clock.calendar.startOfDay(for: date)
+        return WalkTodayRow(
+            stepTarget: prefs.walkStepTarget,
+            status: walkDays.first { $0.date == day }?.status,
+            onAnswer: { answerWalk($0, on: day) }
+        )
+    }
+
+    func answerWalk(_ status: WalkDayStatus, on day: Date) {
+        store.setWalk(status, on: day)
+        captureNotice = nil
+        undoCoordinator.register(UndoToken(
+            message: status == .done ? "Marked walk done" : "Skipped today's walk",
+            kind: .walk(day)
+        ))
+    }
+
     func completePeriodicTask(_ task: PeriodicTask) {
         let result = store.logPeriodicTaskCompletion(taskID: task.id)
         captureNotice = nil
