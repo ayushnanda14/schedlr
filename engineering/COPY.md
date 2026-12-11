@@ -45,6 +45,14 @@ Anchor sounds like someone who lives with you and is on your side: warm, direct,
 | Settings, checklist link summary (PLAN-019) | — | Checklist items · 8 of 10 on |
 | Settings → Checklist, the gym item at home (PLAN-019) | — | Shows as Workout at home |
 | Today, the gym item at home (PLAN-019) | Gym session | Workout · Ticked when you log a workout |
+| Workout reminder at home (PLAN-019) | **Home workout · Upper A** · It's on your plan. | **Workout time** · Log what you did today — tick or type it. · *Log workout* |
+| Today, workout at home (PLAN-019) | Home workout · Upper A, and the day's exercises | Log workout |
+| Workout log (PLAN-019) | — | Log today's workout · Same as last time · Something else · Save |
+| Workout log, a remembered exercise (PLAN-019) | — | Squats · 3 × 12 *(VoiceOver: "Squats, 3 sets of 12, same as last time")* |
+| Workout log, as you type (PLAN-019) | — | Squats · 3 sets × 12 reps |
+| Workout log, not understood (PLAN-019) | — | Couldn't read “some cardio” — try “20 min cardio” or “3 sets of 12 squats” |
+| Undo banner, workout log (PLAN-019) | — | Logged Squats, Plank |
+| Morning briefing, workout at home (PLAN-019) | Home workout · Upper A (short: Home: Upper A) | Home workout · Today is a workout day. |
 | Empty-plan error | No free time today or tomorrow for the rest of Review. | No room left today or tomorrow for the rest of Review. |
 
 Wording only: no proposed line needs data Anchor doesn't already have at that point.

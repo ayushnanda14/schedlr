@@ -128,7 +128,7 @@ The full list of fields with their types and defaults is in the source. This tab
   - 7 GymScheduleDays
   - 3 PeriodicTasks
   - 10 DailyChecklistItems
-- **Home program (PLAN-016):** `seedHomeProgramIfNeeded` inserts the 20 `HomeProgram` exercises (`place = .home`) when no home `Exercise` exists, deleted rows included, so it runs once on new and existing stores and never touches gym exercises.
+- **Home program (PLAN-016, retired by PLAN-019 task 6):** stores that ran PLAN-016 keep its 20 home `Exercise` rows; nothing deletes them and they show only once logged. No home exercises are seeded any more; home exercises are created when you log a new name (`logHomeWorkout`, split `.rest`).
 - **Every launch** it:
   - ensures the `NotificationPreferences` and `SuggestionPreferences` rows exist
   - runs `backfillPhase5`, which makes record IDs unique and creates completion events from legacy `lastCompletedDate` values
