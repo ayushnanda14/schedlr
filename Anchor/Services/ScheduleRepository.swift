@@ -301,7 +301,8 @@ extension LocalSwiftDataStore: ScheduleRepository {
         let beforeEnd = block.endAt
         block.startAt = startAt
         block.endAt = endAt
-        if let provenance {
+        // A suggested day's block stays one through moves, so its follow-up doesn't come back.
+        if let provenance, block.provenance != .routine {
             block.provenance = provenance
         }
         block.updatedAt = clock.now

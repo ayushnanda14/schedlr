@@ -230,6 +230,29 @@ final class DayPlanCoordinatorTests: XCTestCase {
         XCTAssertTrue(proposal.changes.contains { $0.id == workout.id }, "\(proposal.reason)")
     }
 
+    func testRoutineBlocksStayRoutineThroughAMovePlanItAndAreNeverIgnored() throws {
+        UsualDay.ensure(in: context)
+        let morning = store(at(9))
+        _ = try DayPlanCoordinator(store: morning).accept(try XCTUnwrap(DayPlanCoordinator(store: morning).proposal(now: at(9))).rows, now: at(9))
+        let lunch = try XCTUnwrap(morning.fetchTimeBlocks(overlapping: today).first { $0.activityID.flatMap { morning.activity(id: $0) }?.title == "Lunch" })
+
+        // A replan move (applied with .acceptedProposal) keeps it routine.
+        try morning.updateTimeBlock(lunch, startAt: at(14), endAt: at(14, 30), reason: "Moved", provenance: .acceptedProposal)
+        XCTAssertEqual(lunch.provenance, .routine)
+
+        // Done for now → Plan it on Lunch.
+        let noon = store(at(14, 10))
+        let item = TodayTimelineItem(id: lunch.id, title: "Lunch", detail: "", startAt: lunch.startAt, endAt: lunch.endAt,
+                                     kind: .taskBlock, isLocked: false, timeBlockID: lunch.id, activityID: lunch.activityID)
+        XCTAssertNotNil(try NowActions(store: noon).scheduleRest(of: item, minutes: 15))
+
+        // Its delivered, unticked reminder isn't counted.
+        context.insert(NotificationEvent(requestIdentifier: "anchor.block.\(lunch.id)", kind: .timeBlock, title: "Lunch", body: "",
+                                         plannedFireAt: at(14), relatedRecordID: lunch.id, outcome: .delivered, createdAt: at(14)))
+        try context.save()
+        XCTAssertTrue(store(at(16)).executionFacts(now: at(16)).reminders.filter { $0.kind == .timeBlock }.isEmpty)
+    }
+
     func testBriefingLineRespectsNotToday() throws {
         UsualDay.ensure(in: context)
         let store = store(at(7))

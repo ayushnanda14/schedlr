@@ -103,6 +103,8 @@ struct NowActions {
             activityID: block.activityID,
             planTaskID: block.planTaskID,
             isLocked: false,
+            // A suggested day's meal or workout validates as a routine task with its activity.
+            provenance: block.provenance == .routine ? .routine : .manual,
             // The rest of a goal session is still that goal's work, on the same topic (PLAN-006).
             goalID: block.goalID,
             goalTopicID: block.goalTopicID,
