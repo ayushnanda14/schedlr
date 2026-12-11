@@ -39,14 +39,19 @@ struct WidgetSnapshot: Codable, Equatable, Sendable {
     var next: Item?
     var status: Status?
     var goals: [Goal]
+    /// Today's timed items after `next`, in order, at most 5 (large widget). Optional so a file
+    /// written before PLAN-019 still decodes; absent means none. No version bump for that reason:
+    /// bumping would blank every widget until the app next writes.
+    var later: [Item]?
 
-    init(generatedAt: Date, isAway: Bool = false, current: Item? = nil, next: Item? = nil, status: Status? = nil, goals: [Goal] = []) {
+    init(generatedAt: Date, isAway: Bool = false, current: Item? = nil, next: Item? = nil, status: Status? = nil, goals: [Goal] = [], later: [Item]? = nil) {
         self.generatedAt = generatedAt
         self.isAway = isAway
         self.current = current
         self.next = next
         self.status = status
         self.goals = goals
+        self.later = later
     }
 
     // MARK: - File
@@ -108,7 +113,8 @@ struct WidgetSnapshot: Codable, Equatable, Sendable {
 
     /// The future times where `display` changes, for timeline entries.
     func reloadDates(after date: Date) -> [Date] {
-        Set([current?.endAt, next?.startAt, next?.endAt].compactMap { $0 }.filter { $0 > date }).sorted()
+        let laterDates = (later ?? []).flatMap { [$0.startAt, $0.endAt] }
+        return Set(([current?.endAt, next?.startAt, next?.endAt] + laterDates).compactMap { $0 }.filter { $0 > date }).sorted()
     }
 
     /// The Now widget's timeline (PLAN-018 step 12b): `now`, every change point, the next

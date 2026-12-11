@@ -3,7 +3,7 @@ import WidgetKit
 
 /// Home screen, large (PLAN-019): Now with time left and progress, Next, then the rest of
 /// today as time · title rows. Snapshot, the later rows and the date in, nothing else (ADR-002).
-/// Shown in the design gallery for now; task 4 wires it to the widget and the snapshot.
+/// The time left and the bar are system timers, so they stay right between timeline entries.
 struct NowLargeWidgetView: View {
     let snapshot: WidgetSnapshot?
     /// The rest of today after Next, in order.
@@ -20,8 +20,8 @@ struct NowLargeWidgetView: View {
                     .font(AnchorFont.title)
                     .foregroundStyle(content.isQuiet ? AnchorColor.textSecondary : AnchorColor.textPrimary)
                     .lineLimit(2)
-                if let now, let line = Self.timeLeftLine(now, at: date) {
-                    Text(line)
+                if let now, let line = Self.timeLeftText(now, at: date) {
+                    line
                         .font(AnchorFont.subheadline.monospacedDigit())
                         .foregroundStyle(AnchorColor.textSecondary)
                         .lineLimit(1)
@@ -31,8 +31,14 @@ struct NowLargeWidgetView: View {
                         .font(AnchorFont.subheadline)
                         .foregroundStyle(AnchorColor.textSecondary)
                 }
-                if let progress = content.progress {
-                    WidgetProgressBar(value: progress).padding(.top, AnchorSpacing.xs)
+                if let now, let start = now.startAt, let end = now.endAt, start < end, date < end {
+                    // The system advances the bar itself.
+                    ProgressView(timerInterval: start...end, countsDown: false) { EmptyView() } currentValueLabel: { EmptyView() }
+                        .progressViewStyle(.linear)
+                        .tint(AnchorColor.accent)
+                        .widgetAccentable()
+                        .accessibilityLabel("Progress")
+                        .padding(.top, AnchorSpacing.xs)
                 }
             }
             .accessibilityElement(children: .combine)
@@ -80,13 +86,11 @@ struct NowLargeWidgetView: View {
         Rectangle().fill(AnchorColor.border).frame(height: 1).accessibilityHidden(true)
     }
 
-    /// "10:00 – 13:00 · 1 h 12 min left", or nil without an end.
-    static func timeLeftLine(_ item: WidgetSnapshot.Item, at date: Date) -> String? {
+    /// "10:00 – 13:00 · 1:12:00 left", the countdown ticking by itself; nil without an end ahead.
+    static func timeLeftText(_ item: WidgetSnapshot.Item, at date: Date) -> Text? {
         guard let end = item.endAt, end > date else { return nil }
-        let minutes = max(Int((end.timeIntervalSince(date) / 60).rounded(.up)), 1)
-        let hours = minutes / 60, rest = minutes % 60
-        let left = hours == 0 ? "\(rest) min left" : (rest == 0 ? "\(hours) h left" : "\(hours) h \(rest) min left")
+        let left = Text(timerInterval: date...end, countsDown: true) + Text(" left")
         guard let start = item.startAt, start < end else { return left }
-        return "\((start..<end).formatted(.interval.hour().minute())) · \(left)"
+        return Text("\((start..<end).formatted(.interval.hour().minute())) · ") + left
     }
 }

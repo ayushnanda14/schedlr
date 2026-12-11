@@ -229,6 +229,62 @@ final class WidgetSnapshotTests: XCTestCase {
         XCTAssertEqual(WidgetSnapshot.read(from: fileURL)?.generatedAt, tuesday)
     }
 
+    // MARK: - Later (PLAN-019 task 4)
+
+    func testLaterRoundTripsAndAnOldFileWithoutItDecodes() throws {
+        let snapshot = WidgetSnapshot(generatedAt: at(9), later: [.init(title: "DSA", startAt: at(14), endAt: at(15))])
+        try snapshot.write(to: fileURL)
+        XCTAssertEqual(WidgetSnapshot.read(from: fileURL)?.later, snapshot.later)
+
+        let old = #"{"generatedAt":"2026-09-07T09:00:00Z","goals":[],"isAway":false,"version":1}"#
+        try Data(old.utf8).write(to: fileURL)
+        let read = try XCTUnwrap(WidgetSnapshot.read(from: fileURL))
+        XCTAssertNil(read.later)
+    }
+
+    func testLaterChangesCountAsNewContent() {
+        let a = WidgetSnapshot(generatedAt: at(9))
+        var b = a
+        b.later = [.init(title: "DSA", startAt: at(14), endAt: nil)]
+        XCTAssertFalse(a.hasSameContent(as: b))
+    }
+
+    func testTheTimelineIncludesLaterStartsAndEndsBeforeMidnight() {
+        let snapshot = WidgetSnapshot(
+            generatedAt: at(9),
+            later: [.init(title: "DSA", startAt: at(14), endAt: at(15)), .init(title: "Gym", startAt: at(19), endAt: nil)]
+        )
+        XCTAssertEqual(
+            WidgetSnapshot.timelineDates(for: snapshot, from: at(9), calendar: calendar),
+            [at(9), at(14), at(15), at(19), midnight]
+        )
+    }
+
+    func testTheWriterFillsLaterAfterNextInOrderUpToFive() throws {
+        context.insert(UserProfile())
+        try block("Standup", from: at(9), to: at(10))
+        try block("Lunch", from: at(12), to: at(13))
+        for hour in 14...20 { try block("Item \(hour)", from: at(hour), to: at(hour, 30)) }
+        // Tomorrow: not today's.
+        let tomorrow = calendar.date(byAdding: .day, value: 1, to: at(9))!
+        try block("Tomorrow", from: tomorrow, to: tomorrow.addingTimeInterval(1800))
+
+        let snapshot = WidgetSnapshotWriter.snapshot(store: store(at(9, 30)))
+        XCTAssertEqual(snapshot.current?.title, "Standup")
+        XCTAssertEqual(snapshot.next?.title, "Lunch")
+        XCTAssertEqual(snapshot.later?.map(\.title), ["Item 14", "Item 15", "Item 16", "Item 17", "Item 18"])
+
+        let evening = WidgetSnapshotWriter.snapshot(store: store(at(18, 45)))
+        XCTAssertEqual(evening.later?.map(\.title), ["Item 20"], "Ended items are dropped; tomorrow is not included")
+    }
+
+    func testAwayModeHasNoLater() throws {
+        context.insert(UserProfile(currentMode: .away))
+        try block("Standup", from: at(9), to: at(10))
+        try block("Lunch", from: at(12), to: at(13))
+        XCTAssertNil(WidgetSnapshotWriter.snapshot(store: store(at(8))).later)
+    }
+
     // MARK: - Helpers
 
     private func store(_ now: Date) -> LocalSwiftDataStore {
