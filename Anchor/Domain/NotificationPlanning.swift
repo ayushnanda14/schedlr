@@ -150,6 +150,14 @@ struct NotificationPreferenceSnapshot: Equatable, Sendable {
     var wakeCheckDelayMinutes: Int = 10
     var sleepQuestionEnabled: Bool = true
     var followUpEnabled: Bool = true
+    /// PLAN-016 (schema V7). No planner behaviour yet.
+    var walkEnabled: Bool = true
+    var walkStepTarget: Int = 8000
+    var walkFirstHour: Int = 13
+    var walkFirstMinute: Int = 30
+    var walkSecondHour: Int = 18
+    var walkSecondMinute: Int = 30
+    var stepCountEnabled: Bool = false
 
     static let `default` = NotificationPreferenceSnapshot(
         gymEnabled: true,
