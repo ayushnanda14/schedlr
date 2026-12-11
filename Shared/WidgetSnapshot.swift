@@ -110,4 +110,39 @@ struct WidgetSnapshot: Codable, Equatable, Sendable {
     func reloadDates(after date: Date) -> [Date] {
         Set([current?.endAt, next?.startAt, next?.endAt].compactMap { $0 }.filter { $0 > date }).sorted()
     }
+
+    /// The Now widget's timeline (PLAN-018 step 12b): `now`, every change point, the next
+    /// midnight (the same-day rule clears the day), and every 15 minutes while a block with a
+    /// start and end is in progress, so the progress bar moves. At most 8 entries, midnight
+    /// always among them; the widget reloads at the last entry before midnight.
+    static func timelineDates(for snapshot: WidgetSnapshot?, from now: Date, calendar: Calendar = .current) -> [Date] {
+        let midnight = nextMidnight(after: now, calendar: calendar)
+        var dates = Set((snapshot?.reloadDates(after: now) ?? []).filter { $0 < midnight } + [now, midnight])
+        if let snapshot, !snapshot.isAway {
+            var step = now.addingTimeInterval(15 * 60)
+            while step < midnight {
+                if let block = snapshot.display(at: step, calendar: calendar).now,
+                   let start = block.startAt, let end = block.endAt, start <= step, step < end {
+                    dates.insert(step)
+                }
+                step = step.addingTimeInterval(15 * 60)
+            }
+        }
+        let sorted = dates.sorted()
+        // Over the cap: keep the last slot for midnight, so the day always clears.
+        return sorted.count <= 8 ? sorted : Array(sorted.prefix(7)) + [midnight]
+    }
+
+    static func nextMidnight(after date: Date, calendar: Calendar = .current) -> Date {
+        calendar.date(byAdding: .day, value: 1, to: calendar.startOfDay(for: date)) ?? date.addingTimeInterval(86_400)
+    }
+
+    /// This week's goals at `date`: none once the week of `generatedAt` is over, so the widget
+    /// doesn't show last week's counts. The calendar's week, as Goals uses (`GoalWeek`).
+    func goals(at date: Date, calendar: Calendar = .current) -> [Goal] {
+        // Not `contains`: it includes the interval's end, the next week's first instant.
+        guard let week = calendar.dateInterval(of: .weekOfYear, for: generatedAt),
+              week.start <= date, date < week.end else { return [] }
+        return goals
+    }
 }

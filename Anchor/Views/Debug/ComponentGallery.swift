@@ -326,12 +326,12 @@ struct ComponentGallery: View {
                                     .frame(width: 160, height: 72)
                             }
                         }
-                        captioned("Goals") { GoalsRectangularWidgetView(snapshot: goals).frame(width: 160, height: 72) }
-                        captioned("No goals") { GoalsRectangularWidgetView(snapshot: nil).frame(width: 160, height: 72) }
+                        captioned("Goals") { GoalsRectangularWidgetView(snapshot: goals, date: WidgetSample.now).frame(width: 160, height: 72) }
+                        captioned("No goals") { GoalsRectangularWidgetView(snapshot: nil, date: WidgetSample.now).frame(width: 160, height: 72) }
                     }
                     HStack(spacing: AnchorSpacing.lg) {
-                        captioned("Goals") { GoalsCircularWidgetView(snapshot: goals).frame(width: 72, height: 72) }
-                        captioned("No goals") { GoalsCircularWidgetView(snapshot: nil).frame(width: 72, height: 72) }
+                        captioned("Goals") { GoalsCircularWidgetView(snapshot: goals, date: WidgetSample.now).frame(width: 72, height: 72) }
+                        captioned("No goals") { GoalsCircularWidgetView(snapshot: nil, date: WidgetSample.now).frame(width: 72, height: 72) }
                     }
                     .id("lock.circular")
                     ForEach(samples) { sample in

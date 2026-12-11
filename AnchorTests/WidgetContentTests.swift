@@ -60,11 +60,11 @@ final class WidgetContentTests: XCTestCase {
     }
 
     func testGoalTotals() {
-        XCTAssertNil(WidgetContent.goalTotals(nil))
-        XCTAssertNil(WidgetContent.goalTotals(WidgetSnapshot(generatedAt: at(10))))
+        XCTAssertNil(WidgetContent.goalTotals(nil, at: at(10), calendar: calendar))
+        XCTAssertNil(WidgetContent.goalTotals(WidgetSnapshot(generatedAt: at(10)), at: at(10), calendar: calendar))
         let totals = WidgetContent.goalTotals(WidgetSnapshot(generatedAt: at(10), goals: [
             .init(title: "Read", done: 1, target: 3), .init(title: "Gym", done: 4, target: 4),
-        ]))
+        ]), at: at(10), calendar: calendar)
         XCTAssertEqual(totals?.done, 5)
         XCTAssertEqual(totals?.target, 7)
     }
