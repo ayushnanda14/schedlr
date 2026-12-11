@@ -501,6 +501,25 @@ final class AnchorUITests: XCTestCase {
         XCTAssertTrue(app.buttons["Undo"].waitForExistence(timeout: 5), "Done should offer Undo")
     }
 
+    /// PLAN-016 task 5: the toggle asks first; Not now leaves it off. The iOS prompt isn't driven.
+    func testCountMyStepsAsksFirstAndNotNowLeavesItOff() {
+        app.tabBars.buttons["Settings"].tap()
+        let link = app.staticTexts["Quiet hours and reminder types"]
+        XCTAssertTrue(app.navigationBars["Settings"].waitForExistence(timeout: 5))
+        for _ in 0..<6 where !link.isHittable { app.swipeUp() }
+        link.tap()
+        let toggle = app.switches["notifications.walk.steps"]
+        for _ in 0..<8 where !(toggle.exists && toggle.isHittable) { app.swipeUp() }
+        XCTAssertTrue(toggle.waitForExistence(timeout: 5), "Settings should offer Count my steps")
+        XCTAssertEqual(toggle.value as? String, "0")
+
+        toggle.coordinate(withNormalizedOffset: CGVector(dx: 0.93, dy: 0.5)).tap()
+        XCTAssertTrue(app.staticTexts["Count your steps?"].waitForExistence(timeout: 5), "The explainer comes first")
+        app.buttons["steps.notNow"].tap()
+        XCTAssertTrue(app.staticTexts["Count your steps?"].waitForNonExistence(timeout: 5))
+        XCTAssertEqual(toggle.value as? String, "0")
+    }
+
     // MARK: - Helpers
 
     private func launchWithCurrentBlock() {

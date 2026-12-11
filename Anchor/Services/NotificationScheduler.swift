@@ -95,6 +95,7 @@ enum NotificationScheduler {
         calendar: Calendar = .current,
         mayRequestAuthorization: Bool = true,
         alarmClient: (any AlarmClient)? = BriefingAlarmScheduler.systemClient,
+        stepCounter: (any StepCounting)? = MotionStepCounter.system,
         // Nil in the unit-test host, so tests never touch the simulator's real group file or WidgetCenter.
         widgetSnapshotURL: URL? = automaticRefreshEnabled ? WidgetSnapshot.groupFileURL : nil
     ) async {
@@ -108,6 +109,7 @@ enum NotificationScheduler {
                 calendar: calendar,
                 mayRequestAuthorization: mayRequestAuthorization,
                 alarmClient: alarmClient,
+                stepCounter: stepCounter,
                 widgetSnapshotURL: widgetSnapshotURL
             )
         }
@@ -122,6 +124,7 @@ enum NotificationScheduler {
         calendar: Calendar,
         mayRequestAuthorization: Bool,
         alarmClient: (any AlarmClient)?,
+        stepCounter: (any StepCounting)?,
         widgetSnapshotURL: URL?
     ) async {
         ensurePreferences(in: context)
@@ -142,6 +145,18 @@ enum NotificationScheduler {
         let sleep = ((try? context.fetch(FetchDescriptor<SleepSchedule>())) ?? []).first { !$0.isDeleted }?.plan
         let schedule = ((try? context.fetch(FetchDescriptor<GymScheduleDay>())) ?? []).filter { !$0.isDeleted }
         let tasks = ((try? context.fetch(FetchDescriptor<PeriodicTask>())) ?? []).filter { !$0.isDeleted }
+        // Today's steps, while walks and step counting are on (PLAN-016). Read here, before the
+        // walk days, so reaching the target counts as today's walk. iOS picks background refresh
+        // times, so a nudge planned from these may fire hours after they were read.
+        var stepsToday: Int?
+        // Only once Motion & Fitness is allowed: a read before that would show the iOS prompt.
+        if let stepCounter, stepCounter.access == .authorized,
+           let preferences, preferences.walkEnabled, preferences.stepCountEnabled {
+            stepsToday = await stepCounter.stepsToday(now: now, calendar: calendar)
+            if let stepsToday {
+                statusStore.recordSteps(stepsToday, on: now, target: preferences.walkStepTarget)
+            }
+        }
 
         // Calendar days, not 24-hour multiples, so a DST change doesn't shorten the horizon.
         let start = calendar.startOfDay(for: now)
@@ -172,6 +187,7 @@ enum NotificationScheduler {
             walkAnsweredDays: statusStore.walkAnsweredDays(since: start),
             walkLaters: walkLaters(events, since: recent),
             walkFired: walkFired(events, now: now, since: recent),
+            stepsToday: stepsToday,
             center: center,
             now: now,
             calendar: calendar,
@@ -310,6 +326,7 @@ enum NotificationScheduler {
         walkAnsweredDays: Set<Date> = [],
         walkLaters: [String: Date] = [:],
         walkFired: Set<String> = [],
+        stepsToday: Int? = nil,
         center: any NotificationCenterClient = SystemNotificationCenter.shared,
         now: Date = Date(),
         calendar: Calendar = .current,
@@ -354,7 +371,8 @@ enum NotificationScheduler {
                 answeredIdentifiers: answeredIdentifiers,
                 walkAnsweredDays: walkAnsweredDays,
                 walkLaters: walkLaters,
-                walkFired: walkFired
+                walkFired: walkFired,
+                stepsToday: stepsToday
             )
         } else {
             planned = []

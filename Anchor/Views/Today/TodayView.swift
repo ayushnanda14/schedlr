@@ -61,6 +61,9 @@ struct TodayView: View {
     @Query(filter: #Predicate<NotificationPreferences> { $0.isDeleted == false }) var notificationPrefs: [NotificationPreferences]
     /// Drives the walk row (PLAN-016); writes go through `WalkRepository`.
     @Query(filter: #Predicate<WalkDay> { $0.isDeleted == false }) var walkDays: [WalkDay]
+    /// Today's steps from the phone, while step counting is on (PLAN-016 task 5).
+    @State var stepsToday: Int?
+    @State var stepsRead: Task<Void, Never>?
     /// The day you tapped Done on the Morning section (PLAN-007 P5-D), `yyyy-MM-dd`.
     @AppStorage("briefing.doneDay") var briefingDoneDay = ""
     /// UI tests keep Done in memory so they never write the marker into the app's real defaults.
@@ -243,7 +246,9 @@ struct TodayView: View {
                 loadNotificationStatus()
                 refreshMorning()
                 consumeBriefingRequest()
+                loadSteps()
             }
+            .onChange(of: notificationPrefs.first?.stepCountEnabled) { _, _ in loadSteps() }
             .onChange(of: deepLinks?.briefingRequested) { _, _ in consumeBriefingRequest() }
             .onChange(of: profiles.isEmpty) { _, _ in
                 // First launch: Today appeared before setup created the profile.
@@ -262,6 +267,7 @@ struct TodayView: View {
                     refreshSuggestion()
                     // Permission may have changed in iOS Settings.
                     loadNotificationStatus()
+                    loadSteps()
                 }
             }
         }

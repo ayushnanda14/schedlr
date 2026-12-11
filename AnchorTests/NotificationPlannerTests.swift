@@ -688,11 +688,13 @@ extension NotificationPlannerTests {
         laters: [String: Date] = [:],
         fired: Set<String> = [],
         mode: AppMode = .normal,
-        now: Date? = nil
+        now: Date? = nil,
+        steps: Int? = nil
     ) -> [PlannedNotification] {
         planner.plan(
             now: now ?? self.now, mode: mode, lateNight: false, preferences: preferences ?? walkPrefs,
-            gymDays: [], tasks: [], blocks: blocks, walkAnsweredDays: answered, walkLaters: laters, walkFired: fired
+            gymDays: [], tasks: [], blocks: blocks, walkAnsweredDays: answered, walkLaters: laters, walkFired: fired,
+            stepsToday: steps
         ).filter { $0.kind == .walk }
     }
 
@@ -827,5 +829,38 @@ extension NotificationPlannerTests {
     func testNoWalkNudgesWhenSwitchedOffOrAway() {
         XCTAssertTrue(walks(preferences: only(\.bedtimeEnabled)).isEmpty)
         XCTAssertTrue(walks(mode: .away).isEmpty)
+    }
+
+    // MARK: Steps (PLAN-016 task 5)
+
+    func testAtOrOverTheStepTargetTodayGetsNoWalkNudges() {
+        XCTAssertTrue(todaysWalks(walks(steps: 8000)).isEmpty)
+        XCTAssertTrue(todaysWalks(walks(steps: 9400)).isEmpty)
+        // Tomorrow's steps aren't known yet: its nudges stay.
+        XCTAssertTrue(walks(steps: 8000).contains { $0.identifier == "anchor.walk.1330.20260911" })
+    }
+
+    func testUnderTheTargetTheEveningNudgeSaysWhatsLeft() throws {
+        let planned = walks(steps: 5200)
+        let evening = try XCTUnwrap(planned.first { $0.identifier == walkSecond })
+        XCTAssertEqual(evening.title, "About 2,800 steps to go")
+        XCTAssertEqual(evening.body, "A 30-minute walk does it.")
+        // The after-lunch nudge and tomorrow's evening one keep their copy.
+        XCTAssertEqual(planned.first { $0.identifier == walkFirst }?.title, "Time for a walk")
+        XCTAssertEqual(planned.first { $0.identifier == "anchor.walk.1830.20260911" }?.title, "Evening walk")
+    }
+
+    func testStepsLeftRoundUpAndTheWalkIsAtLeastTenMinutes() {
+        XCTAssertTrue(NotificationPlanner.walkStepsLeft(steps: 5200, target: 8000) == (2800, 30))
+        XCTAssertTrue(NotificationPlanner.walkStepsLeft(steps: 5201, target: 8000) == (2800, 30))
+        XCTAssertTrue(NotificationPlanner.walkStepsLeft(steps: 5150, target: 8000) == (2900, 30))
+        XCTAssertTrue(NotificationPlanner.walkStepsLeft(steps: 4900, target: 8000) == (3100, 35))
+        XCTAssertTrue(NotificationPlanner.walkStepsLeft(steps: 7950, target: 8000) == (100, 10))
+        XCTAssertTrue(NotificationPlanner.walkStepsLeft(steps: 0, target: 10000) == (10000, 100))
+    }
+
+    func testWithoutStepsTheNudgesAreUnchanged() {
+        XCTAssertEqual(walks(steps: nil).map(\.title), walks().map(\.title))
+        XCTAssertEqual(walks(steps: nil).map(\.body), walks().map(\.body))
     }
 }
