@@ -71,7 +71,7 @@ struct NowWidget: Widget {
         }
         .configurationDisplayName("Now")
         .description("What you're doing now and what's next.")
-        .supportedFamilies([.systemSmall, .systemMedium, .accessoryRectangular, .accessoryInline])
+        .supportedFamilies([.systemSmall, .systemMedium, .systemLarge, .accessoryRectangular, .accessoryInline])
     }
 }
 
@@ -83,6 +83,9 @@ struct NowWidgetView: View {
         switch family {
         case .systemMedium:
             NowMediumWidgetView(snapshot: entry.snapshot, date: entry.date)
+                .containerBackground(AnchorColor.surface, for: .widget)
+        case .systemLarge:
+            NowLargeWidgetView(snapshot: entry.snapshot, later: entry.snapshot?.later ?? [], date: entry.date)
                 .containerBackground(AnchorColor.surface, for: .widget)
         case .accessoryRectangular:
             NowRectangularWidgetView(snapshot: entry.snapshot, date: entry.date)
