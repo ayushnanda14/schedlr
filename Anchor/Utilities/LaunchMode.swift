@@ -58,6 +58,16 @@ enum LaunchMode {
         #endif
     }
 
+    /// `-ui-testing-ignored-workout` (with `-ui-testing`): eight unanswered workout reminders,
+    /// so Today suggests turning them off. In-memory store only.
+    static var seedsIgnoredWorkoutReminders: Bool {
+        #if DEBUG
+        isUITesting && ProcessInfo.processInfo.arguments.contains("-ui-testing-ignored-workout")
+        #else
+        false
+        #endif
+    }
+
     /// `-ui-testing-overrun` (with `-ui-testing`): adds a Study goal whose last five sessions
     /// each needed Add time, so Today suggests longer sessions (PLAN-008). In-memory store only.
     static var seedsOverrunningGoal: Bool {

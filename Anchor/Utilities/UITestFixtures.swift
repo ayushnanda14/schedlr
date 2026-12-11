@@ -60,6 +60,23 @@ enum UITestFixtures {
         store.persist(today)
     }
 
+    /// Eight workout reminders over the last eight mornings, none answered, so Today suggests
+    /// turning workout reminders off.
+    static func addIgnoredWorkoutReminders(store: LocalSwiftDataStore) {
+        precondition(LaunchMode.isUITesting, "Fixtures are only for the in-memory UI test store")
+        let calendar = store.clock.calendar
+        let today = calendar.startOfDay(for: store.clock.now)
+        for daysAgo in 1...8 {
+            guard let day = calendar.date(byAdding: .day, value: -daysAgo, to: today),
+                  let fireAt = calendar.date(bySettingHour: 7, minute: 0, second: 0, of: day) else { continue }
+            store.context.insert(NotificationEvent(
+                requestIdentifier: "anchor.gym.fixture.\(daysAgo)", kind: .gym, title: "Workout", body: "",
+                plannedFireAt: fireAt, outcome: .delivered, createdAt: fireAt
+            ))
+        }
+        store.context.saveLogged()
+    }
+
     static let overrunGoalTitle = "Study"
 
     /// A 60-minute Study goal whose sessions on the last five mornings each needed 30 more

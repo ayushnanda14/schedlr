@@ -400,6 +400,31 @@ final class AnchorUITests: XCTestCase {
         XCTAssertEqual(toggle.value as? String, "0")
     }
 
+    /// Edit on "Turn off workout reminders?" opens Notification settings, and Today still
+    /// responds after coming back (it used to freeze).
+    func testEditingAReminderSuggestionOpensNotificationSettings() {
+        app.terminate()
+        app.launchArguments = ["-ui-testing", "-ui-testing-ignored-workout"]
+        app.launch()
+        finishOnboardingIfShown()
+
+        app.tabBars.buttons["Today"].tap()
+        let offer = app.otherElements["today.goalOffer"]
+        if offer.waitForExistence(timeout: 3) { offer.buttons["Not now"].tap() }
+        let notice = app.staticTexts["Turn off workout reminders?"]
+        XCTAssertTrue(notice.waitForExistence(timeout: 10), "Today should suggest turning workout reminders off")
+        app.buttons["Review"].tap()
+        let edit = app.buttons["evidence.edit"]
+        XCTAssertTrue(edit.waitForExistence(timeout: 5))
+        edit.tap()
+        let walks = app.descendants(matching: .any)["notifications.walk.toggle"]
+        XCTAssertTrue(app.navigationBars["Notifications"].waitForExistence(timeout: 5)
+                      || walks.waitForExistence(timeout: 1), "Edit opens Notification settings")
+        app.navigationBars["Notifications"].buttons["Done"].tap()
+        app.tabBars.buttons["Progress"].tap()
+        XCTAssertTrue(app.tabBars.buttons["Progress"].isSelected, "The app still responds")
+    }
+
     /// PLAN-008: a goal whose sessions keep running over gets one suggestion; Edit changes the
     /// proposed length, and Undo puts the goal back.
     func testEditAndUndoASuggestionForLongerSessions() {

@@ -663,9 +663,10 @@ extension View {
     func anchorDetailSheet<Detail: View>(
         isPresented: Binding<Bool>,
         title: String,
+        onDismiss: (() -> Void)? = nil,
         @ViewBuilder detail: @escaping () -> Detail
     ) -> some View {
-        sheet(isPresented: isPresented) {
+        sheet(isPresented: isPresented, onDismiss: onDismiss) {
             NavigationStack {
                 ScrollView {
                     detail()

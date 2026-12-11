@@ -46,6 +46,9 @@ struct RootView: View {
                 if LaunchMode.seedsOverrunningGoal, let store {
                     UITestFixtures.addOverrunningGoal(store: store)
                 }
+                if LaunchMode.seedsIgnoredWorkoutReminders, let store {
+                    UITestFixtures.addIgnoredWorkoutReminders(store: store)
+                }
                 if LaunchMode.makesTodayAWorkoutDay, let store {
                     UITestFixtures.makeTodayAWorkoutDay(store: store)
                 }
