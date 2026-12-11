@@ -65,16 +65,28 @@ struct GoalCoordinator {
         guard ProposalCoordinator(repository: store, clock: store.clock).currentPressure(now: now).summary == nil else {
             return nil
         }
-        for goal in store.fetchGoals() where goal.todayOffersEnabled && !excluded.contains(goal.id) && !store.isRestingFitnessGoal(goal) {
-            if let target = goal.targetDate, calendar.startOfDay(for: target) < today { continue }
-            var request = request(for: goal, now: now)
-            guard request.sessionsToPlan > 0, !request.daysWithSession.contains(today) else { continue }
-            request.sessionsToPlan = 1
+        for request in todayRequests(now: now, excluding: excluded) {
             if let session = planner.plan(goals: [request], days: [day]).sessions.first {
                 return session
             }
         }
         return nil
+    }
+
+    /// One session's request for each goal, in your order, that Today may offer: behind this
+    /// week, no session today yet, Today offers on, not in `excluded`. The suggested day uses
+    /// these too (PLAN-019 task 7).
+    func todayRequests(now: Date, excluding excluded: Set<UUID> = []) -> [GoalPlanningRequest] {
+        let calendar = store.clock.calendar
+        let today = calendar.startOfDay(for: now)
+        return store.fetchGoals().compactMap { goal in
+            guard goal.todayOffersEnabled, !excluded.contains(goal.id), !store.isRestingFitnessGoal(goal) else { return nil }
+            if let target = goal.targetDate, calendar.startOfDay(for: target) < today { return nil }
+            var request = request(for: goal, now: now)
+            guard request.sessionsToPlan > 0, !request.daysWithSession.contains(today) else { return nil }
+            request.sessionsToPlan = 1
+            return request
+        }
     }
 
     /// Removes the blocks `apply` created.
@@ -140,7 +152,7 @@ struct GoalCoordinator {
     }
 
     /// Taken time on `day`, through the window's end when wind-down runs past midnight.
-    private func occupied(on day: Date, through windowEnd: Date, now: Date) -> [DateInterval] {
+    func occupied(on day: Date, through windowEnd: Date, now: Date) -> [DateInterval] {
         let calendar = store.clock.calendar
         let end = max(calendar.date(byAdding: .day, value: 1, to: day) ?? day, windowEnd)
         let interval = DateInterval(start: day, end: end)

@@ -19,7 +19,9 @@ struct ProposedDayRow: Equatable, Identifiable {
     var interval: DateInterval { DateInterval(start: startAt, end: endAt) }
 }
 
-struct DayProposal: Equatable {
+struct DayProposal: Equatable, Identifiable {
+    var id: [String] { rows.map(\.id) }
+
     /// In time order.
     var rows: [ProposedDayRow]
     /// Titles of what found no room, named on the card.
@@ -167,5 +169,33 @@ struct DayProposer {
     private func roundedUp(_ date: Date) -> Date {
         let step = 5.0 * 60
         return Date(timeIntervalSinceReferenceDate: (date.timeIntervalSinceReferenceDate / step).rounded(.up) * step)
+    }
+}
+
+/// Which card the top of Today shows for the suggested day (PLAN-019 gallery 7), if any: in the
+/// morning only (wake until the day's work ends, or until 18:00 on a day off), not Away, not
+/// once accepted, and not after Not today.
+enum SuggestedDayCard: Equatable {
+    case setUp
+    case proposal
+
+    static let dayOffEndMinute = 18 * 60
+
+    static func card(
+        now: Date,
+        wake: Date,
+        usualDay: UsualDay?,
+        hasUsualDays: Bool,
+        isAway: Bool,
+        hasRoutineBlocks: Bool,
+        dismissedDay: String,
+        calendar: Calendar
+    ) -> SuggestedDayCard? {
+        guard !isAway, !hasRoutineBlocks, now >= wake,
+              dismissedDay != MorningSectionRule.dayKey(now, calendar: calendar) else { return nil }
+        let endMinute = usualDay.map { $0.isWorkDay ? $0.workEndMinute : dayOffEndMinute } ?? dayOffEndMinute
+        let end = calendar.date(bySettingHour: endMinute / 60, minute: endMinute % 60, second: 0, of: now) ?? now
+        guard now < end else { return nil }
+        return hasUsualDays ? .proposal : .setUp
     }
 }

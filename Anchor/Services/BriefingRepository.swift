@@ -121,7 +121,10 @@ extension LocalSwiftDataStore {
                 .map(\.title),
             gymDay: sources.gymDays.first { $0.weekday == weekday },
             gymSettled: sources.settledGymDays.contains(dayStart),
-            goalTitles: sources.goalTitles
+            goalTitles: sources.goalTitles,
+            // Only that morning's own suggestion: a briefing read later in the day says nothing.
+            proposedBlocks: calendar.isDate(now, inSameDayAs: dayStart)
+                ? DayPlanCoordinator(store: self).proposal(now: now)?.rows.count : nil
         )
     }
 

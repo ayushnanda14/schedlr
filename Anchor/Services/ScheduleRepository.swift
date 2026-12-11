@@ -144,6 +144,34 @@ extension LocalSwiftDataStore: ScheduleRepository {
 
     @discardableResult
     func createTimeBlock(_ draft: TimeBlockDraft) throws -> TimeBlock {
+        let block = try insertTimeBlock(draft)
+        saveScheduleChanges()
+        return block
+    }
+
+    /// Several blocks in one save, all or none (PLAN-019 task 7). A block with an activity draft
+    /// gets a new activity of its own, as Quick capture does.
+    func createTimeBlocks(_ items: [(activity: ActivityDraft?, block: TimeBlockDraft)]) throws -> [TimeBlock] {
+        do {
+            let blocks = try items.map { item in
+                var draft = item.block
+                if let activity = item.activity {
+                    let owner = Activity(title: activity.title, kind: activity.kind, notes: activity.notes, isFixed: activity.isFixed, createdAt: clock.now)
+                    context.insert(owner)
+                    draft.activityID = owner.id
+                }
+                return try insertTimeBlock(draft)
+            }
+            saveScheduleChanges()
+            return blocks
+        } catch {
+            // Every write saves straight away, so the only unsaved changes are these inserts.
+            context.rollback()
+            throw error
+        }
+    }
+
+    private func insertTimeBlock(_ draft: TimeBlockDraft) throws -> TimeBlock {
         guard draft.endAt > draft.startAt else { throw ScheduleRepositoryError.invalidTimeRange }
         guard !(draft.activityID != nil && draft.planTaskID != nil) else {
             throw ScheduleRepositoryError.invalidOwnerCombination
@@ -194,7 +222,6 @@ extension LocalSwiftDataStore: ScheduleRepository {
             reason: "Created manually",
             createdAt: clock.now
         ))
-        saveScheduleChanges()
         return block
     }
 

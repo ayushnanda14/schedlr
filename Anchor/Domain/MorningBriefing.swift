@@ -50,6 +50,8 @@ struct BriefingInputs: Equatable, Sendable {
     var gymSettled: Bool = false
     /// Active goals, for the empty-day line.
     var goalTitles: [String] = []
+    /// Blocks in today's suggested day while it isn't accepted (PLAN-019 task 7).
+    var proposedBlocks: Int? = nil
 }
 
 struct BriefingItem: Equatable, Identifiable, Sendable {
@@ -81,9 +83,17 @@ struct MorningBriefing: Equatable, Sendable {
     var moreCount: Int
     /// Shown when there are no items.
     var emptyMessage: String?
+    /// Blocks in today's suggested day while it isn't accepted.
+    var proposedBlocks: Int? = nil
 
-    /// The notification body: one line, computed when it is scheduled.
+    /// The notification body, computed when it is scheduled: one line, then the suggested day.
     var summary: String {
+        guard let proposedBlocks, proposedBlocks > 0 else { return itemsLine }
+        let line = "Your day is ready — \(proposedBlocks) \(proposedBlocks == 1 ? "block" : "blocks"). Review it in Anchor."
+        return items.isEmpty ? line : "\(itemsLine)\n\(line)"
+    }
+
+    private var itemsLine: String {
         guard !items.isEmpty else { return emptyMessage ?? MorningBriefingComposer.clearDay }
         let shown = items.prefix(MorningBriefingComposer.summaryItems)
         let left = items.count - shown.count + moreCount
@@ -142,7 +152,8 @@ struct MorningBriefingComposer {
             day: dayStart,
             items: items,
             moreCount: candidates.count - items.count,
-            emptyMessage: items.isEmpty ? emptyMessage(goals: inputs.goalTitles) : nil
+            emptyMessage: items.isEmpty ? emptyMessage(goals: inputs.goalTitles) : nil,
+            proposedBlocks: inputs.proposedBlocks
         )
     }
 
