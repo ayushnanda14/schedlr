@@ -74,6 +74,12 @@ final class SchemaMigrationTests: XCTestCase {
         XCTAssertEqual(try context.fetch(FetchDescriptor<NotificationPreferences>()).first?.walkStepTarget, 10000)
     }
 
+    func testWalkDayDateIsStartOfDay() {
+        let calendar = Calendar(identifier: .gregorian)
+        XCTAssertEqual(WalkDay(date: MigrationFixture.referenceDate, status: .done, calendar: calendar).date,
+                       calendar.startOfDay(for: MigrationFixture.referenceDate))
+    }
+
     /// The snapshot mirrors the V7 walk settings with the same defaults.
     func testWalkSettingsSnapshotDefaults() {
         let snapshot = NotificationPreferences().snapshot

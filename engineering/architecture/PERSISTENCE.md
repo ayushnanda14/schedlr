@@ -37,8 +37,8 @@ Labels: V = Verified · D = Documented · P = Proposed · U = Unknown.
   - `AnchorStore-v4.store`: written by V4 at `8d45100`, before any model changed for V5, with a non-default briefing offset and the alarm card answered.
   - `AnchorStore-v5.store`: written by V5 at `a40c058`, before any model changed for V6 (default values).
   - `AnchorStore-v6.store`: written by V6 at `a046e15`, before any model changed for V7 (default values).
-- **`SchemaMigrationTests`** (16, counted in source) prove:
-  - v0, v0-init, V1, V2, V3, V4 and V5 stores open as V6 with their records and the UUID links intact, and get the briefing, pattern and PLAN-012 defaults (wake check, sleep question and follow-up on, delay 10); V4's own settings are kept (`testEveryOlderFixtureOpensAsCurrent`, `testV2StoreMigratesToV3`, `testV3StoreMigratesToV4`, `testV4StoreMigratesToV5`, `testV5StoreMigratesToV6`, which also keeps V5's pattern switches and the `WorkoutSession`/`SetLog` relationship, and checks that a changed value survives a reopen).
+- **`SchemaMigrationTests`** (19, counted in source) prove:
+  - v0, v0-init, V1, V2, V3, V4, V5 and V6 stores open as V7 with their records and the UUID links intact, and get the briefing, pattern, PLAN-012 and PLAN-016 defaults (wake check, sleep question and follow-up on, delay 10); V4's own settings are kept (`testEveryOlderFixtureOpensAsCurrent`, `testV2StoreMigratesToV3`, `testV3StoreMigratesToV4`, `testV4StoreMigratesToV5`, `testV5StoreMigratesToV6`, which also keeps V5's pattern switches and the `WorkoutSession`/`SetLog` relationship, and checks that a changed value survives a reopen).
   - Only stores holding nothing but V1 entities may use the bridge (`testOnlyPreV2StoresMayUseTheV1Bridge`).
   - The init-commit store opens through the bridge.
   - A migrated store reopens and accepts writes.
