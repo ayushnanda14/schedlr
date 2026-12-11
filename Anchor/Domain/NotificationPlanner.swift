@@ -62,6 +62,7 @@ struct NotificationPlanner {
         answeredIdentifiers: Set<String> = [],
         walkAnsweredDays: Set<Date> = [],
         walkLaters: [String: Date] = [:],
+        walkFired: Set<String> = [],
         limit: Int = NotificationPlanner.pendingCap
     ) -> [PlannedNotification] {
         guard preferences.anyEnabled else { return [] }
@@ -105,7 +106,8 @@ struct NotificationPlanner {
         }
         if preferences.walkEnabled, !away {
             planned.append(contentsOf: walkNotifications(
-                now: now, preferences: preferences, blocks: blocks, answeredDays: walkAnsweredDays, laters: walkLaters
+                now: now, preferences: preferences, blocks: blocks, answeredDays: walkAnsweredDays, laters: walkLaters,
+                fired: walkFired
             ))
         }
         // The briefing comes in every mode, Away included (PLAN-007 P5-F).
@@ -600,7 +602,8 @@ struct NotificationPlanner {
         preferences: NotificationPreferenceSnapshot,
         blocks: [TimelineBlockReminder],
         answeredDays: Set<Date>,
-        laters: [String: Date]
+        laters: [String: Date],
+        fired: Set<String>
     ) -> [PlannedNotification] {
         let answered = Set(answeredDays.map { calendar.startOfDay(for: $0) })
         let occupied = blocks.filter(\.isOccupied)
@@ -611,8 +614,8 @@ struct NotificationPlanner {
             (hour: preferences.walkSecondHour, minute: preferences.walkSecondMinute, title: "Evening walk",
              body: "A 30-minute walk before wind-down gets you most of the way to \(target) steps.")
         ]
-        func free(_ wanted: Date) -> Date? {
-            walkTime(wanted, preferences: preferences, occupied: occupied).flatMap { $0 > now ? $0 : nil }
+        func free(_ wanted: Date, day: Date) -> Date? {
+            walkTime(wanted, day: day, preferences: preferences, occupied: occupied).flatMap { $0 > now ? $0 : nil }
         }
         var planned: [PlannedNotification] = []
         for day in horizon(from: now, days: Self.horizonDays) where !answered.contains(day) {
@@ -630,12 +633,17 @@ struct NotificationPlanner {
                     threadIdentifier: "walk",
                     categoryID: .forKind(.walk)
                 )
-                if let fire = free(dateOnDay(day, hour: nudge.hour, minute: nudge.minute)) {
+                // A nudge that already reached its time (`fired`) or got a Later has had its turn:
+                // a block added over its set time afterwards must not make it fire again. One moved
+                // past a block and still waiting stays planned.
+                if !fired.contains(id), laters[id] == nil,
+                   let fire = free(dateOnDay(day, hour: nudge.hour, minute: nudge.minute), day: day) {
                     var first = item
                     first.fireAt = fire
                     planned.append(first)
                 }
-                if let tapped = laters[id], let fire = free(tapped.addingTimeInterval(TimeInterval(Self.walkLaterMinutes * 60))) {
+                if let tapped = laters[id],
+                   let fire = free(tapped.addingTimeInterval(TimeInterval(Self.walkLaterMinutes * 60)), day: day) {
                     var again = item
                     again.identifier = id + Self.walkLaterSuffix
                     again.reason = "You asked to be reminded later."
@@ -650,9 +658,11 @@ struct NotificationPlanner {
     }
 
     /// `wanted`, or the end of the busy block it falls in (and of any block that follows on).
-    /// Nil when that is more than 90 minutes late, in quiet hours, or at or after wind-down.
+    /// Nil when that is more than 90 minutes late, in quiet hours, or at or after the wind-down
+    /// of the nudge's `day`.
     private func walkTime(
         _ wanted: Date,
+        day: Date,
         preferences: NotificationPreferenceSnapshot,
         occupied: [TimelineBlockReminder]
     ) -> Date? {
@@ -663,12 +673,15 @@ struct NotificationPlanner {
         guard fire.timeIntervalSince(wanted) <= TimeInterval(Self.walkMaxShiftMinutes * 60),
               !isInQuietHours(fire, preferences: preferences)
         else { return nil }
-        // The bedtime fields hold the wind-down start (the scheduler sets them from the sleep plan).
+        // The bedtime fields hold the wind-down start (the scheduler sets them from the sleep plan),
+        // or bedtime when there is none (then `walkWindDownLeadMinutes` comes off). Built on the
+        // nudge's own day, so a Later after midnight is still past that night's wind-down.
         // shortcut: a wind-down before noon is read as after midnight; fine for real sleep plans.
-        var windDown = dateOnDay(calendar.startOfDay(for: fire), hour: preferences.bedtimeHour, minute: preferences.bedtimeMinute)
+        var windDown = dateOnDay(calendar.startOfDay(for: day), hour: preferences.bedtimeHour, minute: preferences.bedtimeMinute)
         if preferences.bedtimeHour < 12 {
             windDown = calendar.date(byAdding: .day, value: 1, to: windDown) ?? windDown
         }
+        windDown.addTimeInterval(TimeInterval(-preferences.walkWindDownLeadMinutes * 60))
         return fire < windDown ? fire : nil
     }
 

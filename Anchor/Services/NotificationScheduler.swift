@@ -171,6 +171,7 @@ enum NotificationScheduler {
             answeredIdentifiers: answeredIdentifiers(events, since: recent),
             walkAnsweredDays: statusStore.walkAnsweredDays(since: start),
             walkLaters: walkLaters(events, since: recent),
+            walkFired: walkFired(events, now: now, since: recent),
             center: center,
             now: now,
             calendar: calendar,
@@ -252,6 +253,20 @@ enum NotificationScheduler {
         )
     }
 
+    /// Walk nudges that already reached their time (PLAN-016): delivered or answered, or inferred
+    /// delivered from the ledger (scheduled, its time passed, not replaced or withdrawn before it).
+    /// The planner doesn't post these again, even when a block added later now covers their time.
+    static func walkFired(_ events: [NotificationEvent], now: Date, since: Date) -> Set<String> {
+        let walks = events.filter { $0.kind == .walk && $0.createdAt >= since }
+        let ledger: Set<NotificationOutcome> = [.scheduled, .withdrawn]
+        let entries = walks.filter { ledger.contains($0.outcome) }.map {
+            NotificationLedger.Entry(identifier: $0.requestIdentifier, kind: $0.kind, outcome: $0.outcome,
+                                     fireAt: $0.plannedFireAt, createdAt: $0.createdAt, relatedRecordID: $0.relatedRecordID)
+        }
+        let seen = walks.filter { !ledger.contains($0.outcome) }.map(\.requestIdentifier)
+        return Set(seen + NotificationLedger.inferredDeliveries(entries, now: now).map(\.identifier))
+    }
+
     /// Each morning's wake-check state from the stored rows (PLAN-012): "I'm up" (or opening the
     /// wake check) is an answer, each "10 more minutes" a snoozed outcome (two count at most), and
     /// the night before is logged when it has a bedtime.
@@ -294,6 +309,7 @@ enum NotificationScheduler {
         answeredIdentifiers: Set<String> = [],
         walkAnsweredDays: Set<Date> = [],
         walkLaters: [String: Date] = [:],
+        walkFired: Set<String> = [],
         center: any NotificationCenterClient = SystemNotificationCenter.shared,
         now: Date = Date(),
         calendar: Calendar = .current,
@@ -310,6 +326,10 @@ enum NotificationScheduler {
         if let sleep {
             snapshot.bedtimeHour = sleep.windDownStart.hour
             snapshot.bedtimeMinute = sleep.windDownStart.minute
+        } else {
+            // Without a sleep plan the bedtime fields are bedtime itself; walk nudges stop at the
+            // default wind-down before it (PLAN-016).
+            snapshot.walkWindDownLeadMinutes = SleepPlan.default.windDownMinutes
         }
         let planned: [PlannedNotification]
         if let profile, let preferences, preferences.anyEnabled {
@@ -333,7 +353,8 @@ enum NotificationScheduler {
                 backupAlarmsAuthorized: backupAlarmsAuthorized,
                 answeredIdentifiers: answeredIdentifiers,
                 walkAnsweredDays: walkAnsweredDays,
-                walkLaters: walkLaters
+                walkLaters: walkLaters,
+                walkFired: walkFired
             )
         } else {
             planned = []

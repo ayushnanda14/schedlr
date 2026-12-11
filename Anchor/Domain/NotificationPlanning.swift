@@ -170,6 +170,9 @@ struct NotificationPreferenceSnapshot: Equatable, Sendable {
     var walkSecondHour: Int = 18
     var walkSecondMinute: Int = 30
     var stepCountEnabled: Bool = false
+    /// Not stored: how long before the bedtime fields walk nudges stop. 0 when those fields
+    /// already hold the wind-down start (the scheduler sets them from the sleep plan).
+    var walkWindDownLeadMinutes: Int = 0
 
     static let `default` = NotificationPreferenceSnapshot(
         gymEnabled: true,

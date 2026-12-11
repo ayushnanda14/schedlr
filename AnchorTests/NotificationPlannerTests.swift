@@ -686,12 +686,13 @@ extension NotificationPlannerTests {
         blocks: [TimelineBlockReminder] = [],
         answered: Set<Date> = [],
         laters: [String: Date] = [:],
+        fired: Set<String> = [],
         mode: AppMode = .normal,
         now: Date? = nil
     ) -> [PlannedNotification] {
         planner.plan(
             now: now ?? self.now, mode: mode, lateNight: false, preferences: preferences ?? walkPrefs,
-            gymDays: [], tasks: [], blocks: blocks, walkAnsweredDays: answered, walkLaters: laters
+            gymDays: [], tasks: [], blocks: blocks, walkAnsweredDays: answered, walkLaters: laters, walkFired: fired
         ).filter { $0.kind == .walk }
     }
 
@@ -787,6 +788,40 @@ extension NotificationPlannerTests {
         XCTAssertEqual(moved.first { $0.identifier == walkFirst + ".later" }?.fireAt, today(14, 30))
         XCTAssertTrue(todaysWalks(walks(answered: [tapped], laters: [walkFirst: tapped], now: today(13, 36))).isEmpty)
         XCTAssertTrue(planner.isPlannerOwned(walkFirst + ".later"))
+    }
+
+    /// Fix 1: wind-down is the nudge's own night, so a Later after midnight can't slip past it.
+    func testALaterPastMidnightIsPastThatNightsWindDown() {
+        let night = date(year: 2026, month: 9, day: 11, hour: 0, minute: 0)
+        var prefs = walkPrefs
+        prefs.quietHoursEnabled = false
+        let late = walks(preferences: prefs, laters: [walkSecond: today(23, 50)], now: today(23, 51))
+        XCTAssertFalse(late.contains { $0.identifier == walkSecond + ".later" })
+        prefs.bedtimeHour = 0
+        prefs.bedtimeMinute = 30
+        let tapped = night.addingTimeInterval(15 * 60)
+        let afterWindDown = walks(preferences: prefs, laters: [walkSecond: tapped], now: tapped.addingTimeInterval(60))
+        XCTAssertFalse(afterWindDown.contains { $0.identifier == walkSecond + ".later" }, "00:45 is past the 00:30 wind-down")
+        // With no sleep plan the bedtime fields are bedtime: the nudge stops the lead time before it.
+        var bedtime = walkPrefs
+        bedtime.bedtimeHour = 19
+        bedtime.bedtimeMinute = 0
+        bedtime.walkWindDownLeadMinutes = 45
+        XCTAssertNil(todaysWalks(walks(preferences: bedtime))[walkSecond])
+    }
+
+    /// Fix 2: a nudge that already fired, or got a Later, isn't posted again.
+    func testANudgeThatFiredOrGotALaterIsNotPostedAgain() {
+        let block = busy(13, 0, 14, 0)
+        let at1340 = today(13, 40)
+        // Moved past a block and still waiting: stays planned.
+        XCTAssertEqual(todaysWalks(walks(blocks: [block], now: at1340))[walkFirst], today(14, 0))
+        // Fired at 13:30, then a block was added over it: not again.
+        XCTAssertNil(todaysWalks(walks(blocks: [block], fired: [walkFirst], now: at1340))[walkFirst])
+        // Later tapped: only the re-post.
+        let planned = todaysWalks(walks(blocks: [block], laters: [walkFirst: today(13, 35)], now: at1340))
+        XCTAssertNil(planned[walkFirst])
+        XCTAssertEqual(planned[walkFirst + ".later"], today(14, 5))
     }
 
     func testNoWalkNudgesWhenSwitchedOffOrAway() {

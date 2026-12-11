@@ -273,6 +273,33 @@ final class NotificationActionRouterTests: XCTestCase {
         XCTAssertEqual(try walks().map(\.status), [.skipped], "one row per day")
     }
 
+    func testALaterRepostAnsweredAfterMidnightWritesTheOriginalDay() throws {
+        let router = NotificationActionRouter(store: store, preferences: .default, calendar: calendar)
+        let afterMidnight = date(year: 2026, month: 9, day: 11, hour: 0, minute: 10)
+        var request = walkRequest(.done, plannedAt: afterMidnight)
+        request.requestIdentifier = "anchor.walk.1830.20260910.later"
+        _ = router.handle(request, now: afterMidnight)
+        XCTAssertEqual(try walks().map(\.date), [date(year: 2026, month: 9, day: 10, hour: 0, minute: 0)])
+    }
+
+    func testWalkFiredCountsOnlyNudgesThatReachedTheirTime() {
+        func row(_ outcome: NotificationOutcome, fire: (Int, Int), created: (Int, Int)) -> NotificationEvent {
+            NotificationEvent(
+                requestIdentifier: "anchor.walk.1330.20260910", kind: .walk, title: "", body: "",
+                plannedFireAt: date(year: 2026, month: 9, day: 10, hour: fire.0, minute: fire.1),
+                outcome: outcome, createdAt: date(year: 2026, month: 9, day: 10, hour: created.0, minute: created.1)
+            )
+        }
+        let since = date(year: 2026, month: 9, day: 9, hour: 0, minute: 0)
+        // Scheduled for 13:30, then moved to 14:00 by a block before it fired.
+        let moved = [row(.scheduled, fire: (13, 30), created: (9, 0)), row(.scheduled, fire: (14, 0), created: (13, 0))]
+        XCTAssertTrue(NotificationScheduler.walkFired(moved, now: date(year: 2026, month: 9, day: 10, hour: 13, minute: 40), since: since).isEmpty)
+        XCTAssertEqual(NotificationScheduler.walkFired(moved, now: date(year: 2026, month: 9, day: 10, hour: 14, minute: 1), since: since),
+                       ["anchor.walk.1330.20260910"])
+        let delivered = [row(.delivered, fire: (13, 30), created: (13, 30))]
+        XCTAssertEqual(NotificationScheduler.walkFired(delivered, now: date(year: 2026, month: 9, day: 10, hour: 13, minute: 40), since: since).count, 1)
+    }
+
     func testWalkLaterOnlyRecordsTheAnswer() throws {
         let router = NotificationActionRouter(store: store, preferences: .default, calendar: calendar)
         let evening = date(year: 2026, month: 9, day: 10, hour: 18, minute: 30)

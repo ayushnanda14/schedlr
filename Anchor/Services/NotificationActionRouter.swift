@@ -132,10 +132,14 @@ struct NotificationActionRouter {
         planner.morning(ofIdentifier: request.requestIdentifier, fallback: request.plannedAt ?? now)
     }
 
-    /// The day a walk nudge was for, so an answer from Notification Center after midnight still
-    /// lands on its day.
+    /// The day a walk nudge was for, from its identifier's day stamp (a Later re-post's too), so
+    /// an answer after midnight still lands on its day.
     private func walkDay(of request: NotificationActionRequest, now: Date) -> Date {
-        planner.calendar.startOfDay(for: request.plannedAt ?? now)
+        var identifier = request.requestIdentifier
+        if identifier.hasSuffix(NotificationPlanner.walkLaterSuffix) {
+            identifier.removeLast(NotificationPlanner.walkLaterSuffix.count)
+        }
+        return planner.morning(ofIdentifier: identifier, fallback: request.plannedAt ?? now)
     }
 
     /// "10 more minutes": the planner moves the check and the backup alarm itself; this only

@@ -46,7 +46,10 @@ struct SmartTodayList: View {
             VStack(alignment: .leading, spacing: 0) {
                 AnchorSectionHeader(title: title)
                 rows(items)
-                walk
+                if let walk {
+                    if !items.isEmpty { AnchorHairline() }
+                    walk
+                }
             }
         }
     }
