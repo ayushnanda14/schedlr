@@ -11,6 +11,8 @@ final class UserProfile {
     var currentModeRaw: String
     var lateNightModeActiveToday: Bool
     var lateNightActivatedOn: Date?
+    /// Where you train (PLAN-016; schema V7). Starts on gym so nothing changes until you switch.
+    var trainingPlaceRaw: String = TrainingPlace.gym.rawValue
     var id: UUID = UUID()
     var createdAt: Date = Date()
     var updatedAt: Date = Date()
@@ -25,6 +27,11 @@ final class UserProfile {
     var currentMode: AppMode {
         get { AppMode(rawValue: currentModeRaw) ?? .normal }
         set { currentModeRaw = newValue.rawValue }
+    }
+
+    var trainingPlace: TrainingPlace {
+        get { TrainingPlace(rawValue: trainingPlaceRaw) ?? .gym }
+        set { trainingPlaceRaw = newValue.rawValue }
     }
 
     init(

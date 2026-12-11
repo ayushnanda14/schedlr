@@ -25,9 +25,66 @@ final class SchemaMigrationTests: XCTestCase {
         XCTAssertEqual(AnchorSchemaV4.models.count, 32)
         XCTAssertEqual(AnchorSchemaV5.models.count, 32)
         XCTAssertEqual(AnchorSchemaV6.models.count, 32)
-        XCTAssertEqual(AnchorSchema.make().entities.count, 32)
-        XCTAssertEqual(AnchorMigrationPlan.schemas.count, 6)
-        XCTAssertEqual(AnchorMigrationPlan.stages.count, 5)
+        XCTAssertEqual(AnchorSchemaV7.models.count, 33)
+        XCTAssertEqual(AnchorSchema.make().entities.count, 33)
+        XCTAssertEqual(AnchorMigrationPlan.schemas.count, 7)
+        XCTAssertEqual(AnchorMigrationPlan.stages.count, 6)
+    }
+
+    /// PLAN-016: a store written by V6 migrates to V7, keeps its records, leaves every exercise and the
+    /// profile on gym, gets the walk settings at their defaults, and accepts walk days.
+    func testV6StoreMigratesToV7() throws {
+        let url = try copyFixture(named: "AnchorStore-v6")
+        let day = Calendar(identifier: .gregorian).startOfDay(for: MigrationFixture.referenceDate)
+        do {
+            let container = try makeContainer(url: url)
+            let context = container.mainContext
+            let profile = try XCTUnwrap(try context.fetch(FetchDescriptor<UserProfile>()).first)
+            XCTAssertEqual(profile.age, MigrationFixture.profileAge)
+            XCTAssertEqual(profile.trainingPlace, .gym)
+            XCTAssertEqual(try context.fetch(FetchDescriptor<WorkoutSession>()).first?.setLogs.count, MigrationFixture.setLogCount)
+            XCTAssertEqual(try context.fetchCount(FetchDescriptor<Goal>()), 1)
+            XCTAssertEqual(try context.fetchCount(FetchDescriptor<GymScheduleDay>()), 7)
+            let exercises = try context.fetch(FetchDescriptor<Exercise>())
+            XCTAssertEqual(exercises.count, 25)
+            XCTAssertTrue(exercises.allSatisfy { $0.place == .gym })
+            let prefs = try XCTUnwrap(try context.fetch(FetchDescriptor<NotificationPreferences>()).first)
+            XCTAssertTrue(prefs.walkEnabled)
+            XCTAssertEqual(prefs.walkStepTarget, 8000)
+            XCTAssertEqual(prefs.walkFirstHour, 13)
+            XCTAssertEqual(prefs.walkFirstMinute, 30)
+            XCTAssertEqual(prefs.walkSecondHour, 18)
+            XCTAssertEqual(prefs.walkSecondMinute, 30)
+            XCTAssertFalse(prefs.stepCountEnabled)
+            XCTAssertTrue(prefs.wakeCheckEnabled && prefs.followUpEnabled, "V6 settings are kept")
+            XCTAssertEqual(try context.fetchCount(FetchDescriptor<WalkDay>()), 0)
+
+            context.insert(WalkDay(date: day, status: .done, stepCount: 9100))
+            profile.trainingPlace = .home
+            prefs.walkStepTarget = 10000
+            try context.save()
+        }
+        let reopened = try makeContainer(url: url)
+        let context = reopened.mainContext
+        let walk = try XCTUnwrap(try context.fetch(FetchDescriptor<WalkDay>()).first)
+        XCTAssertEqual(walk.date, day)
+        XCTAssertEqual(walk.status, .done)
+        XCTAssertEqual(walk.stepCount, 9100)
+        XCTAssertEqual(try context.fetch(FetchDescriptor<UserProfile>()).first?.trainingPlace, .home)
+        XCTAssertEqual(try context.fetch(FetchDescriptor<NotificationPreferences>()).first?.walkStepTarget, 10000)
+    }
+
+    /// The snapshot mirrors the V7 walk settings with the same defaults.
+    func testWalkSettingsSnapshotDefaults() {
+        let snapshot = NotificationPreferences().snapshot
+        XCTAssertEqual(snapshot, .default)
+        XCTAssertTrue(snapshot.walkEnabled)
+        XCTAssertEqual(snapshot.walkStepTarget, 8000)
+        XCTAssertEqual(snapshot.walkFirstHour, 13)
+        XCTAssertEqual(snapshot.walkFirstMinute, 30)
+        XCTAssertEqual(snapshot.walkSecondHour, 18)
+        XCTAssertEqual(snapshot.walkSecondMinute, 30)
+        XCTAssertFalse(snapshot.stepCountEnabled)
     }
 
     /// PLAN-012: a store written by V5 migrates to V6, keeps its records, and gets the wake check and
@@ -222,7 +279,7 @@ final class SchemaMigrationTests: XCTestCase {
 
     /// Every older fixture reaches the current version through the whole chain.
     func testEveryOlderFixtureOpensAsCurrent() throws {
-        let goals = ["AnchorStore-v0": 0, "AnchorStore-v0-init": 0, "AnchorStore-v1": 0, "AnchorStore-v2": 0, "AnchorStore-v3": 1, "AnchorStore-v4": 1, "AnchorStore-v5": 1]
+        let goals = ["AnchorStore-v0": 0, "AnchorStore-v0-init": 0, "AnchorStore-v1": 0, "AnchorStore-v2": 0, "AnchorStore-v3": 1, "AnchorStore-v4": 1, "AnchorStore-v5": 1, "AnchorStore-v6": 1]
         for (name, goalCount) in goals.sorted(by: { $0.key < $1.key }) {
             let container = try makeContainer(url: copyFixture(named: name))
             let context = container.mainContext
@@ -234,7 +291,12 @@ final class SchemaMigrationTests: XCTestCase {
                 XCTAssertEqual(prefs.briefingAlarmCardAnswered, name == "AnchorStore-v4", name)
                 XCTAssertTrue(prefs.wakeCheckEnabled && prefs.sleepQuestionEnabled && prefs.followUpEnabled, name)
                 XCTAssertEqual(prefs.wakeCheckDelayMinutes, 10, name)
+                XCTAssertTrue(prefs.walkEnabled && !prefs.stepCountEnabled, name)
+                XCTAssertEqual(prefs.walkStepTarget, 8000, name)
             }
+            XCTAssertEqual(try context.fetch(FetchDescriptor<UserProfile>()).first?.trainingPlace, .gym, name)
+            XCTAssertTrue(try context.fetch(FetchDescriptor<Exercise>()).allSatisfy { $0.place == .gym }, name)
+            XCTAssertEqual(try context.fetchCount(FetchDescriptor<WalkDay>()), 0, name)
             for prefs in try context.fetch(FetchDescriptor<SuggestionPreferences>()) {
                 XCTAssertTrue(prefs.sessionOverrunEnabled && prefs.timeOfDayFitEnabled
                               && prefs.workoutAfterLateWorkEnabled && prefs.ignoredRemindersEnabled, name)

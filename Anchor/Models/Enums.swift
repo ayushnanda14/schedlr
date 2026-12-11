@@ -50,6 +50,20 @@ enum SplitDay: String, Codable, CaseIterable, Identifiable {
     }
 }
 
+/// Where workouts happen (PLAN-016). Both places share the weekly split.
+enum TrainingPlace: String, Codable, CaseIterable, Identifiable {
+    case gym
+    case home
+
+    var id: String { rawValue }
+}
+
+/// How a day's walk went (PLAN-016).
+enum WalkDayStatus: String, Codable, CaseIterable {
+    case done
+    case skipped
+}
+
 enum TaskCategory: String, Codable, CaseIterable {
     case gym
     case skincareAM

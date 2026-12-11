@@ -46,6 +46,15 @@ final class NotificationPreferences {
     var sleepQuestionEnabled: Bool = true
     /// One "Still on?" follow-up for a gym or block reminder you didn't respond to (PLAN-012; schema V6).
     var followUpEnabled: Bool = true
+    /// Daily walk nudges (PLAN-016; schema V7).
+    var walkEnabled: Bool = true
+    var walkStepTarget: Int = 8000
+    var walkFirstHour: Int = 13
+    var walkFirstMinute: Int = 30
+    var walkSecondHour: Int = 18
+    var walkSecondMinute: Int = 30
+    /// Read today's step count from the motion coprocessor (PLAN-016 option B). Off until you turn it on.
+    var stepCountEnabled: Bool = false
     var id: UUID = UUID()
     var createdAt: Date = Date()
     var updatedAt: Date = Date()
@@ -144,7 +153,14 @@ final class NotificationPreferences {
             wakeCheckEnabled: wakeCheckEnabled,
             wakeCheckDelayMinutes: wakeCheckDelayMinutes,
             sleepQuestionEnabled: sleepQuestionEnabled,
-            followUpEnabled: followUpEnabled
+            followUpEnabled: followUpEnabled,
+            walkEnabled: walkEnabled,
+            walkStepTarget: walkStepTarget,
+            walkFirstHour: walkFirstHour,
+            walkFirstMinute: walkFirstMinute,
+            walkSecondHour: walkSecondHour,
+            walkSecondMinute: walkSecondMinute,
+            stepCountEnabled: stepCountEnabled
         )
     }
 }
