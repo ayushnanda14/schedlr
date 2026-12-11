@@ -18,7 +18,9 @@ final class SeedDataTests: XCTestCase {
     func testFirstSeedCreatesCatalogAndPreferences() throws {
         try SeedData.seedIfNeeded(context: context)
 
-        XCTAssertEqual(try count(Exercise.self), 25)
+        let exercises = try context.fetch(FetchDescriptor<Exercise>())
+        XCTAssertEqual(exercises.filter { $0.place == .gym }.count, 25)
+        XCTAssertEqual(exercises.filter { $0.place == .home }.count, 20)
         XCTAssertEqual(try count(GymScheduleDay.self), 7)
         XCTAssertEqual(try count(PeriodicTask.self), 3)
         XCTAssertEqual(try count(DailyChecklistItem.self), 10)

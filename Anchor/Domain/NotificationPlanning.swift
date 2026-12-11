@@ -210,6 +210,8 @@ struct GymReminderDay: Equatable, Sendable {
     var weekday: Int
     var title: String
     var isRest: Bool
+    /// Where you train (PLAN-016): only the wording changes at home.
+    var place: TrainingPlace = .gym
 }
 
 struct TaskReminder: Equatable, Sendable {

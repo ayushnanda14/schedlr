@@ -10,6 +10,7 @@ enum SeedData {
             seedPeriodicTasks(context: context)
             seedDailyChecklist(context: context)
         }
+        try seedHomeProgramIfNeeded(context: context)
 
         if try context.fetchCount(FetchDescriptor<NotificationPreferences>()) == 0 {
             context.insert(NotificationPreferences())
@@ -165,6 +166,27 @@ enum SeedData {
                 repRangeHigh: high,
                 orderIndex: order
             ))
+        }
+    }
+
+    /// The home program (PLAN-016), once: only when the store has no home exercise at all, deleted
+    /// ones included, so a removed one never comes back. Gym exercises are never touched.
+    static func seedHomeProgramIfNeeded(context: ModelContext) throws {
+        let home = TrainingPlace.home.rawValue
+        guard try context.fetchCount(FetchDescriptor<Exercise>(predicate: #Predicate { $0.placeRaw == home })) == 0 else { return }
+        for day in HomeProgram.days {
+            for (order, entry) in day.exercises.enumerated() {
+                let exercise = Exercise(
+                    name: entry.name,
+                    splitDay: day.split,
+                    targetSetCount: entry.sets,
+                    repRangeLow: entry.low,
+                    repRangeHigh: entry.high,
+                    orderIndex: order
+                )
+                exercise.place = .home
+                context.insert(exercise)
+            }
         }
     }
 

@@ -246,15 +246,18 @@ struct MorningBriefingComposer {
         let block = exercise.min { $0.startAt < $1.startAt }
         let split = gymDay.flatMap { $0.isRest ? nil : $0.title }
         guard block != nil || split != nil else { return nil }
-        let title = split.map { "Gym day: \($0)" } ?? (block?.title ?? "Gym")
+        let atHome = gymDay?.place == .home
+        let title = split.map { atHome ? "Home workout · \($0)" : "Gym day: \($0)" } ?? (block?.title ?? (atHome ? "Home workout" : "Gym"))
         let detail = block.map { "At \(time($0.startAt))." } ?? "No time planned yet."
         return BriefingItem(
             id: "gym",
             kind: .gym,
             title: title,
             detail: detail,
-            reason: split != nil ? "Today is a gym day in your split." : "Your timeline has exercise planned.",
-            short: split.map { "Gym: \($0)" } ?? "Gym"
+            reason: split != nil
+                ? (atHome ? "Today is a workout day in your split." : "Today is a gym day in your split.")
+                : "Your timeline has exercise planned.",
+            short: split.map { atHome ? "Home: \($0)" : "Gym: \($0)" } ?? (atHome ? "Home" : "Gym")
         )
     }
 

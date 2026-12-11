@@ -299,7 +299,10 @@ enum NotificationScheduler {
                 lateNight: profile.lateNightModeActiveToday,
                 preferences: snapshot,
                 gymDays: schedule.map {
-                    GymReminderDay(weekday: $0.weekday, title: $0.splitDay.displayName, isRest: $0.splitDay == .rest)
+                    GymReminderDay(
+                        weekday: $0.weekday, title: $0.splitDay.displayName, isRest: $0.splitDay == .rest,
+                        place: profile.trainingPlace
+                    )
                 },
                 tasks: taskReminders,
                 blocks: blocks,

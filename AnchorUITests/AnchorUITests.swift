@@ -450,6 +450,31 @@ final class AnchorUITests: XCTestCase {
         return text
     }
 
+    // MARK: - Home training (PLAN-016)
+
+    func testSwitchToHomeShowsTheHomeWorkoutOnToday() {
+        app.terminate()
+        app.launchArguments = ["-ui-testing", "-ui-testing-workout-day"]
+        app.launch()
+        finishOnboardingIfShown()
+
+        app.tabBars.buttons["Settings"].tap()
+        let home = app.buttons["Home"]
+        for _ in 0..<5 where !(home.exists && home.isHittable) {
+            app.swipeUp()
+        }
+        XCTAssertTrue(home.waitForExistence(timeout: 5), "Settings should offer Where I train")
+        home.tap()
+
+        app.tabBars.buttons["Today"].tap()
+        let workout = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "Home workout · ")).firstMatch
+        for _ in 0..<5 where !workout.exists {
+            app.swipeUp()
+        }
+        XCTAssertTrue(workout.waitForExistence(timeout: 5), "Today should show the home workout")
+        XCTAssertEqual(workout.label, "Home workout · Upper A")
+    }
+
     // MARK: - Helpers
 
     private func launchWithCurrentBlock() {

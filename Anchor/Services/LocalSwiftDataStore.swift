@@ -221,6 +221,14 @@ final class LocalSwiftDataStore: DataStore {
         NotificationScheduler.refreshSoon(context: context)
     }
 
+    /// "Switch" on a home exercise (PLAN-016): it takes the next variation's name. Sets already
+    /// logged keep the old name, so they stay in history under it.
+    func renameExercise(_ exercise: Exercise, to name: String) {
+        exercise.name = name
+        exercise.markDirty()
+        save()
+    }
+
     func updateWorkoutNotes(_ session: WorkoutSession, notes: String?) {
         session.notes = notes
         session.markDirty()

@@ -234,7 +234,7 @@ struct NotificationPlanner {
             return PlannedNotification(
                 identifier: id,
                 kind: .gym,
-                title: "\(gymDay.title) today",
+                title: gymDay.place == .home ? "Home workout · \(gymDay.title)" : "\(gymDay.title) today",
                 body: "It's on your plan.",
                 reason: "\(weekdayName) is \(gymDay.title), and there's no exercise block in your timeline.",
                 fireAt: fire,

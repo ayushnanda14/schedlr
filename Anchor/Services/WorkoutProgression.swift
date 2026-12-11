@@ -3,6 +3,19 @@ import SwiftData
 
 @MainActor
 enum WorkoutProgression {
+    /// A day's program for where you train (PLAN-016): gym and home exercises share the table and
+    /// the split, so every list filters by both.
+    static func program(_ exercises: [Exercise], split: SplitDay, place: TrainingPlace) -> [Exercise] {
+        exercises
+            .filter { !$0.isDeleted && $0.splitDay == split && $0.place == place }
+            .sorted { $0.orderIndex < $1.orderIndex }
+    }
+
+    /// Home sets have no weight: "15, 15, 15" or "45 s, 40 s".
+    static func formattedHomeSets(_ sets: [SetLog], isTimed: Bool) -> String {
+        sets.map { isTimed ? "\($0.reps) s" : "\($0.reps)" }.joined(separator: ", ")
+    }
+
     static func lastSets(
         for exerciseName: String,
         in sessions: [WorkoutSession],
