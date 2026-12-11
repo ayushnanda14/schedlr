@@ -38,6 +38,15 @@ final class ShortcutActionsTests: XCTestCase {
         XCTAssertNil(store.currentStatus())
     }
 
+    func testGoingToBedAfterMidnightIsAllowedAndLogsBedtime() throws {
+        let container = try seededContainer()
+        defer { withExtendedLifetime(container) {} }
+        let store = store(container, at: briefingDate(11, 0, 30))
+
+        XCTAssertEqual(ShortcutActions.goingToBed(store: store), "Logged. Sleep well.")
+        XCTAssertEqual(store.currentStatus()?.kind, .asleep)
+    }
+
     func testImUpAnswersTheWakeCheckAndTheNextSyncDropsTheBackupAlarm() async throws {
         let container = try seededContainer()
         defer { withExtendedLifetime(container) {} }

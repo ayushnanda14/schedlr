@@ -408,6 +408,11 @@ extension LocalSwiftDataStore: ScheduleRepository {
         fetch(Goal.self).contains { $0.activityID == activityID && $0.syncStatus != .pendingDelete }
     }
 
+    /// The one profile row (soft-deleted rows ignored).
+    func fetchProfile() -> UserProfile? {
+        fetch(UserProfile.self).first { !$0.isDeleted }
+    }
+
     func fetch<T: PersistentModel>(_ type: T.Type) -> [T] {
         (try? context.fetch(FetchDescriptor<T>())) ?? []
     }

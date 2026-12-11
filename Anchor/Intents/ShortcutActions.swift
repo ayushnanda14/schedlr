@@ -10,8 +10,7 @@ enum ShortcutActions {
     static func goingToBed(store: LocalSwiftDataStore) -> String {
         // Like Today, nothing before tonight's wind down (that button asks first); after midnight the night is under way.
         let now = store.clock.now
-        let afterMidnight = store.usualNightDay(containing: now) < store.clock.calendar.startOfDay(for: now)
-        if !afterMidnight,
+        if !store.isAfterMidnightOfTonight(at: now),
            now < ProposalCoordinator(repository: store, clock: store.clock).tonight(now: now).windDownStart {
             return "It's before wind down. Open Anchor to go to bed early."
         }
@@ -59,7 +58,7 @@ enum ShortcutActions {
     /// As Today's workout section: today's session for today's split, created once. Like Today, no
     /// workout on a rest day or in away mode; then `started` is false and nothing is written.
     static func startWorkout(store: LocalSwiftDataStore) -> (line: String, started: Bool) {
-        let profile = ((try? store.context.fetch(FetchDescriptor<UserProfile>())) ?? []).first { !$0.isDeleted }
+        let profile = store.fetchProfile()
         if profile?.currentMode == .away { return ("You're in away mode. No workout planned.", false) }
         let schedule = ((try? store.context.fetch(FetchDescriptor<GymScheduleDay>())) ?? []).filter { !$0.isDeleted }
         let split = GymDay.split(for: store.clock.now, schedule: schedule, calendar: store.clock.calendar)
@@ -95,7 +94,7 @@ enum ShortcutActions {
     /// Today's current item, if it is still that block.
     private static func nowItem(_ blockID: String, store: LocalSwiftDataStore) -> TodayTimelineItem? {
         guard let id = UUID(uuidString: blockID),
-              let profile = store.fetch(UserProfile.self).first(where: { $0.syncStatus != .pendingDelete }),
+              let profile = store.fetchProfile(),
               let current = store.todaySnapshot(at: store.clock.now, profile: profile).current,
               current.timeBlockID == id else { return nil }
         return current
