@@ -2,7 +2,7 @@
 
 - **Status:** Approved 2026-12-11; in progress
 - **Created:** 2026-12-11
-- **Approved:** 2026-12-11, "Approve as recommended" (P19-A to P19-H)
+- **Approved:** 2026-12-11, "Approve as recommended" (P19-A to P19-H). Gallery approved 2026-12-11: "Yes, build it".
 - **Related:** Roadmap 2 (phase C "bending timetable" overlaps step 7), PLAN-016 (home training), PLAN-018 (widgets), PLAN-012 (sleep question), ADR-001 (schema V8), ADR-002 (widget reads only the snapshot)
 
 ## Goal
