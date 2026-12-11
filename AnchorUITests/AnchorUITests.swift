@@ -317,6 +317,11 @@ final class AnchorUITests: XCTestCase {
         let leading = app.buttons.matching(NSPredicate(format: "label CONTAINS %@ AND label CONTAINS %@", "Next block", "30 min")).firstMatch
         XCTAssertTrue(leading.exists, "The row's leading part is a button")
         XCTAssertNotEqual(leading.identifier, complete.identifier)
+        // Content scrolls under the glass bottom bar (it is inset, so the row can always clear it);
+        // on short phones the row starts beneath the bar, where XCUITest still calls it hittable.
+        let barTop = app.buttons["today.add"].frame.minY
+        for _ in 0..<4 where leading.frame.maxY > barTop { app.swipeUp() }
+        XCTAssertLessThanOrEqual(leading.frame.maxY, barTop, "The row scrolls clear of the bottom bar")
         leading.tap()
         XCTAssertTrue(app.descendants(matching: .any)["schedule.edit.save"].waitForExistence(timeout: 5), "Edit opens")
     }
