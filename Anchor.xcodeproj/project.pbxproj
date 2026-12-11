@@ -131,6 +131,7 @@
 		7F1FB05FAB92BFF06473FF51 /* SleepSchedule.swift in Sources */ = {isa = PBXBuildFile; fileRef = CE93F91B637D5C48C2B0BE15 /* SleepSchedule.swift */; };
 		800CE31DA1C8CC19BA42B2CE /* AnchorClock.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3BE10B44A2F559F5063C11F2 /* AnchorClock.swift */; };
 		802021583C433A54601E4F27 /* GoalsWidgetViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = C97DCF7BCE2DA801EAF2DFA1 /* GoalsWidgetViews.swift */; };
+		80AEC11BB00448FFBF305147 /* WorkoutTextParserTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5713479B57D056E68D503840 /* WorkoutTextParserTests.swift */; };
 		817D0E040A9D94427E0FE8E7 /* ScheduleItemEditor.swift in Sources */ = {isa = PBXBuildFile; fileRef = E475C0FC8401208EB0E39533 /* ScheduleItemEditor.swift */; };
 		8264DDA4C251353D92DCA528 /* StatusRepository.swift in Sources */ = {isa = PBXBuildFile; fileRef = 81ED4FD146013EC3D7290A4E /* StatusRepository.swift */; };
 		8383DA51DB8496DED91363B0 /* NowLargeWidgetView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2BBF76BD8782CE1EA218E8D6 /* NowLargeWidgetView.swift */; };
@@ -188,6 +189,7 @@
 		BA2411ED5827C130BF703391 /* RoutineDomain.swift in Sources */ = {isa = PBXBuildFile; fileRef = AF4DF05DDA9480CBF9A60AF6 /* RoutineDomain.swift */; };
 		BB3EA9310F2FCF83B53235DA /* AnchorSchema.swift in Sources */ = {isa = PBXBuildFile; fileRef = C4A2B683ADBA43F7C2D1A467 /* AnchorSchema.swift */; };
 		BE7B9E445A88AEAA2B97A1CA /* SeedData.swift in Sources */ = {isa = PBXBuildFile; fileRef = 873B855415CA0D585FF49881 /* SeedData.swift */; };
+		BEB3DE67F0B0216A4E685248 /* WorkoutTextParser.swift in Sources */ = {isa = PBXBuildFile; fileRef = 06FD35B237D51A18C4F28511 /* WorkoutTextParser.swift */; };
 		BF882AFB282773C869F95FFB /* AnchorColor.swift in Sources */ = {isa = PBXBuildFile; fileRef = 497B31713B3107AD7DBFF633 /* AnchorColor.swift */; };
 		C0BD146C2303A5A890B5F1D2 /* LaunchMode.swift in Sources */ = {isa = PBXBuildFile; fileRef = 022B69ED62EA9BD48A99B8D5 /* LaunchMode.swift */; };
 		C2B17FCB9C5206790B70E428 /* SyncableRecord.swift in Sources */ = {isa = PBXBuildFile; fileRef = BDF4495411C5DE5C001FDBA5 /* SyncableRecord.swift */; };
@@ -293,6 +295,7 @@
 		022B69ED62EA9BD48A99B8D5 /* LaunchMode.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LaunchMode.swift; sourceTree = "<group>"; };
 		03EC6363FCAAC37932B72CF2 /* SuggestionEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SuggestionEngine.swift; sourceTree = "<group>"; };
 		067C4B964D6B6AD5DC23BD6C /* Anchor.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = Anchor.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		06FD35B237D51A18C4F28511 /* WorkoutTextParser.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorkoutTextParser.swift; sourceTree = "<group>"; };
 		07F1D742AD1FFE431462993D /* AnchorMotionTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AnchorMotionTests.swift; sourceTree = "<group>"; };
 		0A51CB602359ECA1E89B00F3 /* WidgetContent.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WidgetContent.swift; sourceTree = "<group>"; };
 		0AAA414142CE5760CF4D6ACA /* WorkoutSession.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorkoutSession.swift; sourceTree = "<group>"; };
@@ -364,6 +367,7 @@
 		549B5DD9464E468E761B78AF /* SeedDataTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SeedDataTests.swift; sourceTree = "<group>"; };
 		550D38F9942EF58565FAB52D /* ChecklistSettingsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ChecklistSettingsTests.swift; sourceTree = "<group>"; };
 		55E5A64728EA59F5C7893BE3 /* NowWidgetViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NowWidgetViews.swift; sourceTree = "<group>"; };
+		5713479B57D056E68D503840 /* WorkoutTextParserTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorkoutTextParserTests.swift; sourceTree = "<group>"; };
 		5853600ED334E4AB9CE97D4E /* TodayComposer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TodayComposer.swift; sourceTree = "<group>"; };
 		587F3CEE69C1787783336FE1 /* ProposalCoordinator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProposalCoordinator.swift; sourceTree = "<group>"; };
 		58E9019EA97C70318496F43C /* AnchorIntents.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AnchorIntents.swift; sourceTree = "<group>"; };
@@ -613,6 +617,7 @@
 				99DA2EE9ACA7CD0C33162D2D /* TodayTimelineItemTests.swift */,
 				B4BD40A44E249DC1418B303B /* WidgetContentTests.swift */,
 				42E24F34C5EB0E0386496C74 /* WidgetSnapshotTests.swift */,
+				5713479B57D056E68D503840 /* WorkoutTextParserTests.swift */,
 			);
 			path = AnchorTests;
 			sourceTree = "<group>";
@@ -658,6 +663,7 @@
 				D17752F7DC90C2F15E0A4DF3 /* TodaySnapshot.swift */,
 				82A8EB8CCA0B5B9F854433BC /* UndoAction.swift */,
 				9EAEC5EC988D0BBB11EF0146 /* WeightTrend.swift */,
+				06FD35B237D51A18C4F28511 /* WorkoutTextParser.swift */,
 			);
 			path = Domain;
 			sourceTree = "<group>";
@@ -1162,6 +1168,7 @@
 				B20F086F1D10BCA339B88937 /* TodayTimelineItemTests.swift in Sources */,
 				4138668C98239B255E285CBF /* WidgetContentTests.swift in Sources */,
 				FD091FE323D9A0CE58F7D4FB /* WidgetSnapshotTests.swift in Sources */,
+				80AEC11BB00448FFBF305147 /* WorkoutTextParserTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -1349,6 +1356,7 @@
 				A6CA6EB97AB4A9B91F8B8AE8 /* WidgetSnapshotWriter.swift in Sources */,
 				1B0F04FE4C2EF5CE9627EA5F /* WorkoutProgression.swift in Sources */,
 				DA19255C2B7AC56E814B455F /* WorkoutSession.swift in Sources */,
+				BEB3DE67F0B0216A4E685248 /* WorkoutTextParser.swift in Sources */,
 				4A21B8BCAB5D5E0D61BA8CA4 /* WorkoutView.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
