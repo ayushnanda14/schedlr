@@ -480,6 +480,27 @@ final class AnchorUITests: XCTestCase {
         XCTAssertEqual(workout.label, "Home workout · Upper A")
     }
 
+    // MARK: - Walks (PLAN-016)
+
+    func testTodayShowsTheWalkRowAndDoneMarksItDone() {
+        let row = app.descendants(matching: .any)["today.walk"]
+        for _ in 0..<6 where !(row.exists && row.isHittable) {
+            app.swipeUp()
+        }
+        XCTAssertTrue(row.waitForExistence(timeout: 5), "Today should show the walk row")
+        XCTAssertEqual(row.label, "Walk, aim for 8,000 steps")
+
+        let done = app.buttons["today.walk.done"]
+        for _ in 0..<2 where !done.isHittable {
+            app.swipeUp()
+        }
+        done.tap()
+        let walked = app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", "Walk, done for today")).firstMatch
+        XCTAssertTrue(walked.waitForExistence(timeout: 5), "Done should mark the walk done")
+        XCTAssertFalse(app.buttons["today.walk.done"].exists)
+        XCTAssertTrue(app.buttons["Undo"].waitForExistence(timeout: 5), "Done should offer Undo")
+    }
+
     // MARK: - Helpers
 
     private func launchWithCurrentBlock() {

@@ -27,6 +27,7 @@ struct HistoryView: View {
                 AnchorPageHeader(title: title)
                 if showsGoals {
                     GoalsProgressSection()
+                    WalksProgressSection()
                 }
                 glance(counts: counts)
                 rangePicker

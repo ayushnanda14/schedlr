@@ -27,9 +27,10 @@ struct NotificationSettingsView: View {
                 briefingSection(prefs)
                 quietHoursSection(prefs)
                 remindersSection(prefs)
+                walksSection(prefs)
             }
             AnchorFormSection {
-                Text("Local reminders only. Workout, movement, and task pings pause in Away mode. Bedtime and the morning briefing still come. Quiet hours delay other reminders instead of stacking them.")
+                Text("Local reminders only. Workout, movement, walk, and task pings pause in Away mode. Bedtime and the morning briefing still come. Quiet hours delay other reminders instead of stacking them.")
                     .font(AnchorFont.footnote)
                     .foregroundStyle(AnchorColor.textSecondary)
             }
@@ -261,6 +262,37 @@ struct NotificationSettingsView: View {
                     selection: timeBinding(
                         hour: intBinding(\.periodicTaskHour, on: prefs),
                         minute: intBinding(\.periodicTaskMinute, on: prefs)
+                    ),
+                    displayedComponents: .hourAndMinute
+                )
+            }
+        }
+    }
+
+    // MARK: - Walks (PLAN-016)
+
+    private func walksSection(_ prefs: NotificationPreferences) -> some View {
+        AnchorFormSection("Walks") {
+            Toggle("Walk reminders", isOn: boolBinding(\.walkEnabled, on: prefs))
+                .accessibilityIdentifier("notifications.walk.toggle")
+            if prefs.walkEnabled {
+                Stepper(value: intBinding(\.walkStepTarget, on: prefs), in: 7000...10000, step: 500) {
+                    Text("Step target: \(prefs.walkStepTarget.formatted())")
+                }
+                .accessibilityValue("\(prefs.walkStepTarget.formatted()) steps")
+                DatePicker(
+                    "After lunch",
+                    selection: timeBinding(
+                        hour: intBinding(\.walkFirstHour, on: prefs),
+                        minute: intBinding(\.walkFirstMinute, on: prefs)
+                    ),
+                    displayedComponents: .hourAndMinute
+                )
+                DatePicker(
+                    "Evening",
+                    selection: timeBinding(
+                        hour: intBinding(\.walkSecondHour, on: prefs),
+                        minute: intBinding(\.walkSecondMinute, on: prefs)
                     ),
                     displayedComponents: .hourAndMinute
                 )

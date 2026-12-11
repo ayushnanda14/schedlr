@@ -14,6 +14,8 @@ enum NotificationKind: String, Codable, Equatable, CaseIterable {
     case wakeCheck
     /// "When did you get to sleep?" after waking (PLAN-012).
     case sleepCheck
+    /// A daily walk nudge (PLAN-016).
+    case walk
     /// A kind this build doesn't recognize (for example, written by a newer build).
     /// Never triggers a completion write.
     case unknown
@@ -52,6 +54,10 @@ enum NotificationActionID: String, Equatable {
     case sleptLate = "anchor.slept.late"
     /// Sleep question: type the time (a text-input action).
     case sleptAt = "anchor.slept.at"
+    /// Walk: ask again in 30 minutes, once.
+    case later = "anchor.later"
+    /// Walk: no walk today.
+    case skipToday = "anchor.skiptoday"
 
     /// The actions each kind offers (PLAN-003 "Actions").
     static func forKind(_ kind: NotificationKind) -> [NotificationActionID] {
@@ -64,6 +70,7 @@ enum NotificationActionID: String, Equatable {
         case .morningBriefing: return [.view]
         case .wakeCheck: return [.imUp, .moreTime]
         case .sleepCheck: return [.sleptOnTime, .sleptLate, .sleptAt]
+        case .walk: return [.done, .later, .skipToday]
         }
     }
 }
@@ -81,6 +88,10 @@ enum NotificationCategoryID: String, Equatable, CaseIterable {
     case wakeCheck = "anchor.wakecheck"
     /// Sleep question: On time, About an hour late, Enter time (PLAN-012).
     case sleepCheck = "anchor.sleepcheck"
+    /// Walk: Done, Later, Skip today (PLAN-016).
+    case walk = "anchor.walk"
+    /// The walk nudge Later brought back: Done, Skip today. Later is offered once.
+    case walkAgain = "anchor.walk.again"
 
     static func forKind(_ kind: NotificationKind) -> NotificationCategoryID {
         switch kind {
@@ -92,6 +103,7 @@ enum NotificationCategoryID: String, Equatable, CaseIterable {
         case .morningBriefing: return .briefing
         case .wakeCheck: return .wakeCheck
         case .sleepCheck: return .sleepCheck
+        case .walk: return .walk
         }
     }
 }
@@ -150,7 +162,7 @@ struct NotificationPreferenceSnapshot: Equatable, Sendable {
     var wakeCheckDelayMinutes: Int = 10
     var sleepQuestionEnabled: Bool = true
     var followUpEnabled: Bool = true
-    /// PLAN-016 (schema V7). No planner behaviour yet.
+    /// PLAN-016 (schema V7): daily walk nudges. `stepCountEnabled` is not read yet.
     var walkEnabled: Bool = true
     var walkStepTarget: Int = 8000
     var walkFirstHour: Int = 13

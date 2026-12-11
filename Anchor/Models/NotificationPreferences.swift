@@ -110,7 +110,7 @@ final class NotificationPreferences {
     }
 
     var anyEnabled: Bool {
-        gymEnabled || movementEnabled || bedtimeEnabled || periodicTasksEnabled || briefingEnabled
+        gymEnabled || movementEnabled || bedtimeEnabled || periodicTasksEnabled || briefingEnabled || walkEnabled
     }
 
     var briefing: BriefingSettings {

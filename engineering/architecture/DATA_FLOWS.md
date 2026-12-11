@@ -121,7 +121,8 @@ Each flow below lists the trigger, who owns the state, the operation, what is re
      - Busy blocks get a reminder 10 minutes before they start, in every mode.
      - Movement breaks are suppressed inside non-buffer blocks.
      - Quiet hours delay everything except bedtime and block-timed reminders.
-     - Capped at 48: movement is dropped first, then the latest reminders.
+     - Walk nudges (PLAN-016): see flow 18.
+     - Capped at 48: movement and walk nudges are dropped first, then the latest reminders.
    - `NotificationPlanner.reconcile` diffs the plan against pending requests:
      - removes planner-owned requests that aren't in the plan (including the weekly identifiers of older builds)
      - adds new or changed requests
@@ -135,6 +136,7 @@ Each flow below lists the trigger, who owns the state, the operation, what is re
    - **wake check, sleep question:** see flow 15 (PLAN-012).
    - **periodic task** (Done, Snooze, View): Done logs the completion.
    - **movement and task batch:** Snooze, View.
+   - **walk** (Done, Later, Skip today): see flow 18 (PLAN-016).
    - Snoozes keep the payload. There is one per original request (`anchor.snooze.<original>`), and bedtime snoozes ignore quiet hours.
    - Outcomes record the payload's planned time. Unknown kinds never write completions.
    - Every action records the delivery if it is missing, then reconciles.
@@ -232,6 +234,16 @@ From Now's Adjust menu (`TodayView` → `NowActions`):
    - Ended on Done and Done for now (the completed block leaves `todaySnapshot`), when nothing is current, and at the first refresh after the end. `staleDate` is the end; once stale the extension shows "Ended" and hides the buttons. No refresh runs at a block boundary while the app stays in the foreground.
 4. **Buttons.** *Done* and *+15* are `LiveActivityIntent`s (`Shared/NowActivityIntents.swift`). `perform()` runs in the app's process (iOS launches it in the background if needed): `ShortcutActions.completeNowBlock` / `extendNowBlock` find the current item for that block as Today does and write through `logActivityCompletion` / `NowActions.extend`; a block no longer in Now writes nothing. Then `NotificationScheduler.refresh` rewrites the snapshot and syncs the activity.
 - **Tests:** `WidgetSnapshotTests`, `LiveActivityTests`. Checked on the simulator: start, +15 and Done from the lock screen. Not verified on a device (U): reload budget, relaunch from a swiped-away app on this build.
+
+## 18. Walk nudges, the Today walk row and walks this week (V, PLAN-016 task 4)
+
+1. **Settings** (schema V7, `NotificationPreferences`): `walkEnabled` (default on), `walkStepTarget` (8,000; the stepper offers 7,000 to 10,000 in 500s) and the after-lunch and evening times (13:30, 18:30), under Notifications → Walks. `stepCountEnabled` is not read yet (task 5).
+2. **Plan.** The refresh passes the days whose `WalkDay` is done or skipped (`walkAnsweredDays(since:)`, from today) and, from the ledger, when Later was tapped on each nudge (`NotificationScheduler.walkLaters`: `.walk` rows with outcome `.snoozed` in the last 2 days, keyed by the original identifier; Later on a re-post is ignored). `NotificationPlanner.walkNotifications` plans, for each day of the 7-day horizon that has no answer, two nudges `anchor.walk.<hhmm>.<yyyyMMdd>` (thread `walk`, category `anchor.walk`). Not in Away.
+   - **Placement (`walkTime`):** the set time, or, when it falls inside an occupied (non-buffer) timeline block, that block's end, repeated for blocks that follow on. Dropped for the day when the result is more than 90 minutes after the set time, in quiet hours, or at or after wind-down (the snapshot's bedtime fields, which the scheduler sets to the sleep plan's wind-down start; a wind-down before noon is read as after midnight).
+   - **Later:** a re-post `<original>.later` at tap + 30 minutes under the same placement rule, category `anchor.walk.again` (Done, Skip today), so it comes once.
+3. **Answers.** *Done* writes the nudge's day (start of the planned day) as `WalkDay` done, *Skip today* as skipped (one row per day, updated in place) and records the outcome; the bridge's refresh then drops that day's remaining nudge. *Later* only records `.snoozed`. Walks are not in "Batch low-priority reminders" and get no PLAN-012 follow-up.
+4. **Today.** `WalkTodayRow` is last in the open "Also today" section while `walkEnabled`: "Walk · aim for 8,000 steps" with Done and Skip today, then "Walk · done for today" (or "skipped today"). Both answers register an `UndoToken.walk(day)`; Undo soft-deletes the day's row (`clearWalk`).
+5. **Progress.** `WalksProgressSection` under Goals: done days in the calendar week of now (`walksDone(inWeekOf:)`), "N of 7 days this week", while `walkEnabled`.
 
 ## Not traced (U)
 
