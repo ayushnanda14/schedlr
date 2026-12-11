@@ -29,7 +29,7 @@ struct NotificationSettingsView: View {
                 remindersSection(prefs)
             }
             AnchorFormSection {
-                Text("Local reminders only. Gym, movement, and task pings pause in Away mode. Bedtime and the morning briefing still come. Quiet hours delay other reminders instead of stacking them.")
+                Text("Local reminders only. Workout, movement, and task pings pause in Away mode. Bedtime and the morning briefing still come. Quiet hours delay other reminders instead of stacking them.")
                     .font(AnchorFont.footnote)
                     .foregroundStyle(AnchorColor.textSecondary)
             }
@@ -196,7 +196,7 @@ struct NotificationSettingsView: View {
 
     private func quietHoursSection(_ prefs: NotificationPreferences) -> some View {
         AnchorFormSection("Quiet hours") {
-            Toggle("Pause gym, movement, and task pings", isOn: boolBinding(\.quietHoursEnabled, on: prefs))
+            Toggle("Pause workout, movement, and task pings", isOn: boolBinding(\.quietHoursEnabled, on: prefs))
             if prefs.quietHoursEnabled {
                 DatePicker(
                     "Starts",
@@ -220,10 +220,10 @@ struct NotificationSettingsView: View {
 
     private func remindersSection(_ prefs: NotificationPreferences) -> some View {
         AnchorFormSection("Reminder types") {
-            Toggle("Gym day", isOn: boolBinding(\.gymEnabled, on: prefs))
+            Toggle("Workout reminders", isOn: boolBinding(\.gymEnabled, on: prefs))
             if prefs.gymEnabled {
                 DatePicker(
-                    "Gym time",
+                    "Workout time",
                     selection: timeBinding(
                         hour: intBinding(\.gymHour, on: prefs),
                         minute: intBinding(\.gymMinute, on: prefs)
@@ -237,7 +237,7 @@ struct NotificationSettingsView: View {
 
             Toggle("Remind me once more", isOn: boolBinding(\.followUpEnabled, on: prefs))
                 .accessibilityIdentifier("notifications.followUp.toggle")
-            Text("If you don't respond to a gym or block reminder, Anchor asks once more after 20 minutes.")
+            Text("If you don't respond to a workout or block reminder, Anchor asks once more after 20 minutes.")
                 .font(AnchorFont.footnote)
                 .foregroundStyle(AnchorColor.textSecondary)
 

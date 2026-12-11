@@ -48,29 +48,31 @@ struct CompactGymLogger: View {
                     }
                     Spacer()
                     if let last = target.last {
-                        Text("last \(WorkoutProgression.formattedSets([last], isRepBased: target.exercise.isRepBased))")
+                        Text("last \(lastText(last, for: target.exercise))")
                             .font(AnchorFont.footnote)
                             .foregroundStyle(AnchorColor.textSecondary)
                     }
                 }
 
                 HStack {
-                    if target.exercise.isRepBased {
-                        TextField("kg", value: $weight, format: .number.precision(.fractionLength(0...1)))
+                    if target.exercise.isRepBased, target.exercise.place == .gym {
+                        TextField("–", value: $weight, format: .number.precision(.fractionLength(0...1)))
                             .keyboardType(.decimalPad)
                             .multilineTextAlignment(.center)
                             .anchorField()
                             .frame(width: 72)
+                            .accessibilityLabel("Weight, kg")
                         Text("kg")
                             .font(AnchorFont.caption)
                             .foregroundStyle(AnchorColor.textSecondary)
                     }
-                    TextField(target.exercise.isRepBased ? "reps" : "secs", value: $reps, format: .number)
+                    TextField("–", value: $reps.emptyWhenZero, format: .number)
                         .keyboardType(.numberPad)
                         .multilineTextAlignment(.center)
                         .anchorField()
                         .frame(width: 64)
-                    Text(target.exercise.isRepBased ? "reps" : "s")
+                        .accessibilityLabel(target.exercise.logsSeconds ? "Seconds" : "Reps")
+                    Text(target.exercise.logsSeconds ? "s" : "reps")
                         .font(AnchorFont.caption)
                         .foregroundStyle(AnchorColor.textSecondary)
                     Spacer()
@@ -93,8 +95,16 @@ struct CompactGymLogger: View {
         }
     }
 
+    /// "15 reps" or "45 s" at home; "60 kg × 8" at the gym.
+    private func lastText(_ last: SetLog, for exercise: Exercise) -> String {
+        guard exercise.place == .home else {
+            return WorkoutProgression.formattedSets([last], isRepBased: exercise.isRepBased)
+        }
+        return exercise.isTimedHold ? "\(last.reps) s" : "\(last.reps) reps"
+    }
+
     private func prefill(_ target: (exercise: Exercise, setNumber: Int, last: SetLog?)) {
-        weight = target.last?.weightKg ?? 0
+        weight = WorkoutProgression.weight(target.last?.weightKg ?? 0, for: target.exercise)
         reps = target.last?.reps ?? 0
     }
 
@@ -103,7 +113,7 @@ struct CompactGymLogger: View {
         store.logSet(
             session: session,
             exerciseName: target.exercise.name,
-            weightKg: weight,
+            weightKg: WorkoutProgression.weight(weight, for: target.exercise),
             reps: reps,
             setNumber: target.setNumber
         )
@@ -111,5 +121,12 @@ struct CompactGymLogger: View {
         if let next = nextTarget {
             prefill(next)
         }
+    }
+}
+
+extension Binding where Value == Int {
+    /// An unset count (0) shows the field's "–" placeholder instead of "0".
+    var emptyWhenZero: Binding<Int?> {
+        Binding<Int?>(get: { wrappedValue == 0 ? nil : wrappedValue }, set: { wrappedValue = $0 ?? 0 })
     }
 }

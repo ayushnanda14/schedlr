@@ -103,6 +103,40 @@ final class SuggestionCoordinatorTests: XCTestCase {
         XCTAssertEqual(suggestion.observationKind, .eveningSchedulePressure)
     }
 
+    /// PLAN-016: completed blocks titled "Home workout" count like gym ones; a day with both a block
+    /// and a session counts once (the observation dedupes by day).
+    func testHomeWorkoutBlocksCountTowardMorningWorkouts() throws {
+        insertNotificationPreferences(gymHour: 18)
+        for day in [7, 8, 9, 10] {
+            container.mainContext.insert(ActivityCompletionEvent(
+                kind: .completed,
+                plannedTitle: "Home workout · Upper A",
+                actualTitle: "Home workout · Upper A",
+                occurredAt: date(year: 2026, month: 9, day: day, hour: 8, minute: 0)
+            ))
+        }
+        try container.mainContext.save()
+
+        let suggestion = try XCTUnwrap(SuggestionCoordinator(store: store).evaluate())
+        XCTAssertEqual(suggestion.observationKind, .morningGymConsistency)
+    }
+
+    func testABlockAndASessionOnTheSameDayCountOnce() throws {
+        insertNotificationPreferences(gymHour: 18)
+        insertMorningGyms(on: [8, 9, 10])
+        for day in [8, 9, 10] {
+            container.mainContext.insert(ActivityCompletionEvent(
+                kind: .completed,
+                plannedTitle: "Home workout · Upper A",
+                actualTitle: "Home workout · Upper A",
+                occurredAt: date(year: 2026, month: 9, day: day, hour: 8, minute: 30)
+            ))
+        }
+        try container.mainContext.save()
+
+        XCTAssertNotEqual(SuggestionCoordinator(store: store).evaluate()?.observationKind, .morningGymConsistency, "Three days, not six")
+    }
+
     private func insertNotificationPreferences(gymHour: Int) {
         container.mainContext.insert(NotificationPreferences(gymHour: gymHour, snoozeMinutes: 30))
         try? container.mainContext.save()

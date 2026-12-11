@@ -5,26 +5,48 @@ extension TodayView {
 
     // MARK: - Workout
 
-    /// Today's lifts, logged in place; the full Workout screen is under Plan.
+    var trainingPlace: TrainingPlace { profile?.trainingPlace ?? .gym }
+
+    /// Today's program for where you train (PLAN-016).
+    var todayExercises: [Exercise] {
+        WorkoutProgression.program(exercises, split: todaySplit, place: trainingPlace)
+    }
+
+    /// Today's lifts, logged in place; the full Workout screen is under Plan. At home the day's
+    /// exercises and the next set show without a tap (PLAN-016 gallery, screen 2).
     var workoutSection: some View {
         VStack(alignment: .leading, spacing: 0) {
             AnchorSectionHeader(title: "Workout")
-            DisclosureGroup(isExpanded: $gymExpanded) {
-                CompactGymLogger(
-                    split: todaySplit,
-                    exercises: exercises,
-                    sessions: sessions,
-                    onEnsureSession: {
-                        store.ensureWorkoutSession(splitDay: todaySplit, notes: nil)
-                    }
+            if trainingPlace == .home {
+                AnchorRow(
+                    systemImage: "figure.strengthtraining.functional",
+                    title: "Home workout · \(todaySplit.displayName)",
+                    detail: todayExercises.map(\.name).joined(separator: ", ")
                 )
-                .padding(.top, AnchorSpacing.sm)
-            } label: {
-                AnchorRow(systemImage: "dumbbell", title: "Log today's lifts", detail: todaySplit.displayName)
+                .accessibilityIdentifier("today.homeWorkout")
+                workoutLogger
+            } else {
+                DisclosureGroup(isExpanded: $gymExpanded) {
+                    workoutLogger
+                        .padding(.top, AnchorSpacing.sm)
+                } label: {
+                    AnchorRow(systemImage: "dumbbell", title: "Log today's lifts", detail: todaySplit.displayName)
+                }
+                .tint(AnchorColor.textSecondary)
+                .accessibilityIdentifier("today.logLifts")
             }
-            .tint(AnchorColor.textSecondary)
-            .accessibilityIdentifier("today.logLifts")
         }
+    }
+
+    private var workoutLogger: some View {
+        CompactGymLogger(
+            split: todaySplit,
+            exercises: todayExercises,
+            sessions: sessions,
+            onEnsureSession: {
+                store.ensureWorkoutSession(splitDay: todaySplit, notes: nil)
+            }
+        )
     }
 
     func pressureSummary(at now: Date) -> String? {

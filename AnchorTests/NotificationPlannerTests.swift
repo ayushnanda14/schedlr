@@ -17,6 +17,18 @@ final class NotificationPlannerTests: XCTestCase {
         XCTAssertEqual(Set(planned.map(\.kind)), [.bedtime])
     }
 
+    /// PLAN-016: at home the workout reminder names the home workout; at the gym it stays as it was.
+    func testTheWorkoutReminderSaysHomeWorkoutAtHome() {
+        func title(_ place: TrainingPlace) -> String? {
+            planner.plan(
+                now: now, mode: .normal, lateNight: false, preferences: only(\.gymEnabled),
+                gymDays: [GymReminderDay(weekday: 2, title: "Upper A", isRest: false, place: place)], tasks: []
+            ).first { $0.kind == .gym }?.title
+        }
+        XCTAssertEqual(title(.home), "Home workout · Upper A")
+        XCTAssertEqual(title(.gym), "Upper A today")
+    }
+
     func testTheBriefingComesInAwayModeWithOneViewAction() {
         let briefing = BriefingReminder(day: date(year: 2026, month: 9, day: 11, hour: 0, minute: 0), fireAt: date(year: 2026, month: 9, day: 11, hour: 7, minute: 0), summary: "A clear day.")
         let planned = planner.plan(

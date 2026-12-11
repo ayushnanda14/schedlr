@@ -10,8 +10,34 @@ struct ExerciseLogCard: View {
     @Environment(LocalSwiftDataStore.self) private var store
     @State private var drafts: [SetDraft] = []
 
+    private var isHome: Bool { exercise.place == .home }
+
     private var readyToIncrease: Bool {
-        WorkoutProgression.isReadyToIncreaseWeight(exercise: exercise, lastSets: lastSets)
+        !isHome && WorkoutProgression.isReadyToIncreaseWeight(exercise: exercise, lastSets: lastSets)
+    }
+
+    /// At home, a harder variation once every set of the last session reached the top of the range.
+    private var variationHint: (text: String, next: String)? {
+        // Once a set is logged today, renaming would split today's session across two names.
+        guard isHome, loggedSetCount == 0,
+              let text = HomeProgram.variationHint(
+                name: exercise.name, on: exercise.splitDay, targetSets: exercise.targetSetCount,
+                top: exercise.repRangeHigh, lastReps: lastSets.map(\.reps)
+              ),
+              let next = HomeProgram.nextVariation(after: exercise.name, on: exercise.splitDay)
+        else { return nil }
+        return (text, next)
+    }
+
+    private var targetLine: String {
+        guard isHome else {
+            return lastSets.isEmpty
+                ? exercise.targetLabel
+                : "\(exercise.targetLabel) · last \(WorkoutProgression.formattedSets(lastSets, isRepBased: exercise.isRepBased))"
+        }
+        return lastSets.isEmpty
+            ? exercise.homeTargetLabel
+            : "\(exercise.homeTargetLabel) · last \(WorkoutProgression.formattedHomeSets(lastSets, isTimed: exercise.isTimedHold))"
     }
 
     var body: some View {
@@ -21,9 +47,7 @@ struct ExerciseLogCard: View {
                     Text(exercise.name)
                         .font(AnchorFont.title)
                         .foregroundStyle(AnchorColor.textPrimary)
-                    Text(lastSets.isEmpty
-                         ? exercise.targetLabel
-                         : "\(exercise.targetLabel) · last \(WorkoutProgression.formattedSets(lastSets, isRepBased: exercise.isRepBased))")
+                    Text(targetLine)
                         .font(AnchorFont.footnote)
                         .foregroundStyle(AnchorColor.textSecondary)
                         .fixedSize(horizontal: false, vertical: true)
@@ -42,6 +66,21 @@ struct ExerciseLogCard: View {
                 StatusPill(text: "Ready to increase weight", tone: .accent)
             }
 
+            if let hint = variationHint {
+                HStack(alignment: .center, spacing: AnchorSpacing.sm) {
+                    Text(hint.text)
+                        .font(AnchorFont.footnote)
+                        .foregroundStyle(AnchorColor.accentStrong)
+                        .fixedSize(horizontal: false, vertical: true)
+                    Spacer(minLength: 0)
+                    AnchorCompactActionButton(title: "Switch") {
+                        if store.switchHomeExercise(named: exercise.name, to: hint.next) { Haptics.light() }
+                    }
+                    .accessibilityLabel("Switch to \(hint.next.lowercased())s")
+                    .accessibilityHint("Older sets stay in history under \(exercise.name).")
+                }
+            }
+
             VStack(spacing: 0) {
                 ForEach($drafts) { $draft in
                     setRow(draft: $draft)
@@ -51,6 +90,7 @@ struct ExerciseLogCard: View {
         .padding(.vertical, AnchorSpacing.lg)
         .onAppear { rebuildDrafts() }
         .onChange(of: loggedSetCount) { _, _ in rebuildDrafts() }
+        .onChange(of: exercise.name) { _, _ in rebuildDrafts() }
     }
 
     private var loggedSetCount: Int {
@@ -64,25 +104,28 @@ struct ExerciseLogCard: View {
             Text("Set \(draft.wrappedValue.setNumber)")
                 .font(AnchorFont.footnote.monospacedDigit())
                 .foregroundStyle(draft.wrappedValue.isLogged ? AnchorColor.accentStrong : AnchorColor.textSecondary)
-                .frame(width: 48, alignment: .leading)
+                .fixedSize()
+                .frame(minWidth: 48, alignment: .leading)
 
-            if exercise.isRepBased {
-                TextField("kg", value: draft.weightKg, format: .number.precision(.fractionLength(0...1)))
+            if exercise.isRepBased, !isHome {
+                TextField("–", value: draft.weightKg, format: .number.precision(.fractionLength(0...1)))
                     .keyboardType(.decimalPad)
                     .multilineTextAlignment(.center)
                     .anchorField()
                     .frame(width: 72)
+                    .accessibilityLabel("Set \(draft.wrappedValue.setNumber) weight, kg")
                 Text("kg")
                     .font(AnchorFont.caption)
                     .foregroundStyle(AnchorColor.textSecondary)
             }
 
-            TextField(exercise.isRepBased ? "reps" : "secs", value: draft.reps, format: .number)
+            TextField("–", value: draft.reps.emptyWhenZero, format: .number)
                 .keyboardType(.numberPad)
                 .multilineTextAlignment(.center)
                 .anchorField()
                 .frame(width: 64)
-            Text(exercise.isRepBased ? "reps" : "s")
+                .accessibilityLabel("Set \(draft.wrappedValue.setNumber) \(exercise.logsSeconds ? "seconds" : "reps")")
+            Text(exercise.logsSeconds ? "s" : "reps")
                 .font(AnchorFont.caption)
                 .foregroundStyle(AnchorColor.textSecondary)
 
@@ -106,7 +149,7 @@ struct ExerciseLogCard: View {
             if let logged = todaySets.first(where: { $0.setNumber == number }) {
                 return SetDraft(
                     setNumber: number,
-                    weightKg: logged.weightKg,
+                    weightKg: WorkoutProgression.weight(logged.weightKg, for: exercise),
                     reps: logged.reps,
                     isLogged: true
                 )
@@ -114,7 +157,7 @@ struct ExerciseLogCard: View {
             if let previous = lastSets.first(where: { $0.setNumber == number }) ?? lastSets.last {
                 return SetDraft(
                     setNumber: number,
-                    weightKg: previous.weightKg,
+                    weightKg: WorkoutProgression.weight(previous.weightKg, for: exercise),
                     reps: previous.reps,
                     isLogged: false
                 )
@@ -128,7 +171,7 @@ struct ExerciseLogCard: View {
         store.logSet(
             session: session,
             exerciseName: exercise.name,
-            weightKg: draft.weightKg,
+            weightKg: WorkoutProgression.weight(draft.weightKg, for: exercise),
             reps: draft.reps,
             setNumber: draft.setNumber
         )

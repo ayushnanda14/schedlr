@@ -382,60 +382,6 @@ struct HomeWalksGallery: View {
     }
 }
 
-/// The proposed no-equipment program (PLAN-016), as sample data for the mock-ups.
-private enum HomeProgram {
-    struct Exercise: Identifiable {
-        let name: String
-        let sets: Int
-        let range: String
-        var isTimed = false
-        var perSide: String? = nil
-        var ladder: String? = nil
-        var id: String { name }
-
-        var target: String {
-            ["\(sets) × \(range)\(isTimed ? " s" : "")", perSide].compactMap { $0 }.joined(separator: " ")
-        }
-    }
-
-    struct Day: Identifiable {
-        let name: String
-        let exercises: [Exercise]
-        var id: String { name }
-    }
-
-    static let days: [Day] = [
-        Day(name: "Upper A", exercises: [
-            Exercise(name: "Push-up", sets: 3, range: "8–15", ladder: "incline → push-up → decline → archer"),
-            Exercise(name: "Pike push-up", sets: 3, range: "6–12", ladder: "pike → elevated pike"),
-            Exercise(name: "Chair dip", sets: 3, range: "8–15", ladder: "bent knees → straight legs"),
-            Exercise(name: "Doorway towel row", sets: 3, range: "8–12", ladder: "upright → leaning further back"),
-            Exercise(name: "Plank", sets: 3, range: "30–60", isTimed: true),
-        ]),
-        Day(name: "Lower A", exercises: [
-            Exercise(name: "Squat", sets: 3, range: "12–20", ladder: "squat → pause squat → jump squat"),
-            Exercise(name: "Reverse lunge", sets: 3, range: "8–12", perSide: "each leg"),
-            Exercise(name: "Glute bridge", sets: 3, range: "12–20", ladder: "both legs → single leg"),
-            Exercise(name: "Calf raise", sets: 3, range: "15–25", ladder: "both → single leg"),
-            Exercise(name: "Dead bug", sets: 3, range: "8–12", perSide: "each side"),
-        ]),
-        Day(name: "Upper B", exercises: [
-            Exercise(name: "Diamond push-up", sets: 3, range: "6–12", ladder: "incline → floor"),
-            Exercise(name: "Doorway towel row", sets: 3, range: "8–12"),
-            Exercise(name: "Pike push-up", sets: 3, range: "6–12"),
-            Exercise(name: "Superman", sets: 3, range: "10–15"),
-            Exercise(name: "Side plank", sets: 2, range: "20–40", isTimed: true, perSide: "each side"),
-        ]),
-        Day(name: "Lower B", exercises: [
-            Exercise(name: "Split squat, back foot on a chair", sets: 3, range: "8–12", perSide: "each leg"),
-            Exercise(name: "Single-leg Romanian deadlift", sets: 3, range: "8–12", perSide: "each leg"),
-            Exercise(name: "Wall sit", sets: 3, range: "30–60", isTimed: true),
-            Exercise(name: "Single-leg glute bridge", sets: 3, range: "8–12", perSide: "each leg"),
-            Exercise(name: "Hollow hold", sets: 3, range: "20–40", isTimed: true),
-        ]),
-    ]
-}
-
 #Preview("Home & walks") {
     NavigationStack { ScrollView { HomeWalksGallery().padding() }.anchorScreen() }
 }

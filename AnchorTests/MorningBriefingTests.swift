@@ -57,6 +57,16 @@ final class MorningBriefingTests: XCTestCase {
         XCTAssertEqual(briefing.summary, "3 house tasks · Gym: Upper A")
     }
 
+    /// PLAN-016: at home the briefing line says "Home workout", not "Gym day".
+    func testTheWorkoutLineSaysHomeWorkoutAtHome() {
+        var inputs = BriefingInputs(day: wake, now: wake)
+        inputs.gymDay = GymReminderDay(weekday: 5, title: "Upper A", isRest: false, place: .home)
+        let item = composer.compose(inputs).items.first { $0.kind == .gym }
+        XCTAssertEqual(item?.title, "Home workout · Upper A")
+        XCTAssertEqual(item?.reason, "Today is a workout day in your split.")
+        XCTAssertEqual(composer.compose(inputs).summary, "Home: Upper A")
+    }
+
     // MARK: - Empty day
 
     func testAnEmptyDayIsCalm() {

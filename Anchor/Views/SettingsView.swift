@@ -28,6 +28,7 @@ struct SettingsView: View {
                     profileSection(profile)
                     targetsSection(profile)
                     modeSection(profile)
+                    trainingPlaceSection(profile)
                 }
 
                 sleepSection
@@ -101,6 +102,24 @@ struct SettingsView: View {
                 }
             }
             .anchorSegmentedPicker()
+        }
+    }
+
+    /// Home or gym program (PLAN-016). Switching only changes which exercises show; history stays.
+    private func trainingPlaceSection(_ profile: UserProfile) -> some View {
+        AnchorFormSection(
+            "Where I train",
+            footer: "Home uses a no-equipment program on your usual days. Switch to Gym when you join one — your history stays."
+        ) {
+            Picker("Where I train", selection: Binding(
+                get: { profile.trainingPlace },
+                set: { profile.trainingPlace = $0; save(profile); refreshNotifications() }
+            )) {
+                Text("Home").tag(TrainingPlace.home)
+                Text("Gym").tag(TrainingPlace.gym)
+            }
+            .anchorSegmentedPicker()
+            .accessibilityIdentifier("settings.trainingPlace")
         }
     }
 
