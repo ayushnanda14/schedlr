@@ -437,6 +437,29 @@ final class AnchorUITests: XCTestCase {
         XCTAssertEqual(toggle.value as? String, "0")
     }
 
+    /// PLAN-018 close: iOS's accessibility audit on Today with a block in progress, at the
+    /// largest accessibility text size, in light and dark mode (labels, contrast, clipping, targets).
+    func testTodayPassesTheAccessibilityAuditAtLargestTextInBothAppearances() throws {
+        defer { XCUIDevice.shared.appearance = .light }
+        for appearance in [XCUIDevice.Appearance.light, .dark] {
+            XCUIDevice.shared.appearance = appearance
+            app.terminate()
+            app.launchArguments = ["-ui-testing", "-ui-testing-current-block",
+                                   "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"]
+            app.launch()
+            finishOnboardingIfShown()
+            app.tabBars.buttons["Today"].tap()
+            XCTAssertTrue(app.buttons["today.now.more"].waitForExistence(timeout: 10), "The fixture block should be in Now")
+            // Skip only elements partly off screen or under the tab bar: the audit samples
+            // whatever covers them, so their contrast result is about the wrong pixels.
+            try app.performAccessibilityAudit { issue in
+                guard let element = issue.element else { return false }
+                return !self.app.windows.firstMatch.frame.contains(element.frame)
+                    || self.app.tabBars.firstMatch.frame.intersects(element.frame)
+            }
+        }
+    }
+
     /// Edit on "Turn off workout reminders?" opens Notification settings, and Today still
     /// responds after coming back (it used to freeze).
     func testEditingAReminderSuggestionOpensNotificationSettings() {
