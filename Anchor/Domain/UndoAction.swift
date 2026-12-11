@@ -17,6 +17,10 @@ struct UndoToken: Identifiable, Equatable {
         case autoEndedStatus(UUID)
         /// The day's walk answer (PLAN-016).
         case walk(Date)
+        /// A home workout log (PLAN-019).
+        case homeWorkout(HomeWorkoutSave)
+        /// The blocks an accepted suggested day created (PLAN-019 task 7).
+        case suggestedDay([UUID])
     }
 
     var id: UUID

@@ -3,28 +3,18 @@ import SwiftData
 
 @MainActor
 enum WorkoutProgression {
-    /// A day's program for where you train (PLAN-016): gym and home exercises share the table and
-    /// the split, so every list filters by both.
-    static func program(_ exercises: [Exercise], split: SplitDay, place: TrainingPlace) -> [Exercise] {
+    /// A day's gym program. Home exercises share the table and the split (PLAN-016) but are
+    /// logged by text since PLAN-019, so they stay out.
+    static func program(_ exercises: [Exercise], split: SplitDay) -> [Exercise] {
         exercises
-            .filter { !$0.isDeleted && $0.splitDay == split && $0.place == place }
+            .filter { !$0.isDeleted && $0.splitDay == split && $0.place == .gym }
             .sorted { $0.orderIndex < $1.orderIndex }
     }
 
-    /// The weight a set is prefilled or saved with: always 0 at home, never carried from gym sets.
-    static func weight(_ weight: Double, for exercise: Exercise) -> Double {
-        exercise.place == .home ? 0 : weight
-    }
-
-    /// Home sets have no weight: "15, 15, 15" or "45 s, 40 s".
-    static func formattedHomeSets(_ sets: [SetLog], isTimed: Bool) -> String {
-        sets.map { isTimed ? "\($0.reps) s" : "\($0.reps)" }.joined(separator: ", ")
-    }
-
     /// One logged set in history: "60 kg × 8", or without weight "15 reps" / "45 s" (home holds).
-    static func formattedHistorySet(_ set: SetLog, split: SplitDay) -> String {
+    static func formattedHistorySet(_ set: SetLog, isTimed: Bool) -> String {
         guard set.weightKg == 0 else { return "\(Int(set.weightKg)) kg × \(set.reps)" }
-        return HomeProgram.entry(named: set.exerciseName, on: split)?.isTimed == true ? "\(set.reps) s" : "\(set.reps) reps"
+        return isTimed ? "\(set.reps) s" : "\(set.reps) reps"
     }
 
     static func lastSets(

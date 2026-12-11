@@ -6,7 +6,7 @@ extension TodayView {
     // MARK: - Glance
 
     private func glanceItems(profile: UserProfile) -> [DailyChecklistItem] {
-        checklistItems.filter { $0.applicableModes.contains(profile.currentMode) }
+        DailyChecklistItem.today(checklistItems, mode: profile.currentMode)
     }
 
     /// Two glanceable figures; tapping them opens the checklist breakdown.
@@ -14,7 +14,7 @@ extension TodayView {
     func glance(profile: UserProfile) -> some View {
         let items = glanceItems(profile: profile)
         let summary = TodayGlance(items: items.map {
-            .init(title: $0.title, isDone: $0.isCompletedToday(), streakDays: $0.streakCount)
+            .init(title: $0.displayTitle(trainingPlace: profile.trainingPlace), isDone: $0.isCompletedToday(), streakDays: $0.streakCount)
         })
         if summary.total > 0 {
             Button { showGlanceDetail = true } label: {
@@ -46,7 +46,7 @@ extension TodayView {
             AnchorSectionHeader(title: "Today's checklist")
             ForEach(items, id: \.persistentModelID) { item in
                 AnchorRow(
-                    title: item.title,
+                    title: item.displayTitle(trainingPlace: profile.trainingPlace),
                     detail: item.streakCount > 0 ? "\(item.streakCount)-day streak" : "No streak yet",
                     isDimmed: item.isCompletedToday()
                 ) {

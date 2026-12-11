@@ -18,7 +18,9 @@ extension TodayView {
             onEnd: endStatus,
             onResume: { Haptics.light(); resume(item: snapshot.current) }
         )
-        if let current = snapshot.current {
+        if let overrun = overrunWorkItem(at: now, current: snapshot.current) {
+            overrunCard(overrun, now: now)
+        } else if let current = snapshot.current {
             nowItem(current, now: now)
         } else if !snapshot.hasAnyPlannedItems {
             AnchorEmptyState(
@@ -40,12 +42,20 @@ extension TodayView {
         }
 
         let night = ProposalCoordinator(repository: store, clock: store.clock).tonight(now: now)
-        // After midnight, before the usual wake, "tonight" is the night already under way.
-        let afterMidnight = store.isAfterMidnightOfTonight(at: now)
+        // A morning after a night up with last night unlogged (P19-A): the sleep question offers
+        // going to bed, not a row here. Once you have, last night's row says since when.
+        let lastNightOpen = store.countsAsLastNight(now) && store.inBedSince(now: now) == nil
+        // After midnight, before the usual wake (or in bed after a night up), "tonight" is the
+        // night already under way.
+        let afterMidnight = store.isAfterMidnightOfTonight(at: now) && !lastNightOpen
         if night.windDownStart <= now || afterMidnight {
             VStack(alignment: .leading, spacing: AnchorSpacing.xs) {
                 AnchorSectionHeader(title: "Tonight")
-                windDownRow(afterMidnight ? store.usualNight(containing: now) : night, now: now, identifier: "today.tonight")
+                windDownRow(
+                    afterMidnight ? store.sleepPlan().night(of: store.bedNightDay(at: now), calendar: store.clock.calendar) : night,
+                    now: now,
+                    identifier: "today.tonight"
+                )
             }
         }
         if !snapshot.later.isEmpty || night.windDownStart > now {
@@ -56,7 +66,9 @@ extension TodayView {
                 }
                 if night.windDownStart > now {
                     // After midnight the night under way has the button; this evening's row doesn't.
-                    windDownRow(night, now: now, offersBed: !afterMidnight)
+                    // After a night up it files the bedtime as last night's, so it stays reachable
+                    // once the Morning section is dismissed.
+                    windDownRow(night, now: now, offersBed: !afterMidnight, bedIsLastNight: lastNightOpen)
                 }
             }
         }
@@ -98,7 +110,9 @@ extension TodayView {
     /// Tonight's protected sleep, so the end of the plannable day is visible (PLAN-005), with
     /// "Going to bed" (PLAN-010). Once you've gone to bed it says since when.
     @ViewBuilder
-    private func windDownRow(_ night: SleepWindow, now: Date, offersBed: Bool = true, identifier: String = "today.windDown") -> some View {
+    private func windDownRow(
+        _ night: SleepWindow, now: Date, offersBed: Bool = true, bedIsLastNight: Bool = false, identifier: String = "today.windDown"
+    ) -> some View {
         let time = { (date: Date) in date.formatted(date: .omitted, time: .shortened) }
         let detail = night.bedtimeMoved
             ? "Bed \(time(night.bedtime)), later after a late finish"
@@ -106,8 +120,12 @@ extension TodayView {
         if !offersBed {
             AnchorTimeBlockRow(time: time(night.windDownStart), title: "Wind down", detail: detail, state: .upcoming)
             .accessibilityIdentifier(identifier)
-        } else if let since = store.inBedSince(now: now) {
-            AnchorTimeBlockRow(time: time(since), title: "In bed", detail: "Usual bed \(time(night.bedtime))", state: .current)
+        } else if let since = store.inBedSince(now: now)
+                    // Any open sleep, so the row never offers a button that would do nothing.
+                    ?? currentStatus(at: now).flatMap({ $0.kind == .asleep ? $0.startedAt : nil }) {
+            // After a night up the time alone could read as tonight's, so the title says it.
+            let title = since >= night.wake ? "In bed at \(time(since))" : "In bed"
+            AnchorTimeBlockRow(time: time(since), title: title, detail: "Usual bed \(time(night.bedtime))", state: .current)
                 .accessibilityIdentifier("today.inBed")
         } else {
             AnchorTimeBlockRow(
@@ -117,13 +135,15 @@ extension TodayView {
                 state: night.windDownStart > now ? .upcoming : .current
             ) {
                 Button("Going to bed") {
-                    if now < night.windDownStart {
+                    // Last night's bedtime isn't early for tonight: no confirmation.
+                    if now < night.windDownStart && !bedIsLastNight {
                         confirmEarlyBed = true
                     } else {
                         goToBed()
                     }
                 }
                 .buttonStyle(.anchorQuiet)
+                .accessibilityHint(bedIsLastNight ? "Logs last night's bedtime" : "")
                 .accessibilityIdentifier("today.goingToBed")
             }
             .accessibilityIdentifier(identifier)
@@ -140,10 +160,12 @@ extension TodayView {
         }
     }
 
-    private func goToBed() {
+    func goToBed() {
+        let now = store.clock.now
+        let lastNight = store.countsAsLastNight(now)
         let change = store.goToBed()
-        let time = store.clock.now.formatted(date: .omitted, time: .shortened)
-        registerStatusUndo(change, message: "In bed at \(time)")
+        let time = now.formatted(date: .omitted, time: .shortened)
+        registerStatusUndo(change, message: lastNight ? "Bedtime logged for last night" : "In bed at \(time)")
     }
 
     private func timelineRow(_ item: TodayTimelineItem, state: AnchorTimeState) -> some View {

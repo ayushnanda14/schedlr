@@ -57,3 +57,14 @@ final class Exercise {
 }
 
 extension Exercise: SyncableRecord {}
+
+extension Exercise {
+    /// PLAN-016's seeded home holds stored a seconds range in `repRangeLow/High`, so only their
+    /// names mark them timed. Home exercises logged since PLAN-019 store `repRangeHigh` 0 instead.
+    static let legacyTimedHomeNames: Set<String> = ["Plank hold", "Side plank", "Wall sit", "Hollow hold"]
+
+    /// A home exercise whose sets hold seconds in `reps`.
+    var isTimedHold: Bool {
+        place == .home && (!isRepBased || Self.legacyTimedHomeNames.contains(name))
+    }
+}

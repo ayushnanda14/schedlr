@@ -39,14 +39,19 @@ struct WidgetSnapshot: Codable, Equatable, Sendable {
     var next: Item?
     var status: Status?
     var goals: [Goal]
+    /// Today's timed items after `next`, in order, at most 5 (large widget). Optional so a file
+    /// written before PLAN-019 still decodes; absent means none. No version bump for that reason:
+    /// bumping would blank every widget until the app next writes.
+    var later: [Item]?
 
-    init(generatedAt: Date, isAway: Bool = false, current: Item? = nil, next: Item? = nil, status: Status? = nil, goals: [Goal] = []) {
+    init(generatedAt: Date, isAway: Bool = false, current: Item? = nil, next: Item? = nil, status: Status? = nil, goals: [Goal] = [], later: [Item]? = nil) {
         self.generatedAt = generatedAt
         self.isAway = isAway
         self.current = current
         self.next = next
         self.status = status
         self.goals = goals
+        self.later = later
     }
 
     // MARK: - File
@@ -101,6 +106,17 @@ struct WidgetSnapshot: Codable, Equatable, Sendable {
         return (nil, next)
     }
 
+    /// The large widget's day at `date`: items that have ended are dropped from current, next and
+    /// `later`; the first started one is Now, the first not yet started is Next, the rest (at most
+    /// 5) is Later. So rows advance between timeline entries without the app. Empty on another day.
+    func day(at date: Date, calendar: Calendar = .current) -> (now: Item?, next: Item?, later: [Item]) {
+        guard isCurrent(at: date, calendar: calendar) else { return (nil, nil, []) }
+        let live = ([current, next].compactMap { $0 } + (later ?? [])).filter { item in item.endAt.map { date < $0 } ?? true }
+        func started(_ item: Item) -> Bool { item.startAt.map { $0 <= date } ?? true }
+        let upcoming = live.filter { !started($0) }
+        return (live.first(where: started), upcoming.first, Array(upcoming.dropFirst().prefix(5)))
+    }
+
     /// Whether `date` is on the snapshot's day. On a later day nothing in it is shown.
     func isCurrent(at date: Date, calendar: Calendar = .current) -> Bool {
         calendar.isDate(date, inSameDayAs: generatedAt)
@@ -108,7 +124,8 @@ struct WidgetSnapshot: Codable, Equatable, Sendable {
 
     /// The future times where `display` changes, for timeline entries.
     func reloadDates(after date: Date) -> [Date] {
-        Set([current?.endAt, next?.startAt, next?.endAt].compactMap { $0 }.filter { $0 > date }).sorted()
+        let laterDates = (later ?? []).flatMap { [$0.startAt, $0.endAt] }
+        return Set(([current?.endAt, next?.startAt, next?.endAt] + laterDates).compactMap { $0 }.filter { $0 > date }).sorted()
     }
 
     /// The Now widget's timeline (PLAN-018 step 12b): `now`, every change point, the next

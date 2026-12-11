@@ -7,24 +7,32 @@ extension TodayView {
 
     var trainingPlace: TrainingPlace { profile?.trainingPlace ?? .gym }
 
-    /// Today's program for where you train (PLAN-016).
+    /// Today's gym program.
     var todayExercises: [Exercise] {
-        WorkoutProgression.program(exercises, split: todaySplit, place: trainingPlace)
+        WorkoutProgression.program(exercises, split: todaySplit)
     }
 
-    /// Today's lifts, logged in place; the full Workout screen is under Plan. At home the day's
-    /// exercises and the next set show without a tap (PLAN-016 gallery, screen 2).
+    /// What you logged today, by name, for the home row.
+    private var loggedToday: String? {
+        let names = sessions
+            .filter { store.clock.calendar.isDate($0.date, inSameDayAs: store.clock.now) }
+            .flatMap { $0.setLogs.filter { !$0.isDeleted }.map(\.exerciseName) }
+        return names.isEmpty ? nil : Array(Set(names)).sorted().joined(separator: ", ")
+    }
+
+    /// Today's lifts, logged in place; the full Workout screen is under Plan. At home there's no
+    /// program: the row opens the workout log (PLAN-019 P19-D).
     var workoutSection: some View {
         VStack(alignment: .leading, spacing: 0) {
             AnchorSectionHeader(title: "Workout")
             if trainingPlace == .home {
-                AnchorRow(
-                    systemImage: "figure.strengthtraining.functional",
-                    title: "Home workout · \(todaySplit.displayName)",
-                    detail: todayExercises.map(\.name).joined(separator: ", ")
-                )
-                .accessibilityIdentifier("today.homeWorkout")
-                workoutLogger
+                Button { showWorkoutLog = true } label: {
+                    AnchorRow(systemImage: "figure.strengthtraining.functional", title: "Log workout", detail: loggedToday) {
+                        AnchorDisclosure()
+                    }
+                }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("today.logWorkout")
             } else {
                 DisclosureGroup(isExpanded: $gymExpanded) {
                     workoutLogger
@@ -66,7 +74,7 @@ extension TodayView {
         store.toggleChecklistItem(itemID: item.id, mode: mode)
         captureNotice = nil
         if completing {
-            undoCoordinator.register(UndoToken(message: "Marked \(item.title) done", kind: .checklist(item.id)))
+            undoCoordinator.register(UndoToken(message: "Marked \(item.displayTitle(trainingPlace: trainingPlace)) done", kind: .checklist(item.id)))
         } else {
             undoCoordinator.clear()
             captureNotice = "Undone"

@@ -355,6 +355,43 @@ final class AnchorUITests: XCTestCase {
         XCTAssertTrue(question.waitForExistence(timeout: 5), "Undo brings the question back")
     }
 
+    /// PLAN-019 P19-A: after a night up, the sleep question's Going to bed now logs last night's
+    /// bedtime. The app runs in a time zone where it is 9-something in the morning: after the
+    /// usual wake, before noon.
+    func testGoingToBedAfterANightUpLogsLastNight() {
+        app.terminate()
+        app.launchArguments = ["-ui-testing", "-ui-testing-morning"]
+        app.launchEnvironment["TZ"] = Self.timeZoneWhereItIsNineAM()
+        app.launch()
+        finishOnboardingIfShown()
+
+        let question = app.buttons["today.morning.sleepQuestion"]
+        XCTAssertTrue(question.waitForExistence(timeout: 10))
+        question.tap()
+        let bed = app.buttons["sleepQuestion.goingToBed"]
+        XCTAssertTrue(bed.waitForExistence(timeout: 5), "Still up after a night up: the question offers it")
+        bed.tap()
+        func containing(_ text: String) -> XCUIElement {
+            app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", text)).firstMatch
+        }
+        XCTAssertTrue(containing("Bedtime logged for last night").waitForExistence(timeout: 5), "Undo notice")
+        XCTAssertTrue(containing("In bed at ").waitForExistence(timeout: 5), "Tonight shows when you went to bed")
+        XCTAssertFalse(app.buttons["today.goingToBed"].exists, "Tonight's wind down doesn't offer it again")
+
+        // Final fix: with the Morning section dismissed, the wind-down row still offers it.
+        app.buttons["Undo"].tap()
+        let done = app.buttons["Done with the morning briefing for today"]
+        XCTAssertTrue(done.waitForExistence(timeout: 5))
+        done.tap()
+        XCTAssertTrue(question.waitForNonExistence(timeout: 5), "Morning dismissed")
+        let rowBed = app.buttons["today.goingToBed"]
+        for _ in 0..<4 where !rowBed.isHittable { app.swipeUp() }
+        XCTAssertTrue(rowBed.waitForExistence(timeout: 5), "Going to bed stays reachable until noon")
+        rowBed.tap()
+        XCTAssertTrue(containing("Bedtime logged for last night").waitForExistence(timeout: 5), "Filed as last night, no confirmation")
+        XCTAssertTrue(containing("In bed at ").waitForExistence(timeout: 5))
+    }
+
     func testWakeCheckDelayAppearsOnlyWhileAskIfImUpIsOn() {
         // setUp left the wake alarm off, which disables the wake check; turn it on first.
         app.tabBars.buttons["Settings"].tap()
@@ -398,6 +435,31 @@ final class AnchorUITests: XCTestCase {
         for _ in 0..<3 where !toggle.exists { app.swipeUp() }
         XCTAssertTrue(toggle.waitForExistence(timeout: 5))
         XCTAssertEqual(toggle.value as? String, "0")
+    }
+
+    /// Edit on "Turn off workout reminders?" opens Notification settings, and Today still
+    /// responds after coming back (it used to freeze).
+    func testEditingAReminderSuggestionOpensNotificationSettings() {
+        app.terminate()
+        app.launchArguments = ["-ui-testing", "-ui-testing-ignored-workout"]
+        app.launch()
+        finishOnboardingIfShown()
+
+        app.tabBars.buttons["Today"].tap()
+        let offer = app.otherElements["today.goalOffer"]
+        if offer.waitForExistence(timeout: 3) { offer.buttons["Not now"].tap() }
+        let notice = app.staticTexts["Turn off workout reminders?"]
+        XCTAssertTrue(notice.waitForExistence(timeout: 10), "Today should suggest turning workout reminders off")
+        app.buttons["Review"].tap()
+        let edit = app.buttons["evidence.edit"]
+        XCTAssertTrue(edit.waitForExistence(timeout: 5))
+        edit.tap()
+        let walks = app.descendants(matching: .any)["notifications.walk.toggle"]
+        XCTAssertTrue(app.navigationBars["Notifications"].waitForExistence(timeout: 5)
+                      || walks.waitForExistence(timeout: 1), "Edit opens Notification settings")
+        app.navigationBars["Notifications"].buttons["Done"].tap()
+        app.tabBars.buttons["Progress"].tap()
+        XCTAssertTrue(app.tabBars.buttons["Progress"].isSelected, "The app still responds")
     }
 
     /// PLAN-008: a goal whose sessions keep running over gets one suggestion; Edit changes the
@@ -455,9 +517,58 @@ final class AnchorUITests: XCTestCase {
         return text
     }
 
-    // MARK: - Home training (PLAN-016)
+    // MARK: - Home training (PLAN-016, PLAN-019 task 6)
 
+    /// Since PLAN-019 task 6 home has no program: Today offers Log workout, not the day's list.
     func testSwitchToHomeShowsTheHomeWorkoutOnToday() {
+        switchToHomeOnAWorkoutDay()
+        app.tabBars.buttons["Today"].tap()
+        let row = app.buttons["today.logWorkout"]
+        for _ in 0..<5 where !(row.exists && row.isHittable) {
+            app.swipeUp()
+        }
+        XCTAssertTrue(row.waitForExistence(timeout: 5), "Today should offer Log workout")
+        XCTAssertTrue(row.label.hasPrefix("Log workout"), row.label)
+        XCTAssertFalse(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "Home workout · ")).firstMatch.exists)
+    }
+
+    func testLoggingATypedHomeWorkoutTicksWorkoutAndShowsInHistory() {
+        switchToHomeOnAWorkoutDay()
+        app.tabBars.buttons["Today"].tap()
+        let row = app.buttons["today.logWorkout"]
+        for _ in 0..<5 where !(row.exists && row.isHittable) {
+            app.swipeUp()
+        }
+        row.tap()
+
+        let field = app.textViews["workoutLog.text"].exists ? app.textViews["workoutLog.text"] : app.textFields["workoutLog.text"]
+        XCTAssertTrue(field.waitForExistence(timeout: 5))
+        field.tap()
+        field.typeText("3 sets of 12 squats")
+        XCTAssertTrue(app.staticTexts["Squats · 3 sets × 12 reps"].waitForExistence(timeout: 5), "The parsed line shows as you type")
+        let save = app.buttons["workoutLog.save"]
+        XCTAssertTrue(save.isEnabled)
+        save.tap()
+        XCTAssertTrue(save.waitForNonExistence(timeout: 5), "Save closes the sheet")
+        XCTAssertTrue(app.buttons["Undo"].waitForExistence(timeout: 5), "Save offers Undo")
+
+        // The checklist row may sit in a folded section, depending on the time of day; the glance
+        // breakdown lists every item. A fresh store has no other completions.
+        let glance = app.descendants(matching: .any)["today.glance"]
+        for _ in 0..<5 where !(glance.exists && glance.isHittable) { app.swipeDown() }
+        glance.tap()
+        XCTAssertTrue(app.staticTexts["Workout"].waitForExistence(timeout: 5))
+        XCTAssertEqual(app.staticTexts.matching(NSPredicate(format: "label == %@", "1-day streak")).count, 1, "Logging ticks Workout, and only it")
+        app.buttons["Done"].tap()
+
+        app.tabBars.buttons["Progress"].tap()
+        let entry = app.descendants(matching: .any)
+            .matching(NSPredicate(format: "value CONTAINS %@", "Squats · 12 reps")).firstMatch
+        for _ in 0..<8 where !(entry.exists && entry.isHittable) { app.swipeUp() }
+        XCTAssertTrue(entry.waitForExistence(timeout: 5), "History should show Squats · 12 reps")
+    }
+
+    private func switchToHomeOnAWorkoutDay() {
         app.terminate()
         app.launchArguments = ["-ui-testing", "-ui-testing-workout-day"]
         app.launch()
@@ -470,14 +581,35 @@ final class AnchorUITests: XCTestCase {
         }
         XCTAssertTrue(home.waitForExistence(timeout: 5), "Settings should offer Where I train")
         home.tap()
+    }
+
+    // MARK: - Checklist you control (PLAN-019)
+
+    func testTurningOffAMSkincareRemovesItFromToday() {
+        // The glance breakdown lists all of today's items, whatever the time of day.
+        let glance = app.descendants(matching: .any)["today.glance"]
+        XCTAssertTrue(glance.waitForExistence(timeout: 10))
+        glance.tap()
+        XCTAssertTrue(app.staticTexts["AM skincare"].waitForExistence(timeout: 5), "On by default")
+        app.buttons["Done"].tap()
+
+        app.tabBars.buttons["Settings"].tap()
+        XCTAssertTrue(app.navigationBars["Settings"].waitForExistence(timeout: 5))
+        let link = app.buttons["settings.checklist"]
+        for _ in 0..<6 where !(link.exists && link.isHittable) { app.swipeUp() }
+        link.tap()
+        let toggle = app.switches["checklist.toggle.AM skincare"]
+        XCTAssertTrue(toggle.waitForExistence(timeout: 5))
+        // The switch sits at the right edge; a centre tap could land beside it.
+        toggle.coordinate(withNormalizedOffset: CGVector(dx: 0.7, dy: 0.5)).tap()
+        XCTAssertEqual(toggle.value as? String, "0")
 
         app.tabBars.buttons["Today"].tap()
-        let workout = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "Home workout · ")).firstMatch
-        for _ in 0..<5 where !workout.exists {
-            app.swipeUp()
-        }
-        XCTAssertTrue(workout.waitForExistence(timeout: 5), "Today should show the home workout")
-        XCTAssertEqual(workout.label, "Home workout · Upper A")
+        XCTAssertTrue(glance.waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["AM skincare"].exists, "Gone from the checklist rows")
+        glance.tap()
+        XCTAssertTrue(app.staticTexts["Hit protein target"].waitForExistence(timeout: 5))
+        XCTAssertFalse(app.staticTexts["AM skincare"].exists, "Gone from today's checklist")
     }
 
     // MARK: - Walks (PLAN-016)
@@ -520,6 +652,49 @@ final class AnchorUITests: XCTestCase {
         XCTAssertEqual(toggle.value as? String, "0")
     }
 
+    // MARK: - Suggested day (PLAN-019 task 7)
+
+    func testSetUpMyUsualDayThenAcceptAndUndoTheSuggestedDay() {
+        let zone = Self.timeZoneWhereItIsNineAM()
+        app.terminate()
+        app.launchArguments = ["-ui-testing"]
+        app.launchEnvironment["TZ"] = zone
+        app.launch()
+        finishOnboardingIfShown()
+
+        let setUp = app.buttons["Set up my usual day"]
+        XCTAssertTrue(setUp.waitForExistence(timeout: 10), "Without a usual day, Today offers to set one up")
+        setUp.tap()
+        // The defaults (work Monday to Friday); make today a work day whatever the weekday.
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(identifier: zone)!
+        let today = app.buttons["usualDay.\(calendar.component(.weekday, from: Date()))"]
+        XCTAssertTrue(today.waitForExistence(timeout: 5), "My usual day lists the week")
+        today.tap()
+        let workDay = app.switches["usualDay.workDay"]
+        XCTAssertTrue(workDay.waitForExistence(timeout: 5))
+        if workDay.value as? String == "0" {
+            workDay.coordinate(withNormalizedOffset: CGVector(dx: 0.93, dy: 0.5)).tap()
+        }
+        app.navigationBars.buttons.element(boundBy: 0).tap()
+        app.buttons["usualDay.done"].tap()
+
+        let accept = app.buttons["today.dayPlan.accept"]
+        XCTAssertTrue(accept.waitForExistence(timeout: 5), "Today shows Your day, suggested")
+        XCTAssertTrue(app.staticTexts["Your day, suggested"].exists)
+        let work = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", ", Work, until ")).firstMatch
+        XCTAssertTrue(work.exists, "A row reads its time, title and end")
+        accept.tap()
+
+        XCTAssertTrue(accept.waitForNonExistence(timeout: 5), "Accepting hides the card")
+        XCTAssertFalse(app.staticTexts["Your day, suggested"].exists)
+        XCTAssertTrue(app.staticTexts["Work"].waitForExistence(timeout: 5), "Today lists Work")
+        XCTAssertTrue(app.staticTexts["Lunch"].exists, "Today lists Lunch")
+
+        app.buttons["Undo"].tap()
+        XCTAssertTrue(accept.waitForExistence(timeout: 5), "Undo brings the suggestion back")
+    }
+
     // MARK: - Helpers
 
     private func launchWithCurrentBlock() {
@@ -527,6 +702,16 @@ final class AnchorUITests: XCTestCase {
         app.launchArguments = ["-ui-testing", "-ui-testing-current-block"]
         app.launch()
         finishOnboardingIfShown()
+    }
+
+    /// A fixed-offset zone (for the app's `TZ`) where the local hour is now 9.
+    private static func timeZoneWhereItIsNineAM() -> String {
+        var utc = Calendar(identifier: .gregorian)
+        utc.timeZone = TimeZone(identifier: "UTC")!
+        var offset = 9 - utc.component(.hour, from: Date())
+        if offset < -12 { offset += 24 }
+        // Etc/GMT signs are inverted: Etc/GMT-9 is UTC+9.
+        return offset == 0 ? "Etc/GMT" : "Etc/GMT\(offset > 0 ? "-" : "+")\(abs(offset))"
     }
 
     /// The fixture's Next block starts two hours from now; it needs to still be today.

@@ -58,6 +58,8 @@ enum NotificationActionID: String, Equatable {
     case later = "anchor.later"
     /// Walk: no walk today.
     case skipToday = "anchor.skiptoday"
+    /// The workout reminder at home: open the workout log (PLAN-019 P19-D).
+    case logWorkout = "anchor.logworkout"
 
     /// The actions each kind offers (PLAN-003 "Actions").
     static func forKind(_ kind: NotificationKind) -> [NotificationActionID] {
@@ -80,6 +82,8 @@ enum NotificationCategoryID: String, Equatable, CaseIterable {
     case actionable = "anchor.actionable"
     case viewable = "anchor.viewable"
     case gym = "anchor.gym"
+    /// The workout reminder at home: Log workout (PLAN-019 P19-D).
+    case gymHome = "anchor.gym.home"
     case block = "anchor.block"
     case bedtime = "anchor.bedtime"
     /// Morning briefing: View only. Snoozing a briefing isn't offered.
@@ -260,6 +264,8 @@ struct TimelineBlockReminder: Equatable, Sendable {
     var role: Role
     /// Completed, skipped, or its task closed: no reminder.
     var isDone: Bool
+    /// From an accepted suggested day (PLAN-019): one reminder, no "Still on?" follow-up.
+    var isRoutine: Bool = false
 
     /// Blocks that make a movement break unwelcome.
     var isOccupied: Bool { role != .buffer }

@@ -246,6 +246,7 @@ struct AnchorTimeBlockRow<Trailing: View>: View {
     @ViewBuilder var trailing: () -> Trailing
 
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @Environment(\.locale) private var locale
 
     var body: some View {
         // The leading content is one spoken element; the trailing view is its own stop after it.
@@ -283,9 +284,16 @@ struct AnchorTimeBlockRow<Trailing: View>: View {
                     titleStack
                 }
             } else {
-                timeText
-                    .frame(minWidth: 48, alignment: .leading)
-                    .padding(.top, 3)
+                // As wide as the widest time, so "9:00 AM" and "10:00 AM" rows keep one rail.
+                ZStack(alignment: .leading) {
+                    Text(widestShortTime)
+                        .font(AnchorFont.footnote.monospacedDigit())
+                        .hidden()
+                        .accessibilityHidden(true)
+                    timeText
+                }
+                .frame(minWidth: 48, alignment: .leading)
+                .padding(.top, 3)
                 Rectangle()
                     .fill(rail)
                     .frame(width: state == .current ? 2 : 1)
@@ -295,6 +303,13 @@ struct AnchorTimeBlockRow<Trailing: View>: View {
             }
             Spacer(minLength: AnchorSpacing.sm)
         }
+    }
+
+    /// The widest clock time in the current 12/24-hour setting ("10:58 PM" or "22:58"); read on
+    /// each render, so a change in Settings applies at once.
+    private var widestShortTime: String {
+        (Calendar.current.date(bySettingHour: 22, minute: 58, second: 0, of: .now) ?? .now)
+            .formatted(Date.FormatStyle(date: .omitted, time: .shortened, locale: locale))
     }
 
     private var timeText: some View {
@@ -663,9 +678,10 @@ extension View {
     func anchorDetailSheet<Detail: View>(
         isPresented: Binding<Bool>,
         title: String,
+        onDismiss: (() -> Void)? = nil,
         @ViewBuilder detail: @escaping () -> Detail
     ) -> some View {
-        sheet(isPresented: isPresented) {
+        sheet(isPresented: isPresented, onDismiss: onDismiss) {
             NavigationStack {
                 ScrollView {
                     detail()

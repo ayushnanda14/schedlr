@@ -50,6 +50,8 @@ struct BriefingInputs: Equatable, Sendable {
     var gymSettled: Bool = false
     /// Active goals, for the empty-day line.
     var goalTitles: [String] = []
+    /// Blocks in today's suggested day while it isn't accepted (PLAN-019 task 7).
+    var proposedBlocks: Int? = nil
 }
 
 struct BriefingItem: Equatable, Identifiable, Sendable {
@@ -81,9 +83,17 @@ struct MorningBriefing: Equatable, Sendable {
     var moreCount: Int
     /// Shown when there are no items.
     var emptyMessage: String?
+    /// Blocks in today's suggested day while it isn't accepted.
+    var proposedBlocks: Int? = nil
 
-    /// The notification body: one line, computed when it is scheduled.
+    /// The notification body, computed when it is scheduled: one line, then the suggested day.
     var summary: String {
+        guard let proposedBlocks, proposedBlocks > 0 else { return itemsLine }
+        let line = "Your day is ready — \(proposedBlocks) \(proposedBlocks == 1 ? "block" : "blocks"). Review it in Anchor."
+        return items.isEmpty ? line : "\(itemsLine)\n\(line)"
+    }
+
+    private var itemsLine: String {
         guard !items.isEmpty else { return emptyMessage ?? MorningBriefingComposer.clearDay }
         let shown = items.prefix(MorningBriefingComposer.summaryItems)
         let left = items.count - shown.count + moreCount
@@ -142,7 +152,8 @@ struct MorningBriefingComposer {
             day: dayStart,
             items: items,
             moreCount: candidates.count - items.count,
-            emptyMessage: items.isEmpty ? emptyMessage(goals: inputs.goalTitles) : nil
+            emptyMessage: items.isEmpty ? emptyMessage(goals: inputs.goalTitles) : nil,
+            proposedBlocks: inputs.proposedBlocks
         )
     }
 
@@ -247,7 +258,8 @@ struct MorningBriefingComposer {
         let split = gymDay.flatMap { $0.isRest ? nil : $0.title }
         guard block != nil || split != nil else { return nil }
         let atHome = gymDay?.place == .home
-        let title = split.map { atHome ? "Home workout · \($0)" : "Gym day: \($0)" } ?? (block?.title ?? (atHome ? "Home workout" : "Gym"))
+        // At home there's no program, so no split name (PLAN-019 P19-D).
+        let title = atHome && split != nil ? "Home workout" : split.map { "Gym day: \($0)" } ?? (block?.title ?? (atHome ? "Home workout" : "Gym"))
         let detail = block.map { "At \(time($0.startAt))." } ?? "No time planned yet."
         return BriefingItem(
             id: "gym",
@@ -255,9 +267,9 @@ struct MorningBriefingComposer {
             title: title,
             detail: detail,
             reason: split != nil
-                ? (atHome ? "Today is a workout day in your split." : "Today is a gym day in your split.")
+                ? (atHome ? "Today is a workout day." : "Today is a gym day in your split.")
                 : "Your timeline has exercise planned.",
-            short: split.map { atHome ? "Home: \($0)" : "Gym: \($0)" } ?? (atHome ? "Home" : "Gym")
+            short: atHome ? "Home workout" : split.map { "Gym: \($0)" } ?? "Gym"
         )
     }
 

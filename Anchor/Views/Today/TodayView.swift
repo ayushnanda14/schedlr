@@ -36,6 +36,7 @@ struct TodayView: View {
     ) var openStatuses: [StatusEvent]
 
     @State var gymExpanded = false
+    @State var showWorkoutLog = false
     @State var captureNotice: String?
     /// "Going to bed" tapped before tonight's wind-down: asks first (PLAN-010).
     @State var confirmEarlyBed = false
@@ -47,6 +48,7 @@ struct TodayView: View {
     @State private var showNotificationSettings = false
     @State var notificationStatus: NotificationStatus?
     @State var showEvidenceDetail = false
+    @State private var pendingEvidenceEdit: RoutineSuggestion?
     @State var showGlanceDetail = false
     @State var showStatusSheet = false
     @State var statusItem: TodayTimelineItem?
@@ -57,6 +59,12 @@ struct TodayView: View {
     @State var noteTarget: SessionNoteTarget?
     /// Goals whose Today offer you dismissed, as "yyyy-MM-dd|id,id"; only today's entries count.
     @AppStorage("goalOffer.dismissed") var dismissedGoalOffers = ""
+    /// Today's suggested day (PLAN-019 task 7), refreshed with the replan proposal.
+    @State var dayProposal: DayProposal?
+    @State var editingDay: DayProposal?
+    @State var showUsualDay = false
+    /// The day you tapped Not today (or Not now) on the suggested day, `yyyy-MM-dd`; the briefing reads it too.
+    @AppStorage(DayPlanDismissal.key) var dismissedDayPlan = ""
     @Environment(DeepLinkInbox.self) var deepLinks: DeepLinkInbox?
     @Query(filter: #Predicate<NotificationPreferences> { $0.isDeleted == false }) var notificationPrefs: [NotificationPreferences]
     /// Drives the walk row (PLAN-016); writes go through `WalkRepository`.
@@ -95,6 +103,7 @@ struct TodayView: View {
                                 header(profile: profile, now: timeline.date)
                                 glance(profile: profile)
                             }
+                            dayPlanCard(now: timeline.date)
                             if let morningBriefing, showsMorning(at: timeline.date) {
                                 MorningBriefingSection(
                                     briefing: morningBriefing,
@@ -113,7 +122,7 @@ struct TodayView: View {
                             }
                             SmartTodayList(
                                 profile: profile,
-                                items: checklistItems.filter { $0.applicableModes.contains(profile.currentMode) },
+                                items: DailyChecklistItem.today(checklistItems, mode: profile.currentMode),
                                 dueTasks: dueTasks,
                                 now: timeline.date,
                                 onToggleItem: { item in
@@ -142,12 +151,21 @@ struct TodayView: View {
                 .onChange(of: MorningSectionRule.dayKey(timeline.date, calendar: store.clock.calendar)) { _, _ in
                     refreshMorning()
                 }
+                .onChange(of: timeline.date) { _, date in refreshAgedDayPlan(at: date) }
             }
             .scrollDismissesKeyboard(.interactively)
             .anchorScreen()
             .toolbar(.hidden, for: .navigationBar)
-            .navigationDestination(isPresented: $showNotificationSettings) {
-                NotificationSettingsView()
+            // A sheet, not a push: pushed onto Today's hidden-bar stack it re-rendered forever.
+            .sheet(isPresented: $showNotificationSettings) {
+                NavigationStack {
+                    NotificationSettingsView()
+                        .toolbar {
+                            ToolbarItem(placement: .confirmationAction) {
+                                Button("Done") { showNotificationSettings = false }
+                            }
+                        }
+                }
             }
             .sheet(isPresented: Bindable(capture).showCapture) {
                 QuickCaptureSheet(store: store) { confirmation in
@@ -172,6 +190,31 @@ struct TodayView: View {
                     onApply: { applyProposal(proposal) },
                     onDismiss: { activeProposal = nil }
                 )
+            }
+            .sheet(item: $editingDay) { proposal in
+                let coordinator = DayPlanCoordinator(store: store)
+                DayPlanEditSheet(
+                    proposal: proposal,
+                    occupied: coordinator.occupied(now: store.clock.now),
+                    window: coordinator.window(now: store.clock.now),
+                    now: store.clock.now,
+                    onSave: { acceptDay($0, fromEdit: true) },
+                    onCancel: { editingDay = nil }
+                )
+            }
+            .sheet(isPresented: $showUsualDay, onDismiss: refreshDayPlan) {
+                NavigationStack {
+                    UsualDaySettingsView()
+                        .toolbar {
+                            ToolbarItem(placement: .confirmationAction) {
+                                Button("Done") { showUsualDay = false }
+                                    .accessibilityIdentifier("usualDay.done")
+                            }
+                        }
+                }
+            }
+            .sheet(isPresented: $showWorkoutLog) {
+                WorkoutLogSheet()
             }
             .sheet(item: $noteTarget) { target in
                 SessionNoteSheet(eventID: target.id, title: target.title)
@@ -203,8 +246,16 @@ struct TodayView: View {
             }
             .anchorDetailSheet(isPresented: $showSleepQuestion, title: "When did you get to sleep?") {
                 let now = store.clock.now
+                let usualBedtime = store.usualBedtime(before: now)
                 SleepQuestionSheet(
-                    usualBedtime: store.usualBedtime(before: now),
+                    usualBedtime: usualBedtime,
+                    usualWake: store.usualNight(containing: usualBedtime).wake,
+                    // After a night up, still up: going to bed now is last night's (P19-A).
+                    onGoingToBed: store.countsAsLastNight(now) ? {
+                        showSleepQuestion = false
+                        goToBed()
+                        refreshMorning()
+                    } : nil,
                     morning: now,
                     calendar: store.clock.calendar,
                     onAnswer: logSleep
@@ -213,7 +264,8 @@ struct TodayView: View {
             .anchorDetailSheet(isPresented: $showGlanceDetail, title: "Checklist") {
                 if let profile { glanceDetail(profile: profile) }
             }
-            .anchorDetailSheet(isPresented: $showEvidenceDetail, title: "Suggestion") {
+            // Edit opens its screen only once this sheet is gone: pushing while it closes hung the app.
+            .anchorDetailSheet(isPresented: $showEvidenceDetail, title: "Suggestion", onDismiss: openPendingEvidenceEdit) {
                 if let evidenceSuggestion {
                     EvidenceSuggestionDetail(
                         suggestion: evidenceSuggestion,
@@ -222,13 +274,8 @@ struct TodayView: View {
                             acceptSuggestion(evidenceSuggestion)
                         },
                         onEdit: {
+                            pendingEvidenceEdit = evidenceSuggestion
                             showEvidenceDetail = false
-                            // Reminder types are edited where they live (PLAN-008).
-                            if case .reminderKind = evidenceSuggestion.subject {
-                                showNotificationSettings = true
-                            } else {
-                                editingSuggestion = evidenceSuggestion
-                            }
                         },
                         onDismiss: {
                             showEvidenceDetail = false
@@ -262,14 +309,27 @@ struct TodayView: View {
                     showAutoEndedStatus()
                     refreshMorning()
                     refreshNotifications()
-                    // Only the goal offer: the replan proposal keeps its PLAN-005 refresh points.
+                    // Only the goal offer and the suggested day: the replan proposal keeps its
+                    // PLAN-005 refresh points.
                     refreshGoalOffer()
+                    refreshDayPlan()
                     refreshSuggestion()
                     // Permission may have changed in iOS Settings.
                     loadNotificationStatus()
                     loadSteps()
                 }
             }
+        }
+    }
+
+    private func openPendingEvidenceEdit() {
+        guard let suggestion = pendingEvidenceEdit else { return }
+        pendingEvidenceEdit = nil
+        // Reminder types are edited where they live (PLAN-008).
+        if case .reminderKind = suggestion.subject {
+            showNotificationSettings = true
+        } else {
+            editingSuggestion = suggestion
         }
     }
 }

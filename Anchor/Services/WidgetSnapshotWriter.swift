@@ -24,7 +24,9 @@ enum WidgetSnapshotWriter {
             current: today.current.map(item),
             next: today.next.map(item),
             status: store.currentStatus().map { WidgetSnapshot.Status(title: $0.title, since: $0.startedAt) },
-            goals: goals
+            goals: goals,
+            // Timed items only: a row without a time has nothing to show or to drop off at.
+            later: today.later.filter { $0.startAt != nil }.prefix(5).map(item)
         )
     }
 

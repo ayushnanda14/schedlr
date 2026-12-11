@@ -14,8 +14,55 @@ final class LocalSwiftDataStore: DataStore {
     }
 
     func fetchChecklistItems(mode: AppMode) -> [DailyChecklistItem] {
-        let items = (try? context.fetch(FetchDescriptor<DailyChecklistItem>())) ?? []
-        return items.filter { !$0.isDeleted && $0.applicableModes.contains(mode) }
+        DailyChecklistItem.today((try? context.fetch(FetchDescriptor<DailyChecklistItem>())) ?? [], mode: mode)
+    }
+
+    // MARK: - Checklist settings (PLAN-019)
+
+    /// Adds your own item, in Normal and Living alone like most seeded items. Nil for a blank name.
+    @discardableResult
+    func addChecklistItem(title: String) -> DailyChecklistItem? {
+        let trimmed = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return nil }
+        let item = DailyChecklistItem(title: trimmed, category: .custom, applicableModes: [.normal, .livingAlone])
+        context.insert(item)
+        save()
+        return item
+    }
+
+    /// A blank or unchanged name is ignored.
+    func renameChecklistItem(_ item: DailyChecklistItem, to title: String) {
+        let trimmed = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty, trimmed != item.title else { return }
+        item.title = trimmed
+        persist(item)
+    }
+
+    func setChecklistItem(_ item: DailyChecklistItem, active: Bool) {
+        item.isActive = active
+        persist(item)
+    }
+
+    /// Soft-deletes your own item; seeded items can only be turned off. Completions are kept.
+    @discardableResult
+    func deleteChecklistItem(_ item: DailyChecklistItem) -> Bool {
+        guard item.category == .custom else { return false }
+        item.markDeleted(at: clock.now)
+        save()
+        return true
+    }
+
+    /// At home, a set logged in today's session ticks the workout item, unless you already
+    /// ticked or unticked it today (an unticked completion stays as a soft-deleted event).
+    private func tickWorkoutItemIfHome(session: WorkoutSession) {
+        guard clock.calendar.isDate(session.date, inSameDayAs: clock.now),
+              let profile = fetch(UserProfile.self).first(where: { !$0.isSoftDeleted }),
+              profile.trainingPlace == .home,
+              let item = DailyChecklistItem.today(fetch(DailyChecklistItem.self), mode: profile.currentMode)
+                .first(where: \.isWorkoutItem),
+              !checklistEvents(itemID: item.id).contains(where: { clock.calendar.isDate($0.completedAt, inSameDayAs: clock.now) })
+        else { return }
+        logChecklistCompletion(itemID: item.id, mode: profile.currentMode)
     }
 
     func logChecklistCompletion(itemID: UUID, mode: AppMode) {
@@ -217,26 +264,159 @@ final class LocalSwiftDataStore: DataStore {
         }
         session.markDirty()
         save()
+        tickWorkoutItemIfHome(session: session)
         // A logged set means today's gym reminder is no longer needed.
         NotificationScheduler.refreshSoon(context: context)
     }
 
-    /// "Switch" on a home exercise (PLAN-016): every home exercise called `oldName` (the same
-    /// movement on two days) takes the next variation's name. Sets already logged keep the old name,
-    /// so they stay in history under it. Refused, returning false, when another exercise already has
-    /// `newName`, because sets link to exercises by name and the two histories would merge.
+    /// "Same as last time" (PLAN-019 P19-D): each home exercise with a logged set, its last
+    /// session's sets, most recent first. PLAN-016's seeded home rows stay out until logged.
+    func rememberedHomeExercises() -> [LoggedExercise] {
+        let sessions = fetch(WorkoutSession.self).filter { !$0.isSoftDeleted }
+        var seen = Set<String>()
+        let remembered: [(date: Date, exercise: LoggedExercise)] = fetch(Exercise.self)
+            .filter { !$0.isSoftDeleted && $0.place == .home && seen.insert($0.name).inserted }
+            .compactMap { exercise in
+                let sets = WorkoutProgression.lastSets(for: exercise.name, in: sessions, excludingToday: false)
+                guard let date = sets.first?.session?.date else { return nil }
+                return (date, LoggedExercise(name: exercise.name, reps: sets.map(\.reps), isTimed: exercise.isTimedHold))
+            }
+        return remembered
+            .sorted { $0.date != $1.date ? $0.date > $1.date : $0.exercise.name < $1.exercise.name }
+            .map(\.exercise)
+    }
+
+    /// Names whose home sets are seconds, for History.
+    func timedHomeExerciseNames() -> Set<String> {
+        Set(fetch(Exercise.self).filter { !$0.isSoftDeleted && $0.isTimedHold }.map(\.name))
+    }
+
+    /// Gym names and home exercises, for saving and for checking a typed name's unit.
+    func homeExerciseNames() -> HomeExerciseNames {
+        let live = fetch(Exercise.self).filter { !$0.isSoftDeleted }
+        return HomeExerciseNames(
+            gymNames: Set(live.filter { $0.place == .gym }.map { $0.name.lowercased() }),
+            home: Dictionary(
+                live.filter { $0.place == .home }.map { ($0.name.lowercased(), .init(name: $0.name, isTimed: $0.isTimedHold)) },
+                uniquingKeysWith: { first, _ in first }
+            )
+        )
+    }
+
+    /// Saves a home workout into today's session without weighted sets (any split; a new one is
+    /// `.rest`, since home has no program), so a gym session of the same day stays the gym's.
+    /// Sets weigh 0 and follow any already logged today. Names go through
+    /// `HomeExerciseNames.savedName` (a gym name becomes "<name> at home"); a new one becomes a
+    /// home exercise so it is offered next time; it sits on `.rest`, outside every split's list.
     @discardableResult
-    func switchHomeExercise(named oldName: String, to newName: String) -> Bool {
-        let all = ((try? context.fetch(FetchDescriptor<Exercise>())) ?? []).filter { !$0.isDeleted }
-        guard !all.contains(where: { $0.name == newName }) else { return false }
-        let matching = all.filter { $0.place == .home && $0.name == oldName }
-        guard !matching.isEmpty else { return false }
-        for exercise in matching {
-            exercise.name = newName
-            exercise.markDirty()
+    func logHomeWorkout(_ exercises: [LoggedExercise]) -> HomeWorkoutSave {
+        let now = clock.now
+        let workoutItem = fetch(UserProfile.self).first(where: { !$0.isSoftDeleted }).flatMap { profile in
+            DailyChecklistItem.today(fetch(DailyChecklistItem.self), mode: profile.currentMode).first(where: \.isWorkoutItem)
+        }
+        let wasTicked = workoutItem?.isCompletedToday(now: now, calendar: clock.calendar) ?? false
+        var createdSessionID: UUID?
+        let session = fetch(WorkoutSession.self).first { session in
+            !session.isSoftDeleted && clock.calendar.isDate(session.date, inSameDayAs: now)
+                && !session.setLogs.contains { !$0.isSoftDeleted && $0.weightKg > 0 }
+        } ?? {
+            let session = WorkoutSession(date: now, splitDay: .rest)
+            context.insert(session)
+            createdSessionID = session.id
+            return session
+        }()
+        var names = homeExerciseNames()
+        var setIDs: [UUID] = []
+        for logged in exercises where !logged.reps.isEmpty {
+            let name = names.savedName(for: logged.name)
+            if names.home[name.lowercased()] == nil {
+                let top = logged.reps.max() ?? 0
+                let exercise = Exercise(
+                    name: name, splitDay: .rest, targetSetCount: logged.reps.count,
+                    repRangeLow: top, repRangeHigh: logged.isTimed ? 0 : top, orderIndex: names.home.count
+                )
+                exercise.place = .home
+                context.insert(exercise)
+                names.home[name.lowercased()] = .init(name: name, isTimed: logged.isTimed)
+            }
+            let after = session.setLogs.filter { !$0.isSoftDeleted && $0.exerciseName == name }.map(\.setNumber).max() ?? 0
+            for (offset, reps) in logged.reps.enumerated() {
+                let set = SetLog(exerciseName: name, weightKg: 0, reps: reps, setNumber: after + offset + 1, session: session)
+                context.insert(set)
+                session.setLogs.append(set)
+                setIDs.append(set.id)
+            }
+        }
+        // Today's open "Home workout" from your usual day is done too, so Now doesn't keep it.
+        let completedBlock = setIDs.isEmpty ? nil : openRoutineHomeWorkout(on: now).map { block in
+            insertCompletion(
+                timeBlockID: block.id, activityID: block.activityID, planTaskID: block.planTaskID, exceptionID: nil,
+                plannedTitle: Self.routineHomeWorkoutTitle, startAt: block.startAt, endAt: block.endAt
+            )
+        }
+        session.markDirty()
+        save()
+        tickWorkoutItemIfHome(session: session)
+        NotificationScheduler.refreshSoon(context: context)
+        let ticked = !wasTicked && (workoutItem?.isCompletedToday(now: now, calendar: clock.calendar) ?? false)
+        let tickEvent = ticked ? workoutItem.flatMap { item in
+            checklistEvents(itemID: item.id).first {
+                $0.syncStatus != .pendingDelete && clock.calendar.isDate($0.completedAt, inSameDayAs: now)
+            }
+        } : nil
+        return HomeWorkoutSave(
+            setIDs: setIDs, createdSessionID: createdSessionID,
+            tickedItemID: tickEvent == nil ? nil : workoutItem?.id, tickEventID: tickEvent?.id,
+            blockCompletionID: completedBlock?.id
+        )
+    }
+
+    static let routineHomeWorkoutTitle = "Home workout"
+
+    /// Today's accepted "Home workout" block (a routine block with an exercise activity of that
+    /// title) not yet marked done.
+    private func openRoutineHomeWorkout(on day: Date) -> TimeBlock? {
+        let start = clock.calendar.startOfDay(for: day)
+        let end = clock.calendar.date(byAdding: .day, value: 1, to: start) ?? start
+        let done = completedTimeBlockIDs(on: day)
+        return fetchTimeBlocks(overlapping: DateInterval(start: start, end: end)).first { block in
+            guard block.provenance == .routine, !done.contains(block.id),
+                  let activity = block.activityID.flatMap({ self.activity(id: $0) }) else { return false }
+            return activity.kind == .exercise && activity.title == Self.routineHomeWorkoutTitle
+        }
+    }
+
+    /// Undo for `logHomeWorkout`: its sets go, the Workout tick it made goes, and so does the
+    /// session it started. Exercises it created stay; with no sets they aren't offered.
+    /// The tick's event is deleted too, not soft-deleted: a soft-deleted event today reads as your
+    /// own untick and would stop the next log from ticking (fix 1).
+    /// The sets and session are deleted, not soft-deleted: they were made seconds ago by the save
+    /// being undone, and the workout reads filter `setLogs` on `isDeleted` in Swift, which misses
+    /// soft deletes (TD-019), so soft-deleted sets would still count everywhere.
+    func undoHomeWorkout(_ saved: HomeWorkoutSave) {
+        let ids = Set(saved.setIDs)
+        for set in fetch(SetLog.self) where ids.contains(set.id) {
+            set.session?.setLogs.removeAll { $0.id == set.id }
+            context.delete(set)
+        }
+        if let sessionID = saved.createdSessionID,
+           let session = fetch(WorkoutSession.self).first(where: { $0.id == sessionID }),
+           session.setLogs.isEmpty {
+            context.delete(session)
+        }
+        if let eventID = saved.tickEventID,
+           let event = fetch(ChecklistCompletionEvent.self).first(where: { $0.id == eventID }) {
+            context.delete(event)
         }
         save()
-        return true
+        if let blockCompletionID = saved.blockCompletionID {
+            undoActivityEvent(id: blockCompletionID)
+        }
+        if let itemID = saved.tickedItemID, let item = checklist(id: itemID) {
+            recomputeChecklist(item)
+            save()
+        }
+        NotificationScheduler.refreshSoon(context: context)
     }
 
     func updateWorkoutNotes(_ session: WorkoutSession, notes: String?) {
@@ -263,7 +443,8 @@ final class LocalSwiftDataStore: DataStore {
         let composer = HistoryComposer()
         var facts: [HistoryEntry] = []
 
-        let items = fetch(DailyChecklistItem.self).filter { !$0.isDeleted }
+        // Deleted and turned-off items keep their history (PLAN-019).
+        let items = fetch(DailyChecklistItem.self)
         let itemByID = Dictionary(items.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         for event in fetch(ChecklistCompletionEvent.self).filter({ $0.syncStatus != .pendingDelete }) {
             guard let item = itemByID[event.checklistItemID] else { continue }
@@ -284,15 +465,22 @@ final class LocalSwiftDataStore: DataStore {
             ))
         }
 
+        let timedNames = timedHomeExerciseNames()
         for session in fetch(WorkoutSession.self).filter({ !$0.isDeleted }) {
             let sets = session.setLogs.filter { !$0.isDeleted }
             let top = sets.max(by: { $0.weightKg < $1.weightKg })
-            let supporting: String
-            if let top {
-                supporting = "\(session.splitDay.displayName) · \(top.exerciseName) \(Int(top.weightKg)) kg × \(top.reps)"
+            // A home log has no split (`.rest`) and no weight: "Plank · 30 s, Squats · 12 reps".
+            let split = session.splitDay == .rest && !sets.isEmpty ? [] : [session.splitDay.displayName]
+            let lifts: [String]
+            if let top, top.weightKg > 0 {
+                lifts = ["\(top.exerciseName) \(Int(top.weightKg)) kg × \(top.reps)"]
             } else {
-                supporting = session.splitDay.displayName
+                let firsts = Dictionary(grouping: sets, by: \.exerciseName).compactMap { $0.value.min { $0.setNumber < $1.setNumber } }
+                lifts = firsts.sorted { $0.exerciseName < $1.exerciseName }.map {
+                    "\($0.exerciseName) · \(ParsedEntry.amount($0.reps, isTimed: timedNames.contains($0.exerciseName)))"
+                }
             }
+            let supporting = (split + (lifts.isEmpty ? [] : [lifts.joined(separator: ", ")])).joined(separator: " · ")
             facts.append(HistoryEntry(
                 id: session.id,
                 filter: .gym,
@@ -419,8 +607,8 @@ final class LocalSwiftDataStore: DataStore {
         }
 
         // Going to bed (PLAN-010), against the usual bedtime of that night.
-        for status in bedtimes(since: .distantPast) {
-            let night = sleepPlan().night(of: usualNightDay(containing: status.startedAt), calendar: clock.calendar)
+        for (status, nightDay) in bedNights(since: .distantPast) {
+            let night = sleepPlan().night(of: nightDay, calendar: clock.calendar)
             facts.append(HistoryEntry(
                 id: status.id,
                 filter: .all,
@@ -448,6 +636,7 @@ final class LocalSwiftDataStore: DataStore {
                     datesInRange: completionDates(forTaskID: task.id).filter { interval.contains($0) }
                 )
             }
+        let timedNames = timedHomeExerciseNames()
         let workouts = fetch(WorkoutSession.self)
             .filter { !$0.isDeleted }
             .flatMap { session in
@@ -457,7 +646,7 @@ final class LocalSwiftDataStore: DataStore {
                         date: session.date,
                         weightKg: set.weightKg,
                         reps: set.reps,
-                        isTimed: HomeProgram.entry(named: set.exerciseName, on: session.splitDay)?.isTimed == true
+                        isTimed: set.weightKg == 0 && timedNames.contains(set.exerciseName)
                     )
                 }
             }
@@ -523,7 +712,7 @@ final class LocalSwiftDataStore: DataStore {
     // MARK: - Private
 
     private func checklist(id: UUID) -> DailyChecklistItem? {
-        ((try? context.fetch(FetchDescriptor<DailyChecklistItem>())) ?? []).first { $0.id == id && !$0.isDeleted }
+        ((try? context.fetch(FetchDescriptor<DailyChecklistItem>())) ?? []).first { $0.id == id && !$0.isSoftDeleted }
     }
 
     private func checklistEvents(itemID: UUID) -> [ChecklistCompletionEvent] {

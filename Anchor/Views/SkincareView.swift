@@ -219,7 +219,8 @@ struct SkincareView: View {
     }
 
     private func setChecklist(_ title: String, completed: Bool) {
-        guard let item = checklistItems.first(where: { $0.title == title }) else { return }
+        // A turned-off item takes no new completions (PLAN-019).
+        guard let item = checklistItems.first(where: { $0.title == title }), item.isActive else { return }
         guard item.isCompletedToday() != completed else { return }
         let mode = profiles.first?.currentMode ?? .normal
         store.toggleChecklistItem(itemID: item.id, mode: mode)

@@ -66,6 +66,7 @@ struct NotificationPlanner {
         walkLaters: [String: Date] = [:],
         walkFired: Set<String> = [],
         stepsToday: Int? = nil,
+        asleepUntil: Date? = nil,
         limit: Int = NotificationPlanner.pendingCap
     ) -> [PlannedNotification] {
         guard preferences.anyEnabled else { return [] }
@@ -122,6 +123,12 @@ struct NotificationPlanner {
             planned.append(contentsOf: followUpNotifications(
                 now: now, mode: mode, preferences: preferences, mornings: mornings, backupAlarmsAuthorized: backupAlarmsAuthorized
             ))
+        }
+        // In bed after a night up (P19-A): what's due before that sleep ends waits; ending it
+        // refreshes, and what's still ahead comes back. Bedtime and the morning ones are kept.
+        if let asleepUntil {
+            let waits: Set<NotificationKind> = [.gym, .movement, .periodicTask, .periodicTaskBatch, .timeBlock, .walk]
+            planned.removeAll { waits.contains($0.kind) && $0.fireAt < asleepUntil }
         }
 
         return cap(planned, limit: limit)
@@ -215,6 +222,10 @@ struct NotificationPlanner {
         suppressedDays: Set<Date>
     ) -> [PlannedNotification] {
         let suppressed = Set(suppressedDays.map { calendar.startOfDay(for: $0) })
+        // At home (PLAN-019 P19-D) there's no program: the reminder asks you to log what you did.
+        let atHome = gymDays.contains { $0.place == .home }
+        let actions: [NotificationActionID] = atHome ? [.logWorkout] : NotificationActionID.forKind(.gym)
+        let category: NotificationCategoryID = atHome ? .gymHome : .forKind(.gym)
         return horizon(from: now, days: Self.horizonDays).compactMap { day in
             guard !suppressed.contains(day) else { return nil }
             let id = identifier(kind: "gym", key: "day", day: day)
@@ -236,9 +247,9 @@ struct NotificationPlanner {
                     reason: "Your timeline has \(exercise.title) planned.",
                     fireAt: leadTime(before: exercise.startAt),
                     relatedRecordIDs: [exercise.id],
-                    actions: NotificationActionID.forKind(.gym),
+                    actions: actions,
                     threadIdentifier: "gym",
-                    categoryID: .forKind(.gym)
+                    categoryID: category
                 )
             }
 
@@ -255,14 +266,16 @@ struct NotificationPlanner {
             return PlannedNotification(
                 identifier: id,
                 kind: .gym,
-                title: gymDay.place == .home ? "Home workout · \(gymDay.title)" : "\(gymDay.title) today",
-                body: "It's on your plan.",
-                reason: "\(weekdayName) is \(gymDay.title), and there's no exercise block in your timeline.",
+                title: atHome ? "Workout time" : "\(gymDay.title) today",
+                body: atHome ? "Log what you did today — tick or type it." : "It's on your plan.",
+                reason: atHome
+                    ? "\(weekdayName) is a workout day, and there's no exercise block in your timeline."
+                    : "\(weekdayName) is \(gymDay.title), and there's no exercise block in your timeline.",
                 fireAt: fire,
                 relatedRecordIDs: [],
-                actions: NotificationActionID.forKind(.gym),
+                actions: actions,
                 threadIdentifier: "gym",
-                categoryID: .forKind(.gym)
+                categoryID: category
             )
         }
     }
@@ -410,7 +423,7 @@ struct NotificationPlanner {
               !answered.contains(original.identifier), !answered.contains(id)
         else { return nil }
         if let blockID = original.relatedRecordIDs.first,
-           let block = blocks.first(where: { $0.id == blockID }), fire >= block.endAt {
+           let block = blocks.first(where: { $0.id == blockID }), fire >= block.endAt || block.isRoutine {
             return nil
         }
         var again = original

@@ -22,6 +22,7 @@ enum NotificationScheduler {
         case .actionable: return NotificationActionID.forKind(.periodicTask)
         case .viewable: return NotificationActionID.forKind(.movement)
         case .gym: return NotificationActionID.forKind(.gym)
+        case .gymHome: return [.logWorkout]
         case .block: return NotificationActionID.forKind(.timeBlock)
         case .bedtime: return NotificationActionID.forKind(.bedtime)
         case .briefing: return NotificationActionID.forKind(.morningBriefing)
@@ -32,13 +33,14 @@ enum NotificationScheduler {
         }
     }
 
-    /// Only View and Start open the app; every other action runs in the background.
+    /// Only View, Start and Log workout open the app; every other action runs in the background.
     private static func action(_ id: NotificationActionID) -> UNNotificationAction {
         switch id {
         case .done: return UNNotificationAction(identifier: id.rawValue, title: "Done", options: [])
         case .snooze: return UNNotificationAction(identifier: id.rawValue, title: "Snooze", options: [])
         case .view: return UNNotificationAction(identifier: id.rawValue, title: "View", options: [.foreground])
         case .start: return UNNotificationAction(identifier: id.rawValue, title: "Start", options: [.foreground])
+        case .logWorkout: return UNNotificationAction(identifier: id.rawValue, title: "Log workout", options: [.foreground])
         case .plus15: return UNNotificationAction(identifier: id.rawValue, title: "+15 min", options: [])
         case .skip: return UNNotificationAction(identifier: id.rawValue, title: "Skip", options: [])
         case .windDown: return UNNotificationAction(identifier: id.rawValue, title: "Winding down", options: [])
@@ -188,6 +190,8 @@ enum NotificationScheduler {
             walkLaters: walkLaters(events, since: recent),
             walkFired: walkFired(events, now: now, since: recent),
             stepsToday: stepsToday,
+            // In bed after a night up, reminders wait until that sleep ends (P19-A).
+            asleepUntil: statusStore.daytimeSleepEnd(),
             center: center,
             now: now,
             calendar: calendar,
@@ -327,6 +331,7 @@ enum NotificationScheduler {
         walkLaters: [String: Date] = [:],
         walkFired: Set<String> = [],
         stepsToday: Int? = nil,
+        asleepUntil: Date? = nil,
         center: any NotificationCenterClient = SystemNotificationCenter.shared,
         now: Date = Date(),
         calendar: Calendar = .current,
@@ -372,7 +377,8 @@ enum NotificationScheduler {
                 walkAnsweredDays: walkAnsweredDays,
                 walkLaters: walkLaters,
                 walkFired: walkFired,
-                stepsToday: stepsToday
+                stepsToday: stepsToday,
+                asleepUntil: asleepUntil
             )
         } else {
             planned = []
@@ -592,7 +598,8 @@ enum NotificationScheduler {
                 startAt: block.startAt,
                 endAt: block.endAt,
                 role: role,
-                isDone: completed.contains(block.id) || skipped.contains(block.id) || taskClosed
+                isDone: completed.contains(block.id) || skipped.contains(block.id) || taskClosed,
+                isRoutine: block.provenance == .routine
             )
         }
     }

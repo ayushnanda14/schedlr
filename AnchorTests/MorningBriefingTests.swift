@@ -62,9 +62,9 @@ final class MorningBriefingTests: XCTestCase {
         var inputs = BriefingInputs(day: wake, now: wake)
         inputs.gymDay = GymReminderDay(weekday: 5, title: "Upper A", isRest: false, place: .home)
         let item = composer.compose(inputs).items.first { $0.kind == .gym }
-        XCTAssertEqual(item?.title, "Home workout · Upper A")
-        XCTAssertEqual(item?.reason, "Today is a workout day in your split.")
-        XCTAssertEqual(composer.compose(inputs).summary, "Home: Upper A")
+        XCTAssertEqual(item?.title, "Home workout", "No split at home since PLAN-019 task 6")
+        XCTAssertEqual(item?.reason, "Today is a workout day.")
+        XCTAssertEqual(composer.compose(inputs).summary, "Home workout")
     }
 
     // MARK: - Empty day

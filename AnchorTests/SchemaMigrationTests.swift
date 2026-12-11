@@ -26,9 +26,65 @@ final class SchemaMigrationTests: XCTestCase {
         XCTAssertEqual(AnchorSchemaV5.models.count, 32)
         XCTAssertEqual(AnchorSchemaV6.models.count, 32)
         XCTAssertEqual(AnchorSchemaV7.models.count, 33)
-        XCTAssertEqual(AnchorSchema.make().entities.count, 33)
-        XCTAssertEqual(AnchorMigrationPlan.schemas.count, 7)
-        XCTAssertEqual(AnchorMigrationPlan.stages.count, 6)
+        XCTAssertEqual(AnchorSchemaV8.models.count, 34)
+        XCTAssertEqual(AnchorSchema.make().entities.count, 34)
+        XCTAssertEqual(AnchorMigrationPlan.schemas.count, 8)
+        XCTAssertEqual(AnchorMigrationPlan.stages.count, 7)
+    }
+
+    /// PLAN-019: a store written by V7 migrates to V8, keeps its records, leaves every checklist item
+    /// on, and has no usual days until something creates them.
+    func testV7StoreMigratesToV8() throws {
+        let url = try copyFixture(named: "AnchorStore-v7")
+        do {
+            let container = try makeContainer(url: url)
+            let context = container.mainContext
+            XCTAssertEqual(try context.fetch(FetchDescriptor<UserProfile>()).first?.age, MigrationFixture.profileAge)
+            XCTAssertEqual(try context.fetch(FetchDescriptor<WorkoutSession>()).first?.setLogs.count, MigrationFixture.setLogCount)
+            XCTAssertEqual(try context.fetchCount(FetchDescriptor<Goal>()), 1)
+            XCTAssertEqual(try context.fetchCount(FetchDescriptor<ChecklistCompletionEvent>()), 1)
+            XCTAssertEqual(try context.fetchCount(FetchDescriptor<NotificationPreferences>()), 1)
+            let items = try context.fetch(FetchDescriptor<DailyChecklistItem>())
+            XCTAssertEqual(items.count, 10)
+            XCTAssertTrue(items.allSatisfy(\.isActive))
+            XCTAssertEqual(try context.fetchCount(FetchDescriptor<UsualDay>()), 0)
+
+            items[0].isActive = false
+            UsualDay.ensure(in: context)
+            try context.save()
+        }
+        let reopened = try makeContainer(url: url)
+        let context = reopened.mainContext
+        XCTAssertEqual(try context.fetch(FetchDescriptor<DailyChecklistItem>()).filter { !$0.isActive }.count, 1)
+        XCTAssertEqual(try context.fetchCount(FetchDescriptor<UsualDay>()), 7)
+    }
+
+    func testUsualDayDefaults() {
+        let days = UsualDay.defaults()
+        XCTAssertEqual(days.map(\.weekday), Array(1...7))
+        XCTAssertEqual(days.map(\.isWorkDay), [false, true, true, true, true, true, false])
+        for day in days {
+            XCTAssertEqual(day.workStartMinute, 600)
+            XCTAssertEqual(day.workEndMinute, 1140)
+            XCTAssertEqual(day.lunchMinute, 810)
+            XCTAssertEqual(day.dinnerMinute, 1230)
+            XCTAssertTrue(day.includesWorkout && day.includesGoalSessions && day.includesWindDown)
+        }
+    }
+
+    func testUsualDayEnsureIsIdempotent() throws {
+        let container = try ModelContainer(for: AnchorSchema.make(), configurations: [ModelConfiguration(isStoredInMemoryOnly: true)])
+        let context = container.mainContext
+        UsualDay.ensure(in: context)
+        UsualDay.ensure(in: context)
+        XCTAssertEqual(try context.fetchCount(FetchDescriptor<UsualDay>()), 7)
+
+        // Edited days are left alone.
+        let monday = try XCTUnwrap(try context.fetch(FetchDescriptor<UsualDay>()).first { $0.weekday == 2 })
+        monday.workStartMinute = 540
+        UsualDay.ensure(in: context)
+        XCTAssertEqual(try context.fetchCount(FetchDescriptor<UsualDay>()), 7)
+        XCTAssertEqual(monday.workStartMinute, 540)
     }
 
     /// PLAN-016: a store written by V6 migrates to V7, keeps its records, leaves every exercise and the
@@ -285,7 +341,7 @@ final class SchemaMigrationTests: XCTestCase {
 
     /// Every older fixture reaches the current version through the whole chain.
     func testEveryOlderFixtureOpensAsCurrent() throws {
-        let goals = ["AnchorStore-v0": 0, "AnchorStore-v0-init": 0, "AnchorStore-v1": 0, "AnchorStore-v2": 0, "AnchorStore-v3": 1, "AnchorStore-v4": 1, "AnchorStore-v5": 1, "AnchorStore-v6": 1]
+        let goals = ["AnchorStore-v0": 0, "AnchorStore-v0-init": 0, "AnchorStore-v1": 0, "AnchorStore-v2": 0, "AnchorStore-v3": 1, "AnchorStore-v4": 1, "AnchorStore-v5": 1, "AnchorStore-v6": 1, "AnchorStore-v7": 1]
         for (name, goalCount) in goals.sorted(by: { $0.key < $1.key }) {
             let container = try makeContainer(url: copyFixture(named: name))
             let context = container.mainContext
@@ -301,8 +357,12 @@ final class SchemaMigrationTests: XCTestCase {
                 XCTAssertEqual(prefs.walkStepTarget, 8000, name)
             }
             XCTAssertEqual(try context.fetch(FetchDescriptor<UserProfile>()).first?.trainingPlace, .gym, name)
-            XCTAssertTrue(try context.fetch(FetchDescriptor<Exercise>()).allSatisfy { $0.place == .gym }, name)
+            // V7 seeds 20 home exercises of its own; older stores have only the gym ones.
+            XCTAssertEqual(try context.fetch(FetchDescriptor<Exercise>()).filter { $0.place == .home }.count,
+                           name == "AnchorStore-v7" ? 20 : 0, name)
             XCTAssertEqual(try context.fetchCount(FetchDescriptor<WalkDay>()), 0, name)
+            XCTAssertTrue(try context.fetch(FetchDescriptor<DailyChecklistItem>()).allSatisfy(\.isActive), name)
+            XCTAssertEqual(try context.fetchCount(FetchDescriptor<UsualDay>()), 0, name)
             for prefs in try context.fetch(FetchDescriptor<SuggestionPreferences>()) {
                 XCTAssertTrue(prefs.sessionOverrunEnabled && prefs.timeOfDayFitEnabled
                               && prefs.workoutAfterLateWorkEnabled && prefs.ignoredRemindersEnabled, name)

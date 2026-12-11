@@ -17,16 +17,28 @@ final class NotificationPlannerTests: XCTestCase {
         XCTAssertEqual(Set(planned.map(\.kind)), [.bedtime])
     }
 
-    /// PLAN-016: at home the workout reminder names the home workout; at the gym it stays as it was.
-    func testTheWorkoutReminderSaysHomeWorkoutAtHome() {
-        func title(_ place: TrainingPlace) -> String? {
+    /// PLAN-019 P19-D: at home the workout reminder asks you to log what you did, with Log
+    /// workout; at the gym it stays as it was. Same days and time either way.
+    func testAtHomeTheWorkoutReminderAsksYouToLogIt() throws {
+        func reminder(_ place: TrainingPlace) -> PlannedNotification? {
             planner.plan(
                 now: now, mode: .normal, lateNight: false, preferences: only(\.gymEnabled),
                 gymDays: [GymReminderDay(weekday: 2, title: "Upper A", isRest: false, place: place)], tasks: []
-            ).first { $0.kind == .gym }?.title
+            ).first { $0.kind == .gym }
         }
-        XCTAssertEqual(title(.home), "Home workout · Upper A")
-        XCTAssertEqual(title(.gym), "Upper A today")
+        let home = try XCTUnwrap(reminder(.home))
+        XCTAssertEqual(home.title, "Workout time")
+        XCTAssertEqual(home.body, "Log what you did today — tick or type it.")
+        XCTAssertEqual(home.actions, [.logWorkout])
+        XCTAssertEqual(home.categoryID, .gymHome)
+
+        let gym = try XCTUnwrap(reminder(.gym))
+        XCTAssertEqual(gym.title, "Upper A today")
+        XCTAssertEqual(gym.body, "It's on your plan.")
+        XCTAssertEqual(gym.actions, [.start, .plus15, .skip])
+        XCTAssertEqual(gym.categoryID, .gym)
+        XCTAssertEqual(home.fireAt, gym.fireAt)
+        XCTAssertEqual(home.identifier, gym.identifier)
     }
 
     func testTheBriefingComesInAwayModeWithOneViewAction() {
@@ -461,6 +473,32 @@ final class NotificationPlannerTests: XCTestCase {
         let today = planned.filter { calendar.isDate($0.fireAt, inSameDayAs: now) }.map(\.identifier)
         XCTAssertFalse(today.contains("anchor.movement.1030.20260910"))
         XCTAssertTrue(today.contains("anchor.movement.1430.20260910"))
+    }
+
+    /// PLAN-019 P19-A: in bed after a night up, block and movement reminders before the sleep's
+    /// end wait; the bedtime cue and later reminders stay, and ending the sleep brings them back.
+    func testRemindersWaitWhileInBedAfterANightUp() {
+        let until = date(year: 2026, month: 9, day: 10, hour: 17, minute: 30)
+        func plan(asleepUntil: Date?) -> [PlannedNotification] {
+            var preferences = only(\.movementEnabled)
+            preferences.bedtimeEnabled = true
+            return planner.plan(
+                now: now, mode: .normal, lateNight: false, preferences: preferences, gymDays: [], tasks: [],
+                blocks: [timelineBlock("Deep work", day: 10, hour: 13, role: .busy),
+                         timelineBlock("Call", day: 10, hour: 19, role: .busy)],
+                asleepUntil: asleepUntil
+            )
+        }
+        let waits: Set<NotificationKind> = [.timeBlock, .movement, .walk, .gym, .periodicTask, .periodicTaskBatch]
+        let asleep = plan(asleepUntil: until)
+        XCTAssertFalse(asleep.contains { waits.contains($0.kind) && $0.fireAt < until })
+        XCTAssertTrue(asleep.contains { $0.title == "Call" })
+        XCTAssertTrue(asleep.contains { $0.kind == .bedtime })
+        XCTAssertTrue(asleep.contains { $0.kind == .movement }, "Later days' breaks stay")
+
+        let up = plan(asleepUntil: nil)
+        XCTAssertTrue(up.contains { $0.title == "Deep work" })
+        XCTAssertTrue(up.contains { $0.kind == .movement && $0.fireAt < until })
     }
 
     // MARK: - Reconciliation
