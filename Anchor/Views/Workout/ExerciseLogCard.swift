@@ -18,7 +18,8 @@ struct ExerciseLogCard: View {
 
     /// At home, a harder variation once every set of the last session reached the top of the range.
     private var variationHint: (text: String, next: String)? {
-        guard isHome,
+        // Once a set is logged today, renaming would split today's session across two names.
+        guard isHome, loggedSetCount == 0,
               let text = HomeProgram.variationHint(
                 name: exercise.name, on: exercise.splitDay, targetSets: exercise.targetSetCount,
                 top: exercise.repRangeHigh, lastReps: lastSets.map(\.reps)
@@ -73,8 +74,7 @@ struct ExerciseLogCard: View {
                         .fixedSize(horizontal: false, vertical: true)
                     Spacer(minLength: 0)
                     AnchorCompactActionButton(title: "Switch") {
-                        store.renameExercise(exercise, to: hint.next)
-                        Haptics.light()
+                        if store.switchHomeExercise(named: exercise.name, to: hint.next) { Haptics.light() }
                     }
                     .accessibilityLabel("Switch to \(hint.next.lowercased())s")
                     .accessibilityHint("Older sets stay in history under \(exercise.name).")
@@ -149,7 +149,7 @@ struct ExerciseLogCard: View {
             if let logged = todaySets.first(where: { $0.setNumber == number }) {
                 return SetDraft(
                     setNumber: number,
-                    weightKg: logged.weightKg,
+                    weightKg: WorkoutProgression.weight(logged.weightKg, for: exercise),
                     reps: logged.reps,
                     isLogged: true
                 )
@@ -157,7 +157,7 @@ struct ExerciseLogCard: View {
             if let previous = lastSets.first(where: { $0.setNumber == number }) ?? lastSets.last {
                 return SetDraft(
                     setNumber: number,
-                    weightKg: previous.weightKg,
+                    weightKg: WorkoutProgression.weight(previous.weightKg, for: exercise),
                     reps: previous.reps,
                     isLogged: false
                 )
@@ -171,7 +171,7 @@ struct ExerciseLogCard: View {
         store.logSet(
             session: session,
             exerciseName: exercise.name,
-            weightKg: draft.weightKg,
+            weightKg: WorkoutProgression.weight(draft.weightKg, for: exercise),
             reps: draft.reps,
             setNumber: draft.setNumber
         )

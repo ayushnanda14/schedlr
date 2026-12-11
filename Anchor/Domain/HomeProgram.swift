@@ -2,7 +2,8 @@ import Foundation
 
 /// The no-equipment home program (PLAN-016): exercises per split day, sets × rep range (seconds for
 /// timed holds), and each exercise's variations from easier to harder. Pure data; the seed copies
-/// it into `Exercise` rows with `place = .home`.
+/// it into `Exercise` rows with `place = .home`. Sets link to exercises by name, so no home name
+/// (exercise or variation) may equal a gym exercise's; `HomeProgramTests` checks it.
 enum HomeProgram {
     struct Exercise: Identifiable, Equatable {
         let name: String
@@ -36,23 +37,26 @@ enum HomeProgram {
                      variations: ["Chair dip", "Straight-leg chair dip"]),
             Exercise(name: "Doorway towel row", sets: 3, low: 8, high: 12,
                      variations: ["Doorway towel row", "Leaning doorway towel row"]),
-            Exercise(name: "Plank", sets: 3, low: 30, high: 60, isTimed: true),
+            Exercise(name: "Plank hold", sets: 3, low: 30, high: 60, isTimed: true),
         ]),
         Day(split: .lowerA, exercises: [
-            Exercise(name: "Squat", sets: 3, low: 12, high: 20,
-                     variations: ["Squat", "Pause squat", "Jump squat"]),
+            Exercise(name: "Bodyweight squat", sets: 3, low: 12, high: 20,
+                     variations: ["Bodyweight squat", "Pause squat", "Jump squat"]),
             Exercise(name: "Reverse lunge", sets: 3, low: 8, high: 12, perSide: "each leg"),
             Exercise(name: "Glute bridge", sets: 3, low: 12, high: 20,
-                     variations: ["Glute bridge", "Single-leg glute bridge"]),
+                     variations: ["Glute bridge", "Glute bridge, one leg"]),
             Exercise(name: "Calf raise", sets: 3, low: 15, high: 25,
                      variations: ["Calf raise", "Single-leg calf raise"]),
-            Exercise(name: "Dead bug", sets: 3, low: 8, high: 12, perSide: "each side"),
+            Exercise(name: "Bodyweight dead bug", sets: 3, low: 8, high: 12, perSide: "each side"),
         ]),
         Day(split: .upperB, exercises: [
-            Exercise(name: "Diamond push-up", sets: 3, low: 6, high: 12,
+            Exercise(name: "Incline diamond push-up", sets: 3, low: 6, high: 12,
                      variations: ["Incline diamond push-up", "Diamond push-up"]),
-            Exercise(name: "Doorway towel row", sets: 3, low: 8, high: 12),
-            Exercise(name: "Pike push-up", sets: 3, low: 6, high: 12),
+            // The same movements as Upper A, so one name, one history and one ladder.
+            Exercise(name: "Doorway towel row", sets: 3, low: 8, high: 12,
+                     variations: ["Doorway towel row", "Leaning doorway towel row"]),
+            Exercise(name: "Pike push-up", sets: 3, low: 6, high: 12,
+                     variations: ["Pike push-up", "Elevated pike push-up"]),
             Exercise(name: "Superman", sets: 3, low: 10, high: 15),
             Exercise(name: "Side plank", sets: 2, low: 20, high: 40, isTimed: true, perSide: "each side"),
         ]),

@@ -124,40 +124,41 @@ enum SeedData {
         }
     }
 
-    private static func seedExercises(context: ModelContext) {
-        let exercises: [(String, SplitDay, Int, Int, Int, Int)] = [
-            // Upper A
-            ("Bench Press", .upperA, 3, 6, 10, 0),
-            ("Barbell/DB Row", .upperA, 3, 8, 12, 1),
-            ("Overhead Press", .upperA, 3, 8, 12, 2),
-            ("Lat Pulldown", .upperA, 3, 8, 12, 3),
-            ("Face Pull", .upperA, 3, 12, 15, 4),
-            ("Biceps Curl", .upperA, 2, 12, 15, 5),
-            ("Triceps Pushdown", .upperA, 2, 12, 15, 6),
-            // Lower A
-            ("Squat", .lowerA, 3, 6, 10, 0),
-            ("Romanian Deadlift", .lowerA, 3, 8, 12, 1),
-            ("Leg Press", .lowerA, 3, 10, 12, 2),
-            ("Leg Curl", .lowerA, 3, 10, 12, 3),
-            ("Standing Calf Raise", .lowerA, 3, 12, 15, 4),
-            ("Plank", .lowerA, 3, 0, 0, 5),
-            // Upper B
-            ("Incline DB Press", .upperB, 3, 8, 12, 0),
-            ("Seated Cable Row", .upperB, 3, 8, 12, 1),
-            ("Lateral Raise", .upperB, 3, 12, 15, 2),
-            ("Wide-Grip Pulldown", .upperB, 3, 8, 12, 3),
-            ("Band Pull-Apart", .upperB, 3, 15, 20, 4),
-            ("Biceps/Triceps Superset", .upperB, 2, 12, 15, 5),
-            // Lower B
-            ("Deadlift", .lowerB, 3, 5, 8, 0),
-            ("Front Squat", .lowerB, 3, 8, 12, 1),
-            ("Bulgarian Split Squat", .lowerB, 2, 10, 12, 2),
-            ("Leg Extension", .lowerB, 2, 12, 15, 3),
-            ("Seated Calf Raise", .lowerB, 3, 15, 15, 4),
-            ("Dead Bug", .lowerB, 3, 0, 0, 5),
-        ]
+    /// The gym program seeded on a new store: name, split, sets, rep range, order.
+    static let gymExercises: [(String, SplitDay, Int, Int, Int, Int)] = [
+        // Upper A
+        ("Bench Press", .upperA, 3, 6, 10, 0),
+        ("Barbell/DB Row", .upperA, 3, 8, 12, 1),
+        ("Overhead Press", .upperA, 3, 8, 12, 2),
+        ("Lat Pulldown", .upperA, 3, 8, 12, 3),
+        ("Face Pull", .upperA, 3, 12, 15, 4),
+        ("Biceps Curl", .upperA, 2, 12, 15, 5),
+        ("Triceps Pushdown", .upperA, 2, 12, 15, 6),
+        // Lower A
+        ("Squat", .lowerA, 3, 6, 10, 0),
+        ("Romanian Deadlift", .lowerA, 3, 8, 12, 1),
+        ("Leg Press", .lowerA, 3, 10, 12, 2),
+        ("Leg Curl", .lowerA, 3, 10, 12, 3),
+        ("Standing Calf Raise", .lowerA, 3, 12, 15, 4),
+        ("Plank", .lowerA, 3, 0, 0, 5),
+        // Upper B
+        ("Incline DB Press", .upperB, 3, 8, 12, 0),
+        ("Seated Cable Row", .upperB, 3, 8, 12, 1),
+        ("Lateral Raise", .upperB, 3, 12, 15, 2),
+        ("Wide-Grip Pulldown", .upperB, 3, 8, 12, 3),
+        ("Band Pull-Apart", .upperB, 3, 15, 20, 4),
+        ("Biceps/Triceps Superset", .upperB, 2, 12, 15, 5),
+        // Lower B
+        ("Deadlift", .lowerB, 3, 5, 8, 0),
+        ("Front Squat", .lowerB, 3, 8, 12, 1),
+        ("Bulgarian Split Squat", .lowerB, 2, 10, 12, 2),
+        ("Leg Extension", .lowerB, 2, 12, 15, 3),
+        ("Seated Calf Raise", .lowerB, 3, 15, 15, 4),
+        ("Dead Bug", .lowerB, 3, 0, 0, 5),
+    ]
 
-        for (name, split, sets, low, high, order) in exercises {
+    private static func seedExercises(context: ModelContext) {
+        for (name, split, sets, low, high, order) in gymExercises {
             context.insert(Exercise(
                 name: name,
                 splitDay: split,

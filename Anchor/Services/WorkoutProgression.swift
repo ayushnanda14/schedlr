@@ -11,6 +11,11 @@ enum WorkoutProgression {
             .sorted { $0.orderIndex < $1.orderIndex }
     }
 
+    /// The weight a set is prefilled or saved with: always 0 at home, never carried from gym sets.
+    static func weight(_ weight: Double, for exercise: Exercise) -> Double {
+        exercise.place == .home ? 0 : weight
+    }
+
     /// Home sets have no weight: "15, 15, 15" or "45 s, 40 s".
     static func formattedHomeSets(_ sets: [SetLog], isTimed: Bool) -> String {
         sets.map { isTimed ? "\($0.reps) s" : "\($0.reps)" }.joined(separator: ", ")

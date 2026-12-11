@@ -104,7 +104,7 @@ struct CompactGymLogger: View {
     }
 
     private func prefill(_ target: (exercise: Exercise, setNumber: Int, last: SetLog?)) {
-        weight = target.last?.weightKg ?? 0
+        weight = WorkoutProgression.weight(target.last?.weightKg ?? 0, for: target.exercise)
         reps = target.last?.reps ?? 0
     }
 
@@ -113,7 +113,7 @@ struct CompactGymLogger: View {
         store.logSet(
             session: session,
             exerciseName: target.exercise.name,
-            weightKg: weight,
+            weightKg: WorkoutProgression.weight(weight, for: target.exercise),
             reps: reps,
             setNumber: target.setNumber
         )

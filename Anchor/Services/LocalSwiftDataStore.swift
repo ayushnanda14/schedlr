@@ -221,12 +221,22 @@ final class LocalSwiftDataStore: DataStore {
         NotificationScheduler.refreshSoon(context: context)
     }
 
-    /// "Switch" on a home exercise (PLAN-016): it takes the next variation's name. Sets already
-    /// logged keep the old name, so they stay in history under it.
-    func renameExercise(_ exercise: Exercise, to name: String) {
-        exercise.name = name
-        exercise.markDirty()
+    /// "Switch" on a home exercise (PLAN-016): every home exercise called `oldName` (the same
+    /// movement on two days) takes the next variation's name. Sets already logged keep the old name,
+    /// so they stay in history under it. Refused, returning false, when another exercise already has
+    /// `newName`, because sets link to exercises by name and the two histories would merge.
+    @discardableResult
+    func switchHomeExercise(named oldName: String, to newName: String) -> Bool {
+        let all = ((try? context.fetch(FetchDescriptor<Exercise>())) ?? []).filter { !$0.isDeleted }
+        guard !all.contains(where: { $0.name == newName }) else { return false }
+        let matching = all.filter { $0.place == .home && $0.name == oldName }
+        guard !matching.isEmpty else { return false }
+        for exercise in matching {
+            exercise.name = newName
+            exercise.markDirty()
+        }
         save()
+        return true
     }
 
     func updateWorkoutNotes(_ session: WorkoutSession, notes: String?) {
