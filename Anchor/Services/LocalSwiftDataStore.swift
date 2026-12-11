@@ -269,22 +269,102 @@ final class LocalSwiftDataStore: DataStore {
         NotificationScheduler.refreshSoon(context: context)
     }
 
-    /// "Switch" on a home exercise (PLAN-016): every home exercise called `oldName` (the same
-    /// movement on two days) takes the next variation's name. Sets already logged keep the old name,
-    /// so they stay in history under it. Refused, returning false, when another exercise already has
-    /// `newName`, because sets link to exercises by name and the two histories would merge.
+    /// "Same as last time" (PLAN-019 P19-D): each home exercise with a logged set, its last
+    /// session's sets, most recent first. PLAN-016's seeded home rows stay out until logged.
+    func rememberedHomeExercises() -> [LoggedExercise] {
+        let sessions = fetch(WorkoutSession.self).filter { !$0.isDeleted }
+        var seen = Set<String>()
+        let remembered: [(date: Date, exercise: LoggedExercise)] = fetch(Exercise.self)
+            .filter { !$0.isDeleted && $0.place == .home && seen.insert($0.name).inserted }
+            .compactMap { exercise in
+                let sets = WorkoutProgression.lastSets(for: exercise.name, in: sessions, excludingToday: false)
+                guard let date = sets.first?.session?.date else { return nil }
+                return (date, LoggedExercise(name: exercise.name, reps: sets.map(\.reps), isTimed: exercise.isTimedHold))
+            }
+        return remembered
+            .sorted { $0.date != $1.date ? $0.date > $1.date : $0.exercise.name < $1.exercise.name }
+            .map(\.exercise)
+    }
+
+    /// Names whose home sets are seconds, for History.
+    func timedHomeExerciseNames() -> Set<String> {
+        Set(fetch(Exercise.self).filter { !$0.isDeleted && $0.isTimedHold }.map(\.name))
+    }
+
+    /// Saves a home workout into today's session (any split; a new one is `.rest`, since home has
+    /// no program). Sets weigh 0 and follow any already logged today. A name not yet known, in any
+    /// case, becomes a home exercise so it is offered next time; it sits on `.rest`, outside every
+    /// split's list.
     @discardableResult
-    func switchHomeExercise(named oldName: String, to newName: String) -> Bool {
-        let all = ((try? context.fetch(FetchDescriptor<Exercise>())) ?? []).filter { !$0.isDeleted }
-        guard !all.contains(where: { $0.name == newName }) else { return false }
-        let matching = all.filter { $0.place == .home && $0.name == oldName }
-        guard !matching.isEmpty else { return false }
-        for exercise in matching {
-            exercise.name = newName
-            exercise.markDirty()
+    func logHomeWorkout(_ exercises: [LoggedExercise]) -> HomeWorkoutSave {
+        let now = clock.now
+        let workoutItem = fetch(UserProfile.self).first(where: { !$0.isSoftDeleted }).flatMap { profile in
+            DailyChecklistItem.today(fetch(DailyChecklistItem.self), mode: profile.currentMode).first(where: \.isWorkoutItem)
+        }
+        let wasTicked = workoutItem?.isCompletedToday(now: now, calendar: clock.calendar) ?? false
+        var createdSessionID: UUID?
+        let session = fetch(WorkoutSession.self).first {
+            !$0.isDeleted && clock.calendar.isDate($0.date, inSameDayAs: now)
+        } ?? {
+            let session = WorkoutSession(date: now, splitDay: .rest)
+            context.insert(session)
+            createdSessionID = session.id
+            return session
+        }()
+        var homes = fetch(Exercise.self).filter { !$0.isDeleted && $0.place == .home }
+        var setIDs: [UUID] = []
+        for logged in exercises where !logged.reps.isEmpty {
+            let name: String
+            if let known = homes.first(where: { $0.name.caseInsensitiveCompare(logged.name) == .orderedSame }) {
+                name = known.name
+            } else {
+                let top = logged.reps.max() ?? 0
+                let exercise = Exercise(
+                    name: logged.name, splitDay: .rest, targetSetCount: logged.reps.count,
+                    repRangeLow: top, repRangeHigh: logged.isTimed ? 0 : top, orderIndex: homes.count
+                )
+                exercise.place = .home
+                context.insert(exercise)
+                homes.append(exercise)
+                name = logged.name
+            }
+            let after = session.setLogs.filter { !$0.isDeleted && $0.exerciseName == name }.map(\.setNumber).max() ?? 0
+            for (offset, reps) in logged.reps.enumerated() {
+                let set = SetLog(exerciseName: name, weightKg: 0, reps: reps, setNumber: after + offset + 1, session: session)
+                context.insert(set)
+                session.setLogs.append(set)
+                setIDs.append(set.id)
+            }
+        }
+        session.markDirty()
+        save()
+        tickWorkoutItemIfHome(session: session)
+        NotificationScheduler.refreshSoon(context: context)
+        let ticked = !wasTicked && (workoutItem?.isCompletedToday(now: now, calendar: clock.calendar) ?? false)
+        return HomeWorkoutSave(setIDs: setIDs, createdSessionID: createdSessionID, tickedItemID: ticked ? workoutItem?.id : nil)
+    }
+
+    /// Undo for `logHomeWorkout`: its sets go, the Workout tick it made goes, and so does the
+    /// session it started. Exercises it created stay; with no sets they aren't offered.
+    /// The sets and session are deleted, not soft-deleted: they were made seconds ago by the save
+    /// being undone, and the workout reads filter `setLogs` on `isDeleted` in Swift, which misses
+    /// soft deletes (TD-019), so soft-deleted sets would still count everywhere.
+    func undoHomeWorkout(_ saved: HomeWorkoutSave) {
+        let ids = Set(saved.setIDs)
+        for set in fetch(SetLog.self) where ids.contains(set.id) {
+            set.session?.setLogs.removeAll { $0.id == set.id }
+            context.delete(set)
+        }
+        if let sessionID = saved.createdSessionID,
+           let session = fetch(WorkoutSession.self).first(where: { $0.id == sessionID }),
+           session.setLogs.isEmpty {
+            context.delete(session)
         }
         save()
-        return true
+        if let itemID = saved.tickedItemID {
+            undoChecklistCompletion(itemID: itemID)
+        }
+        NotificationScheduler.refreshSoon(context: context)
     }
 
     func updateWorkoutNotes(_ session: WorkoutSession, notes: String?) {
@@ -333,15 +413,22 @@ final class LocalSwiftDataStore: DataStore {
             ))
         }
 
+        let timedNames = timedHomeExerciseNames()
         for session in fetch(WorkoutSession.self).filter({ !$0.isDeleted }) {
             let sets = session.setLogs.filter { !$0.isDeleted }
             let top = sets.max(by: { $0.weightKg < $1.weightKg })
-            let supporting: String
-            if let top {
-                supporting = "\(session.splitDay.displayName) · \(top.exerciseName) \(Int(top.weightKg)) kg × \(top.reps)"
+            // A home log has no split (`.rest`) and no weight: "Plank · 30 s, Squats · 12 reps".
+            let split = session.splitDay == .rest && !sets.isEmpty ? [] : [session.splitDay.displayName]
+            let lifts: [String]
+            if let top, top.weightKg > 0 {
+                lifts = ["\(top.exerciseName) \(Int(top.weightKg)) kg × \(top.reps)"]
             } else {
-                supporting = session.splitDay.displayName
+                let firsts = Dictionary(grouping: sets, by: \.exerciseName).compactMap { $0.value.min { $0.setNumber < $1.setNumber } }
+                lifts = firsts.sorted { $0.exerciseName < $1.exerciseName }.map {
+                    "\($0.exerciseName) · \(ParsedEntry.amount($0.reps, isTimed: timedNames.contains($0.exerciseName)))"
+                }
             }
+            let supporting = (split + (lifts.isEmpty ? [] : [lifts.joined(separator: ", ")])).joined(separator: " · ")
             facts.append(HistoryEntry(
                 id: session.id,
                 filter: .gym,
@@ -497,6 +584,7 @@ final class LocalSwiftDataStore: DataStore {
                     datesInRange: completionDates(forTaskID: task.id).filter { interval.contains($0) }
                 )
             }
+        let timedNames = timedHomeExerciseNames()
         let workouts = fetch(WorkoutSession.self)
             .filter { !$0.isDeleted }
             .flatMap { session in
@@ -506,7 +594,7 @@ final class LocalSwiftDataStore: DataStore {
                         date: session.date,
                         weightKg: set.weightKg,
                         reps: set.reps,
-                        isTimed: HomeProgram.entry(named: set.exerciseName, on: session.splitDay)?.isTimed == true
+                        isTimed: set.weightKg == 0 && timedNames.contains(set.exerciseName)
                     )
                 }
             }

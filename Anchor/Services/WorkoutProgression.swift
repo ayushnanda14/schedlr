@@ -16,15 +16,10 @@ enum WorkoutProgression {
         exercise.place == .home ? 0 : weight
     }
 
-    /// Home sets have no weight: "15, 15, 15" or "45 s, 40 s".
-    static func formattedHomeSets(_ sets: [SetLog], isTimed: Bool) -> String {
-        sets.map { isTimed ? "\($0.reps) s" : "\($0.reps)" }.joined(separator: ", ")
-    }
-
     /// One logged set in history: "60 kg × 8", or without weight "15 reps" / "45 s" (home holds).
-    static func formattedHistorySet(_ set: SetLog, split: SplitDay) -> String {
+    static func formattedHistorySet(_ set: SetLog, isTimed: Bool) -> String {
         guard set.weightKg == 0 else { return "\(Int(set.weightKg)) kg × \(set.reps)" }
-        return HomeProgram.entry(named: set.exerciseName, on: split)?.isTimed == true ? "\(set.reps) s" : "\(set.reps) reps"
+        return isTimed ? "\(set.reps) s" : "\(set.reps) reps"
     }
 
     static func lastSets(

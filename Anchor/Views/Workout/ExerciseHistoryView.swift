@@ -42,9 +42,7 @@ struct ExerciseHistoryView: View {
                                         StatusPill(text: "Deload", tone: .attention)
                                     }
                                 }
-                                Text(exercise.place == .home
-                                    ? WorkoutProgression.formattedHomeSets(entry.sets, isTimed: exercise.isTimedHold)
-                                    : WorkoutProgression.formattedSets(entry.sets, isRepBased: exercise.isRepBased))
+                                Text(WorkoutProgression.formattedSets(entry.sets, isRepBased: exercise.isRepBased))
                                     .font(AnchorFont.footnote)
                                     .foregroundStyle(AnchorColor.textSecondary)
                             }

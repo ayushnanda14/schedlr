@@ -17,6 +17,44 @@ struct ParsedEntry: Equatable {
         guard isTimed else { return value == 1 ? "1 rep" : "\(value) reps" }
         return value >= 60 && value % 60 == 0 ? "\(value / 60) min" : "\(value) s"
     }
+
+    var logged: LoggedExercise {
+        LoggedExercise(name: name, reps: Array(repeating: reps, count: sets), isTimed: isTimed)
+    }
+}
+
+/// What one home workout save wrote, for its Undo.
+struct HomeWorkoutSave: Equatable {
+    var setIDs: [UUID]
+    /// The session the save started; nil when today's already existed.
+    var createdSessionID: UUID?
+    /// The Workout checklist item the save ticked, if it did.
+    var tickedItemID: UUID?
+}
+
+/// One exercise's sets as saved, or as last saved ("Same as last time"): reps per set, in order.
+struct LoggedExercise: Equatable, Identifiable {
+    var name: String
+    var reps: [Int]
+    var isTimed: Bool
+    var id: String { name }
+
+    private var isUniform: Bool { Set(reps).count == 1 }
+    private func unit(_ value: Int) -> String { isTimed ? "\(value) s" : "\(value)" }
+
+    /// "Squats · 3 × 12", "Plank · 3 × 45 s", or each set: "Squats · 12, 10, 8".
+    var label: String {
+        guard isUniform, let first = reps.first else { return "\(name) · \(reps.map(unit).joined(separator: ", "))" }
+        return "\(name) · \(reps.count) × \(unit(first))"
+    }
+
+    /// "Squats, 3 sets of 12, same as last time".
+    var spokenLabel: String {
+        let sets = reps.count == 1 ? "1 set" : "\(reps.count) sets"
+        let amounts = reps.map { isTimed ? "\($0) seconds" : "\($0)" }
+        let detail = isUniform ? "\(sets) of \(amounts[0])" : "\(sets): \(amounts.joined(separator: ", "))"
+        return "\(name), \(detail), same as last time"
+    }
 }
 
 enum ParsedLine: Equatable {

@@ -505,9 +505,58 @@ final class AnchorUITests: XCTestCase {
         return text
     }
 
-    // MARK: - Home training (PLAN-016)
+    // MARK: - Home training (PLAN-016, PLAN-019 task 6)
 
+    /// Since PLAN-019 task 6 home has no program: Today offers Log workout, not the day's list.
     func testSwitchToHomeShowsTheHomeWorkoutOnToday() {
+        switchToHomeOnAWorkoutDay()
+        app.tabBars.buttons["Today"].tap()
+        let row = app.buttons["today.logWorkout"]
+        for _ in 0..<5 where !(row.exists && row.isHittable) {
+            app.swipeUp()
+        }
+        XCTAssertTrue(row.waitForExistence(timeout: 5), "Today should offer Log workout")
+        XCTAssertTrue(row.label.hasPrefix("Log workout"), row.label)
+        XCTAssertFalse(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "Home workout · ")).firstMatch.exists)
+    }
+
+    func testLoggingATypedHomeWorkoutTicksWorkoutAndShowsInHistory() {
+        switchToHomeOnAWorkoutDay()
+        app.tabBars.buttons["Today"].tap()
+        let row = app.buttons["today.logWorkout"]
+        for _ in 0..<5 where !(row.exists && row.isHittable) {
+            app.swipeUp()
+        }
+        row.tap()
+
+        let field = app.textViews["workoutLog.text"].exists ? app.textViews["workoutLog.text"] : app.textFields["workoutLog.text"]
+        XCTAssertTrue(field.waitForExistence(timeout: 5))
+        field.tap()
+        field.typeText("3 sets of 12 squats")
+        XCTAssertTrue(app.staticTexts["Squats · 3 sets × 12 reps"].waitForExistence(timeout: 5), "The parsed line shows as you type")
+        let save = app.buttons["workoutLog.save"]
+        XCTAssertTrue(save.isEnabled)
+        save.tap()
+        XCTAssertTrue(save.waitForNonExistence(timeout: 5), "Save closes the sheet")
+        XCTAssertTrue(app.buttons["Undo"].waitForExistence(timeout: 5), "Save offers Undo")
+
+        // The checklist row may sit in a folded section, depending on the time of day; the glance
+        // breakdown lists every item. A fresh store has no other completions.
+        let glance = app.descendants(matching: .any)["today.glance"]
+        for _ in 0..<5 where !(glance.exists && glance.isHittable) { app.swipeDown() }
+        glance.tap()
+        XCTAssertTrue(app.staticTexts["Workout"].waitForExistence(timeout: 5))
+        XCTAssertEqual(app.staticTexts.matching(NSPredicate(format: "label == %@", "1-day streak")).count, 1, "Logging ticks Workout, and only it")
+        app.buttons["Done"].tap()
+
+        app.tabBars.buttons["Progress"].tap()
+        let entry = app.descendants(matching: .any)
+            .matching(NSPredicate(format: "value CONTAINS %@", "Squats · 12 reps")).firstMatch
+        for _ in 0..<8 where !(entry.exists && entry.isHittable) { app.swipeUp() }
+        XCTAssertTrue(entry.waitForExistence(timeout: 5), "History should show Squats · 12 reps")
+    }
+
+    private func switchToHomeOnAWorkoutDay() {
         app.terminate()
         app.launchArguments = ["-ui-testing", "-ui-testing-workout-day"]
         app.launch()
@@ -520,14 +569,6 @@ final class AnchorUITests: XCTestCase {
         }
         XCTAssertTrue(home.waitForExistence(timeout: 5), "Settings should offer Where I train")
         home.tap()
-
-        app.tabBars.buttons["Today"].tap()
-        let workout = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "Home workout · ")).firstMatch
-        for _ in 0..<5 where !workout.exists {
-            app.swipeUp()
-        }
-        XCTAssertTrue(workout.waitForExistence(timeout: 5), "Today should show the home workout")
-        XCTAssertEqual(workout.label, "Home workout · Upper A")
     }
 
     // MARK: - Checklist you control (PLAN-019)

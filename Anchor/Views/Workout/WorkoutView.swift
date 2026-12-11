@@ -4,6 +4,7 @@ import UIKit
 
 struct WorkoutView: View {
     @Environment(LocalSwiftDataStore.self) private var store
+    @Environment(UndoCoordinator.self) private var undoCoordinator
 
     @Query(filter: #Predicate<UserProfile> { $0.isDeleted == false }) private var profiles: [UserProfile]
     @Query(
@@ -27,7 +28,7 @@ struct WorkoutView: View {
     private var place: TrainingPlace { profile?.trainingPlace ?? .gym }
 
     private var todayExercises: [Exercise] {
-        WorkoutProgression.program(exercises, split: activeSplit, place: place)
+        WorkoutProgression.program(exercises, split: activeSplit, place: .gym)
     }
 
     private var todaySession: WorkoutSession? {
@@ -37,12 +38,18 @@ struct WorkoutView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: AnchorSpacing.section) {
-                header
+                if place == .home {
+                    homeLog
+                } else {
+                    header
+                }
                 if let notice {
                     notice
                 }
 
-                if activeSplit == .rest {
+                if place == .home {
+                    WorkoutLogForm()
+                } else if activeSplit == .rest {
                     restState
                 } else {
                     VStack(alignment: .leading, spacing: 0) {
@@ -77,7 +84,7 @@ struct WorkoutView: View {
             }
         }
         .safeAreaInset(edge: .bottom) {
-            if activeSplit != .rest {
+            if place == .gym, activeSplit != .rest {
                 VStack(spacing: 0) {
                     AnchorHairline()
                     CompactGymLogger(
@@ -134,13 +141,21 @@ struct WorkoutView: View {
     private var headerDetail: String? {
         guard activeSplit != .rest else { return nil }
         let count = todayExercises.count
-        let exercises = count == 1 ? "1 exercise" : "\(count) exercises"
-        return place == .home ? "Home · \(exercises)" : exercises
+        return count == 1 ? "1 exercise" : "\(count) exercises"
+    }
+
+    /// At home there's no program: the workout log (PLAN-019 P19-D), with its Undo.
+    @ViewBuilder
+    private var homeLog: some View {
+        AnchorPageHeader(eyebrow: Date().formattedDayName(), title: "Log today's workout")
+        if let token = undoCoordinator.token, case .homeWorkout = token.kind {
+            UndoBanner(message: token.message) { undoCoordinator.undo(using: store) }
+        }
     }
 
     /// One notice at a time: the deload nudge (it has an action) before the Away-mode note.
     private var notice: AnchorNotice? {
-        // Deloads are for lifting weight; the home program progresses by variation instead.
+        // Deloads are for lifting weight.
         if place == .gym, WorkoutProgression.shouldNudgeDeload(sessions: sessions) {
             return AnchorNotice(
                 systemImage: "arrow.down.right",

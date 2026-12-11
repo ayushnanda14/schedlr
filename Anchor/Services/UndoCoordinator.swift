@@ -43,6 +43,8 @@ final class UndoCoordinator {
             store.keepAutoEndedStatus(id: id)
         case .walk(let day):
             store.clearWalk(on: day)
+        case .homeWorkout(let saved):
+            store.undoHomeWorkout(saved)
         }
         self.token = nil
     }

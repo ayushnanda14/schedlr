@@ -36,6 +36,7 @@ struct TodayView: View {
     ) var openStatuses: [StatusEvent]
 
     @State var gymExpanded = false
+    @State var showWorkoutLog = false
     @State var captureNotice: String?
     /// "Going to bed" tapped before tonight's wind-down: asks first (PLAN-010).
     @State var confirmEarlyBed = false
@@ -181,6 +182,9 @@ struct TodayView: View {
                     onApply: { applyProposal(proposal) },
                     onDismiss: { activeProposal = nil }
                 )
+            }
+            .sheet(isPresented: $showWorkoutLog) {
+                WorkoutLogSheet()
             }
             .sheet(item: $noteTarget) { target in
                 SessionNoteSheet(eventID: target.id, title: target.title)

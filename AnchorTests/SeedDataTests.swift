@@ -20,7 +20,7 @@ final class SeedDataTests: XCTestCase {
 
         let exercises = try context.fetch(FetchDescriptor<Exercise>())
         XCTAssertEqual(exercises.filter { $0.place == .gym }.count, 25)
-        XCTAssertEqual(exercises.filter { $0.place == .home }.count, 20)
+        XCTAssertEqual(exercises.filter { $0.place == .home }.count, 0, "No home program since PLAN-019 task 6")
         XCTAssertEqual(try count(GymScheduleDay.self), 7)
         XCTAssertEqual(try count(PeriodicTask.self), 3)
         XCTAssertEqual(try count(DailyChecklistItem.self), 10)
