@@ -55,6 +55,13 @@ Anchor sounds like someone who lives with you and is on your side: warm, direct,
 | Workout log, a gym exercise's name typed at home (PLAN-019) | — | Saved as "Squat at home" |
 | Undo banner, workout log (PLAN-019) | — | Logged Squats, Plank |
 | Morning briefing, workout at home (PLAN-019) | Home workout · Upper A (short: Home: Upper A) | Home workout · Today is a workout day. |
+| Settings → My usual day (PLAN-019) | — | Monday · Work 10:00 – 19:00 / Day off · footer: Anchor uses this to suggest your day each morning. Nothing is added until you accept. |
+| Today, suggested day (PLAN-019) | — | Your day, suggested · Accept · Edit · Not today · Each block gets a reminder. *(VoiceOver: "10:00 AM, Work, until 1:30 PM")* |
+| Today, suggested day, something didn't fit (PLAN-019) | — | No room today for DSA. |
+| Today, no usual day yet (PLAN-019) | — | Set up my usual day |
+| Undo banner, suggested day (PLAN-019) | — | Added 6 blocks to today |
+| Morning briefing, suggested day not accepted (PLAN-019) | — | Your day is ready — 6 blocks. Review it in Anchor. |
+| Now card, work past its end (PLAN-019) | — | Work · 2:00 – 7:00 PM · 5 min over · Still working · Done |
 | Empty-plan error | No free time today or tomorrow for the rest of Review. | No room left today or tomorrow for the rest of Review. |
 
 Wording only: no proposed line needs data Anchor doesn't already have at that point.

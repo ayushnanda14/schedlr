@@ -271,6 +271,16 @@ From Now's Adjust menu (`TodayView` → `NowActions`):
    - **Planner:** `stepsToday` applies to today only. At or over the target, today gets no walk nudge. Under it, the evening nudge is "About <N> steps to go" / "A <M>-minute walk does it." (N = steps left rounded up to 100; M = N/100 minutes rounded up to 5, at least 10; `NotificationPlanner.walkStepsLeft`). The after-lunch nudge keeps its copy.
    - **Today:** "Walk · 5,200 of 8,000 steps" with a progress line and Done / Skip today; at or over the target "Walk · 8,400 steps — done for today" with a check. A skipped day, or a day marked done under the target, keeps task 4's row.
 
+## 19. Usual day → suggested day → accept → reminders (V, PLAN-019 task 7)
+
+- Settings → My usual day (`UsualDaySettingsView`) calls `UsualDay.ensure` when it first opens; each weekday's editor saves straight to its `UsualDay` row.
+- `DayPlanCoordinator.proposal(now:)` builds `DayProposalInputs`: today's `UsualDay`, the window from this morning's wake to tonight's wind-down (`ProposalCoordinator.tonight`, so late work moves it), occupancy from `GoalCoordinator.occupied` (blocks, exceptions, hard constraints, open statuses), the workout when the split trains today (titled "Home workout" at home, "Gym: <split>" at the gym, at the gym reminder time), and `GoalCoordinator.todayRequests` (the Fitness goal left out when the workout row stands for it). `DayProposer` returns rows, what didn't fit and the wind-down info row. Nil when Away, with no usual day, or once today has `.routine` blocks.
+- Today (`TodayView+DayPlan`) shows the card at the top from wake until the day's work end (18:00 on a day off), unless Away, accepted, or Not today (`@AppStorage("dayPlan.dismissed")`, a day key). With no usual day it offers Set up my usual day instead. While the card shows, the goal offer gives way.
+- Accept, or Save in the Edit sheet, calls `accept`: refuses overlaps (inline in Edit) and a day that changed since, then `createTimeBlocks` inserts every block and saves once; the save refreshes reminders. Undo (`.suggestedDay`) removes each block with its own activity.
+- Reminders: work, meals and goal sessions get the existing `.timeBlock` reminder (and its "Still on?" follow-up); the workout's exercise activity makes it drive the gym reminder instead. A full seeded day (7 blocks) plans 19 requests for that day; the 7-day pending set was already at the 48 cap with walk nudges, and the cap drops only later days' walks and movement breaks.
+- The morning briefing's body ends with "Your day is ready — N blocks. Review it in Anchor." while that morning's suggestion exists and isn't accepted (`BriefingInputs.proposedBlocks`).
+- Still working: Work accepted from the suggestion, ended within the last hour and not done, stays Now with Still working and Done; Still working is `NowActions.extend` by 30 min, so the PLAN-005 replan proposal moves what is movable (goal sessions and the Fitness workout; commitments stay).
+
 ## Not traced (U)
 
 - Skincare actives rotation, start to finish (`SkincareRotation.recommended(after:)` and `SkincareNightLog` writes).
