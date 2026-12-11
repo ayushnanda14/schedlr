@@ -205,9 +205,65 @@ extension LocalSwiftDataStore {
         return calendar.startOfDay(for: date < lastNight.wake ? previousDay : date)
     }
 
-    /// After midnight but before the usual wake: the night already under way is "tonight".
+    /// After midnight but before the usual wake, or after a night up (P19-A): going to bed now
+    /// counts toward the night that began yesterday, so that is "tonight".
     func isAfterMidnightOfTonight(at date: Date) -> Bool {
-        usualNightDay(containing: date) < clock.calendar.startOfDay(for: date)
+        bedNightDay(at: date) < clock.calendar.startOfDay(for: date)
+    }
+
+    // MARK: Going to bed after a night up (PLAN-019 P19-A)
+
+    /// The previous day, when `date` is after its morning's usual wake and before 12:00: a
+    /// bedtime then may still be last night's. Nil otherwise.
+    func lateMorningNightDay(_ date: Date) -> Date? {
+        let calendar = clock.calendar
+        let day = calendar.startOfDay(for: date)
+        guard usualNightDay(containing: date) == day,
+              let noon = calendar.date(bySettingHour: 12, minute: 0, second: 0, of: day), date < noon else { return nil }
+        return calendar.date(byAdding: .day, value: -1, to: day)
+    }
+
+    /// The one rule for which night a bedtime counts toward: its usual night, except that one
+    /// after the usual wake and before noon is last night's when last night has no other bedtime.
+    /// `usualNights` are the usual nights of the bedtimes already logged.
+    private func bedNightDay(startedAt start: Date, usualNights: Set<Date>) -> Date {
+        guard let lastNight = lateMorningNightDay(start), !usualNights.contains(lastNight) else {
+            return usualNightDay(containing: start)
+        }
+        return lastNight
+    }
+
+    /// The night going to bed at `date` would count toward.
+    func bedNightDay(at date: Date) -> Date {
+        let calendar = clock.calendar
+        let since = calendar.date(byAdding: .day, value: -1, to: calendar.startOfDay(for: date)) ?? date
+        return bedNightDay(startedAt: date, usualNights: Set(bedtimes(since: since).map { usualNightDay(containing: $0.startedAt) }))
+    }
+
+    /// Going to bed at `date` counts toward last night: after a night up, before noon, with last
+    /// night not logged.
+    func countsAsLastNight(_ date: Date) -> Bool {
+        bedNightDay(at: date) < usualNightDay(containing: date)
+    }
+
+    /// Bedtimes from `start` on, earliest first, each with the night it counts toward.
+    func bedNights(since start: Date) -> [(status: StatusEvent, night: Date)] {
+        // A day earlier too: last night's own bedtime decides where a late one goes.
+        let earlier = start == .distantPast ? start : clock.calendar.date(byAdding: .day, value: -1, to: start) ?? start
+        let all = bedtimes(since: earlier)
+        let usualNights = Set(all.map { usualNightDay(containing: $0.startedAt) })
+        return all.filter { $0.startedAt >= start }.map { ($0, bedNightDay(startedAt: $0.startedAt, usualNights: usualNights)) }
+    }
+
+    /// shortcut: a sleep that counts as last night's (after the usual wake, before noon) ends 10
+    /// hours after it began if you don't end it; upgrade if real daytime sleeps run longer.
+    static let daytimeSleepHours = 10
+
+    /// While you're in bed after a night up, when that sleep ends on its own: reminders before it
+    /// wait (P19-A). Nil otherwise.
+    func daytimeSleepEnd() -> Date? {
+        guard let open = currentStatus(), open.kind == .asleep, countsAsLastNight(open.startedAt) else { return nil }
+        return open.startedAt.addingTimeInterval(TimeInterval(Self.daytimeSleepHours * 3600))
     }
 
     // MARK: Going to bed (PLAN-010)
@@ -225,9 +281,12 @@ extension LocalSwiftDataStore {
     /// Does nothing if that night already has a bedtime or `bedtime` is in the future.
     @discardableResult
     func logBedtime(at bedtime: Date) -> StatusChange {
-        let night = usualNightDay(containing: bedtime)
-        guard bedtime <= clock.now, !bedLoggedNights(since: night).contains(night) else { return StatusChange() }
-        let wake = usualNight(containing: bedtime).wake
+        let night = bedNightDay(at: bedtime)
+        let window = sleepPlan().night(of: night, calendar: clock.calendar)
+        // After noon is a nap, not a night's sleep (P19-A): it lands before the night's window.
+        guard bedtime <= clock.now, bedtime >= Self.earliestBedtime(usualBedtime: window.bedtime),
+              !bedLoggedNights(since: night).contains(night) else { return StatusChange() }
+        let wake = window.wake
         let status = StatusEvent(kind: .asleep, startedAt: bedtime, expectedEndAt: nil)
         // Always ended: at the usual wake, or now if you're answering before it (you're awake).
         status.endedAt = max(min(wake, clock.now), bedtime)
@@ -262,9 +321,15 @@ extension LocalSwiftDataStore {
         if bedtime > night.wake || bedtime > now {
             bedtime = bedtime.addingTimeInterval(-12 * 3600)
         }
-        // shortcut: "within that night" is up to 6 hours before the usual bedtime, until the wake.
-        guard bedtime <= now, bedtime >= night.bedtime.addingTimeInterval(-6 * 3600), bedtime <= night.wake else { return nil }
+        // shortcut: a typed time is accepted only until the usual wake, not after a night up as the
+        // picker is (P19-A): an unmarked "7:30" is ambiguous. Upgrade with am/pm-aware reading.
+        guard bedtime <= now, bedtime >= Self.earliestBedtime(usualBedtime: night.bedtime), bedtime <= night.wake else { return nil }
         return bedtime
+    }
+
+    /// shortcut: "within that night" starts 6 hours before the usual bedtime.
+    static func earliestBedtime(usualBedtime: Date) -> Date {
+        usualBedtime.addingTimeInterval(-6 * 3600)
     }
 
     /// Whether `date` is bedtime: from half an hour before the usual wind-down to the usual wake.
@@ -277,8 +342,8 @@ extension LocalSwiftDataStore {
 
     /// When you went to bed on the night `now` belongs to, if you've said so.
     func inBedSince(now: Date) -> Date? {
-        let night = usualNightDay(containing: now)
-        return bedtimes(since: night).first { usualNightDay(containing: $0.startedAt) == night }?.startedAt
+        let night = bedNightDay(at: now)
+        return bedNights(since: night).first { $0.night == night }?.status.startedAt
     }
 
     /// The usual bedtime of the night that ends on `morning`'s day.
@@ -299,13 +364,15 @@ extension LocalSwiftDataStore {
 
     /// The nights (start of their evening's day) you logged going to bed, from `start` on.
     func bedLoggedNights(since start: Date) -> Set<Date> {
-        Set(bedtimes(since: start).map { usualNightDay(containing: $0.startedAt) })
+        Set(bedNights(since: start).map(\.night))
     }
 
     /// The days whose bedtime cue (fired at the usual wind-down) is no longer needed, because
     /// you've already gone to bed that night.
     func bedtimeCueDaysAnswered(since start: Date) -> Set<Date> {
-        Set(bedtimes(since: start).map { clock.calendar.startOfDay(for: usualNight(containing: $0.startedAt).windDownStart) })
+        Set(bedNights(since: start).map {
+            clock.calendar.startOfDay(for: sleepPlan().night(of: $0.night, calendar: clock.calendar).windDownStart)
+        })
     }
 
     /// Going-to-bed statuses that started from `start` on, earliest first.
@@ -315,8 +382,12 @@ extension LocalSwiftDataStore {
             .sorted { $0.startedAt < $1.startedAt }
     }
 
+    /// Ends a night's sleep at its usual wake, and one that counts as last night's after a night
+    /// up (P19-A) after `daytimeSleepHours`, once that has passed.
     private func endSleepAtWakeIfNeeded(_ status: StatusEvent) {
-        let wake = usualNight(containing: status.startedAt).wake
+        let wake = countsAsLastNight(status.startedAt)
+            ? status.startedAt.addingTimeInterval(TimeInterval(Self.daytimeSleepHours * 3600))
+            : usualNight(containing: status.startedAt).wake
         guard wake <= clock.now else { return }
         status.endedAt = max(wake, status.startedAt)
         status.updatedAt = clock.now

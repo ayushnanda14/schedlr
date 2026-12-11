@@ -47,6 +47,16 @@ final class ShortcutActionsTests: XCTestCase {
         XCTAssertEqual(store.currentStatus()?.kind, .asleep)
     }
 
+    /// PLAN-019 P19-A: after a night up, before noon, it counts as last night's bedtime.
+    func testGoingToBedAfterANightUpLogsLastNight() throws {
+        let container = try seededContainer()
+        defer { withExtendedLifetime(container) {} }
+        let store = store(container, at: briefingDate(11, 7, 30))
+
+        XCTAssertEqual(ShortcutActions.goingToBed(store: store), "Logged. Sleep well.")
+        XCTAssertTrue(store.bedLoggedNights(since: briefingDate(10, 0, 0)).contains(briefingDate(10, 0, 0)))
+    }
+
     func testImUpAnswersTheWakeCheckAndTheNextSyncDropsTheBackupAlarm() async throws {
         let container = try seededContainer()
         defer { withExtendedLifetime(container) {} }

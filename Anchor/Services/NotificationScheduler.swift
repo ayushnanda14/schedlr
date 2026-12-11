@@ -188,6 +188,8 @@ enum NotificationScheduler {
             walkLaters: walkLaters(events, since: recent),
             walkFired: walkFired(events, now: now, since: recent),
             stepsToday: stepsToday,
+            // In bed after a night up, reminders wait until that sleep ends (P19-A).
+            asleepUntil: statusStore.daytimeSleepEnd(),
             center: center,
             now: now,
             calendar: calendar,
@@ -327,6 +329,7 @@ enum NotificationScheduler {
         walkLaters: [String: Date] = [:],
         walkFired: Set<String> = [],
         stepsToday: Int? = nil,
+        asleepUntil: Date? = nil,
         center: any NotificationCenterClient = SystemNotificationCenter.shared,
         now: Date = Date(),
         calendar: Calendar = .current,
@@ -372,7 +375,8 @@ enum NotificationScheduler {
                 walkAnsweredDays: walkAnsweredDays,
                 walkLaters: walkLaters,
                 walkFired: walkFired,
-                stepsToday: stepsToday
+                stepsToday: stepsToday,
+                asleepUntil: asleepUntil
             )
         } else {
             planned = []

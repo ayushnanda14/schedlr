@@ -66,6 +66,7 @@ struct NotificationPlanner {
         walkLaters: [String: Date] = [:],
         walkFired: Set<String> = [],
         stepsToday: Int? = nil,
+        asleepUntil: Date? = nil,
         limit: Int = NotificationPlanner.pendingCap
     ) -> [PlannedNotification] {
         guard preferences.anyEnabled else { return [] }
@@ -122,6 +123,12 @@ struct NotificationPlanner {
             planned.append(contentsOf: followUpNotifications(
                 now: now, mode: mode, preferences: preferences, mornings: mornings, backupAlarmsAuthorized: backupAlarmsAuthorized
             ))
+        }
+        // In bed after a night up (P19-A): what's due before that sleep ends waits; ending it
+        // refreshes, and what's still ahead comes back. Bedtime and the morning ones are kept.
+        if let asleepUntil {
+            let waits: Set<NotificationKind> = [.gym, .movement, .periodicTask, .periodicTaskBatch, .timeBlock, .walk]
+            planned.removeAll { waits.contains($0.kind) && $0.fireAt < asleepUntil }
         }
 
         return cap(planned, limit: limit)
