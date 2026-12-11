@@ -9,18 +9,30 @@ struct WalkTodayRow: View {
     var steps: Int?
     let onAnswer: (WalkDayStatus) -> Void
 
+    enum Content: Equatable {
+        /// Task 4's row: the answer, or Done / Skip today.
+        case answer
+        /// Steps against the target; `reached` shows it done.
+        case steps(Int, reached: Bool)
+    }
+
+    /// A skipped day, or one marked done under the target, keeps its answer; otherwise known
+    /// steps show against the target.
+    static func content(status: WalkDayStatus?, steps: Int?, target: Int) -> Content {
+        guard let steps, status != .skipped else { return .answer }
+        if steps >= target { return .steps(steps, reached: true) }
+        return status == nil ? .steps(steps, reached: false) : .answer
+    }
+
     var body: some View {
-        let target = stepTarget.formatted()
-        if let steps, status != .skipped, steps >= stepTarget || status == nil {
-            stepsRow(steps)
-        } else {
-            answerRow(target)
+        switch Self.content(status: status, steps: steps, target: stepTarget) {
+        case .steps(let steps, let reached): stepsRow(steps, reached: reached)
+        case .answer: answerRow(stepTarget.formatted())
         }
     }
 
     /// "5,200 of 8,000 steps" with a progress line and the answers; at or over the target, done.
-    private func stepsRow(_ steps: Int) -> some View {
-        let reached = steps >= stepTarget
+    private func stepsRow(_ steps: Int, reached: Bool) -> some View {
         let text = reached
             ? "Walk · \(steps.formatted()) steps — done for today"
             : "Walk · \(steps.formatted()) of \(stepTarget.formatted()) steps"

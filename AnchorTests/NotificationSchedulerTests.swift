@@ -553,6 +553,36 @@ final class NotificationSchedulerTests: XCTestCase {
         XCTAssertEqual(center.pending.first { $0.identifier == "anchor.walk.1830.20260910" }?.title, "Evening walk")
     }
 
+    /// Fix 1: a refresh never makes the first read, which would show the iOS prompt.
+    func testRefreshReadsNoStepsBeforeMotionAndFitnessIsAllowed() async throws {
+        try stepsPreferences()
+        let counter = FakeStepCounter(steps: 9000)
+        for access in [StepCountAccess.notDetermined, .denied, .unavailable] {
+            counter.access = access
+            await NotificationScheduler.refresh(context: context, center: center, now: now, calendar: Self.calendar, stepCounter: counter)
+        }
+        XCTAssertEqual(counter.reads, 0)
+        XCTAssertTrue(try walkDays().isEmpty)
+        XCTAssertEqual(center.pending.first { $0.identifier == "anchor.walk.1830.20260910" }?.title, "Evening walk")
+    }
+
+    func testTheWalkRowShowsStepsUnlessTheAnswerSaysMore() {
+        let cases: [(WalkDayStatus?, Int?, WalkTodayRow.Content)] = [
+            (nil, nil, .answer),
+            (.done, nil, .answer),
+            (.skipped, nil, .answer),
+            (nil, 5200, .steps(5200, reached: false)),
+            (nil, 8000, .steps(8000, reached: true)),
+            (.done, 5200, .answer),
+            (.done, 8400, .steps(8400, reached: true)),
+            (.skipped, 5200, .answer),
+            (.skipped, 8400, .answer)
+        ]
+        for (status, steps, expected) in cases {
+            XCTAssertEqual(WalkTodayRow.content(status: status, steps: steps, target: 8000), expected, "\(String(describing: status)), \(String(describing: steps))")
+        }
+    }
+
     func testGymSkipStopsTodaysGymReminder() async throws {
         try insertProfileAndPreferences(gymOnly: true)
         let exercise = try insertBlock("Gym", kind: .exercise, hour: 11)
@@ -1025,7 +1055,7 @@ final class FakeStepCounter: StepCounting, @unchecked Sendable {
         self.steps = steps
     }
 
-    var canCount: Bool { steps != nil }
+    var access: StepCountAccess = .authorized
 
     func stepsToday(now: Date, calendar: Calendar) async -> Int? {
         reads += 1

@@ -63,6 +63,7 @@ struct TodayView: View {
     @Query(filter: #Predicate<WalkDay> { $0.isDeleted == false }) var walkDays: [WalkDay]
     /// Today's steps from the phone, while step counting is on (PLAN-016 task 5).
     @State var stepsToday: Int?
+    @State var stepsRead: Task<Void, Never>?
     /// The day you tapped Done on the Morning section (PLAN-007 P5-D), `yyyy-MM-dd`.
     @AppStorage("briefing.doneDay") var briefingDoneDay = ""
     /// UI tests keep Done in memory so they never write the marker into the app's real defaults.

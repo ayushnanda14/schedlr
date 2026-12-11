@@ -11,8 +11,8 @@ struct NotificationSettingsView: View {
     @Query(filter: #Predicate<NotificationPreferences> { $0.isDeleted == false }) private var preferences: [NotificationPreferences]
     /// "Count my steps" asks here first, then iOS asks for Motion & Fitness (PLAN-016 task 5).
     @State private var showStepsExplainer = false
-    /// The phone can't count steps for Anchor: no pedometer, or Motion & Fitness is off.
-    @State private var stepsBlocked = false
+    /// Nil where there's no real pedometer (tests).
+    @State private var stepsAccess: StepCountAccess?
 
     @Query(filter: #Predicate<SleepSchedule> { $0.isDeleted == false }, sort: \SleepSchedule.createdAt)
     private var sleepSchedules: [SleepSchedule]
@@ -122,9 +122,9 @@ struct NotificationSettingsView: View {
     private func loadStatus() async {
         status = await NotificationScheduler.status(context: modelContext)
         alarmAuthorization = BriefingAlarmScheduler.systemClient?.authorization ?? .notDetermined
-        stepsBlocked = MotionStepCounter.system.map { !$0.canCount } ?? false
+        stepsAccess = MotionStepCounter.system?.access
         // Motion & Fitness turned off in iOS Settings since: step counting goes back off.
-        if stepsBlocked, let prefs, prefs.stepCountEnabled {
+        if stepsAccess == .denied || stepsAccess == .unavailable, let prefs, prefs.stepCountEnabled {
             prefs.stepCountEnabled = false
             save(prefs)
         }
@@ -134,7 +134,7 @@ struct NotificationSettingsView: View {
     private func allowStepCounting() async {
         showStepsExplainer = false
         let steps = await MotionStepCounter.system?.stepsToday(now: Date(), calendar: .current)
-        stepsBlocked = steps == nil
+        stepsAccess = MotionStepCounter.system?.access
         guard let prefs else { return }
         prefs.stepCountEnabled = steps != nil
         save(prefs)
@@ -335,14 +335,24 @@ struct NotificationSettingsView: View {
                     }
                 ))
                 .accessibilityIdentifier("notifications.walk.steps")
+                if stepsAccess == .denied {
+                    Button("Open iOS Settings") {
+                        if let url = URL(string: UIApplication.openSettingsURLString) {
+                            openURL(url)
+                        }
+                    }
+                }
             }
         }
     }
 
     private var stepsFootnote: String {
-        stepsBlocked
-            ? "Turn on Motion & Fitness for Anchor in Settings to count steps."
-            : "Anchor reads today's step count from your iPhone's motion sensor. It stays on this phone."
+        switch stepsAccess {
+        case .denied: "Turn on Motion & Fitness for Anchor in Settings to count steps."
+        case .unavailable: "This iPhone can't count steps."
+        case .authorized, .notDetermined, nil:
+            "Anchor reads today's step count from your iPhone's motion sensor. It stays on this phone."
+        }
     }
 
     private func boolBinding(

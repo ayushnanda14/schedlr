@@ -149,7 +149,9 @@ enum NotificationScheduler {
         // walk days, so reaching the target counts as today's walk. iOS picks background refresh
         // times, so a nudge planned from these may fire hours after they were read.
         var stepsToday: Int?
-        if let stepCounter, let preferences, preferences.walkEnabled, preferences.stepCountEnabled {
+        // Only once Motion & Fitness is allowed: a read before that would show the iOS prompt.
+        if let stepCounter, stepCounter.access == .authorized,
+           let preferences, preferences.walkEnabled, preferences.stepCountEnabled {
             stepsToday = await stepCounter.stepsToday(now: now, calendar: calendar)
             if let stepsToday {
                 statusStore.recordSteps(stepsToday, on: now, target: preferences.walkStepTarget)

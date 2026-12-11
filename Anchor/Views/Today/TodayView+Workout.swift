@@ -86,16 +86,23 @@ extension TodayView {
     }
 
     /// Reads today's steps for the walk row; nil while walks or step counting are off.
+    /// Never prompts: reads only once Motion & Fitness is allowed.
     func loadSteps() {
+        stepsRead?.cancel()
         guard let prefs = notificationPrefs.first, prefs.walkEnabled, prefs.stepCountEnabled,
-              let counter = MotionStepCounter.system
+              let counter = MotionStepCounter.system, counter.access == .authorized
         else {
             stepsToday = nil
             return
         }
         let now = store.clock.now
         let calendar = store.clock.calendar
-        Task { stepsToday = await counter.stepsToday(now: now, calendar: calendar) }
+        stepsRead = Task {
+            let steps = await counter.stepsToday(now: now, calendar: calendar)
+            // Turned off while reading: keep the row as it is without steps.
+            guard !Task.isCancelled, notificationPrefs.first?.stepCountEnabled == true else { return }
+            stepsToday = steps
+        }
     }
 
     func answerWalk(_ status: WalkDayStatus, on day: Date) {
