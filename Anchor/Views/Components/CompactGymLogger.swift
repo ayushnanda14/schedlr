@@ -66,7 +66,7 @@ struct CompactGymLogger: View {
                             .font(AnchorFont.caption)
                             .foregroundStyle(AnchorColor.textSecondary)
                     }
-                    TextField("–", value: $reps, format: .number)
+                    TextField("–", value: $reps.emptyWhenZero, format: .number)
                         .keyboardType(.numberPad)
                         .multilineTextAlignment(.center)
                         .anchorField()
@@ -121,5 +121,12 @@ struct CompactGymLogger: View {
         if let next = nextTarget {
             prefill(next)
         }
+    }
+}
+
+extension Binding where Value == Int {
+    /// An unset count (0) shows the field's "–" placeholder instead of "0".
+    var emptyWhenZero: Binding<Int?> {
+        Binding<Int?>(get: { wrappedValue == 0 ? nil : wrappedValue }, set: { wrappedValue = $0 ?? 0 })
     }
 }

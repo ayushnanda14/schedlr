@@ -104,7 +104,8 @@ struct ExerciseLogCard: View {
             Text("Set \(draft.wrappedValue.setNumber)")
                 .font(AnchorFont.footnote.monospacedDigit())
                 .foregroundStyle(draft.wrappedValue.isLogged ? AnchorColor.accentStrong : AnchorColor.textSecondary)
-                .frame(width: 48, alignment: .leading)
+                .fixedSize()
+                .frame(minWidth: 48, alignment: .leading)
 
             if exercise.isRepBased, !isHome {
                 TextField("–", value: draft.weightKg, format: .number.precision(.fractionLength(0...1)))
@@ -118,7 +119,7 @@ struct ExerciseLogCard: View {
                     .foregroundStyle(AnchorColor.textSecondary)
             }
 
-            TextField("–", value: draft.reps, format: .number)
+            TextField("–", value: draft.reps.emptyWhenZero, format: .number)
                 .keyboardType(.numberPad)
                 .multilineTextAlignment(.center)
                 .anchorField()
