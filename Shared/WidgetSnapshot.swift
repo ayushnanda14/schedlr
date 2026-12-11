@@ -106,6 +106,17 @@ struct WidgetSnapshot: Codable, Equatable, Sendable {
         return (nil, next)
     }
 
+    /// The large widget's day at `date`: items that have ended are dropped from current, next and
+    /// `later`; the first started one is Now, the first not yet started is Next, the rest (at most
+    /// 5) is Later. So rows advance between timeline entries without the app. Empty on another day.
+    func day(at date: Date, calendar: Calendar = .current) -> (now: Item?, next: Item?, later: [Item]) {
+        guard isCurrent(at: date, calendar: calendar) else { return (nil, nil, []) }
+        let live = ([current, next].compactMap { $0 } + (later ?? [])).filter { item in item.endAt.map { date < $0 } ?? true }
+        func started(_ item: Item) -> Bool { item.startAt.map { $0 <= date } ?? true }
+        let upcoming = live.filter { !started($0) }
+        return (live.first(where: started), upcoming.first, Array(upcoming.dropFirst().prefix(5)))
+    }
+
     /// Whether `date` is on the snapshot's day. On a later day nothing in it is shown.
     func isCurrent(at date: Date, calendar: Calendar = .current) -> Bool {
         calendar.isDate(date, inSameDayAs: generatedAt)

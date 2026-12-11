@@ -11,9 +11,13 @@ struct NowLargeWidgetView: View {
     let date: Date
 
     var body: some View {
-        let content = WidgetContent(snapshot, at: date)
-        let now = snapshot?.display(at: date).now
-        VStack(alignment: .leading, spacing: AnchorSpacing.md) {
+        // Now, Next and Later as of `date`: a snapshot rebuilt from `day(at:)`, so the text and
+        // rows move on between timeline entries.
+        let (shown, day) = Self.advanced(snapshot, later: later, at: date)
+        let content = WidgetContent(shown, at: date)
+        let now = day?.now
+        let rows = day?.later ?? []
+        return VStack(alignment: .leading, spacing: AnchorSpacing.md) {
             VStack(alignment: .leading, spacing: AnchorSpacing.xs) {
                 WidgetEyebrow(text: "Now")
                 Text(content.title)
@@ -55,13 +59,13 @@ struct NowLargeWidgetView: View {
                 .accessibilityElement(children: .combine)
             }
 
-            if !later.isEmpty && !content.isAway {
+            if !rows.isEmpty && !content.isAway {
                 divider
                 VStack(alignment: .leading, spacing: AnchorSpacing.sm) {
                     WidgetEyebrow(text: "Later today")
                     // A grid, so the titles line up whatever the widest time is.
                     Grid(alignment: .leadingFirstTextBaseline, horizontalSpacing: AnchorSpacing.md, verticalSpacing: AnchorSpacing.sm) {
-                        ForEach(Array(later.enumerated()), id: \.offset) { _, item in
+                        ForEach(Array(rows.enumerated()), id: \.offset) { _, item in
                             GridRow {
                                 Text(item.startAt.map(WidgetContent.time) ?? "")
                                     .font(AnchorFont.footnote.monospacedDigit())
@@ -86,10 +90,21 @@ struct NowLargeWidgetView: View {
         Rectangle().fill(AnchorColor.border).frame(height: 1).accessibilityHidden(true)
     }
 
-    /// "10:00 – 13:00 · 1:12:00 left", the countdown ticking by itself; nil without an end ahead.
+    /// The snapshot with Now and Next as of `date`, and the day's rows.
+    private static func advanced(_ snapshot: WidgetSnapshot?, later: [WidgetSnapshot.Item], at date: Date)
+        -> (WidgetSnapshot?, (now: WidgetSnapshot.Item?, next: WidgetSnapshot.Item?, later: [WidgetSnapshot.Item])?) {
+        guard var shown = snapshot else { return (nil, nil) }
+        shown.later = later
+        let day = shown.day(at: date)
+        shown.current = day.now
+        shown.next = day.next
+        return (shown, day)
+    }
+
+    /// "10:00 – 13:00 · 1 hr, 12 min left", the countdown ticking by itself; nil without an end ahead.
     static func timeLeftText(_ item: WidgetSnapshot.Item, at date: Date) -> Text? {
         guard let end = item.endAt, end > date else { return nil }
-        let left = Text(timerInterval: date...end, countsDown: true) + Text(" left")
+        let left = Text(end, style: .relative) + Text(" left")
         guard let start = item.startAt, start < end else { return left }
         return Text("\((start..<end).formatted(.interval.hour().minute())) · ") + left
     }

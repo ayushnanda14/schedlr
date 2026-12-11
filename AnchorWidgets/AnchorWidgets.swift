@@ -79,19 +79,13 @@ struct NowWidgetView: View {
     let entry: SnapshotEntry
     @Environment(\.widgetFamily) private var family
 
-    /// The snapshot's later rows that haven't started at this entry's time (same day only).
-    private var laterRows: [WidgetSnapshot.Item] {
-        guard let snapshot = entry.snapshot, snapshot.isCurrent(at: entry.date), !snapshot.isAway else { return [] }
-        return (snapshot.later ?? []).filter { ($0.startAt ?? .distantPast) > entry.date }
-    }
-
     var body: some View {
         switch family {
         case .systemMedium:
             NowMediumWidgetView(snapshot: entry.snapshot, date: entry.date)
                 .containerBackground(AnchorColor.surface, for: .widget)
         case .systemLarge:
-            NowLargeWidgetView(snapshot: entry.snapshot, later: laterRows, date: entry.date)
+            NowLargeWidgetView(snapshot: entry.snapshot, later: entry.snapshot?.later ?? [], date: entry.date)
                 .containerBackground(AnchorColor.surface, for: .widget)
         case .accessoryRectangular:
             NowRectangularWidgetView(snapshot: entry.snapshot, date: entry.date)

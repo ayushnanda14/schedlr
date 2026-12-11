@@ -278,6 +278,30 @@ final class WidgetSnapshotTests: XCTestCase {
         XCTAssertEqual(evening.later?.map(\.title), ["Item 20"], "Ended items are dropped; tomorrow is not included")
     }
 
+    func testDayAdvancesBetweenEntries() {
+        let a = WidgetSnapshot.Item(title: "A", startAt: at(9), endAt: at(10))
+        let b = WidgetSnapshot.Item(title: "B", startAt: at(10), endAt: at(11))
+        let c = WidgetSnapshot.Item(title: "C", startAt: at(11), endAt: at(12))
+        let d = WidgetSnapshot.Item(title: "D", startAt: at(14), endAt: at(15))
+        let snapshot = WidgetSnapshot(generatedAt: at(9), current: a, next: b, later: [c, d])
+
+        var day = snapshot.day(at: at(9, 30), calendar: calendar)
+        XCTAssertEqual([day.now, day.next], [a, b])
+        XCTAssertEqual(day.later, [c, d])
+        day = snapshot.day(at: at(10), calendar: calendar)
+        XCTAssertEqual([day.now, day.next], [b, c], "Back to back: later[0] becomes Next")
+        XCTAssertEqual(day.later, [d])
+        day = snapshot.day(at: at(12, 30), calendar: calendar)
+        XCTAssertNil(day.now, "A gap: free")
+        XCTAssertEqual(day.next, d)
+        XCTAssertEqual(day.later, [])
+        day = snapshot.day(at: at(15), calendar: calendar)
+        XCTAssertNil(day.now)
+        XCTAssertNil(day.next)
+        XCTAssertEqual(day.later, [], "All ended")
+        XCTAssertNil(snapshot.day(at: at(9).addingTimeInterval(86_400), calendar: calendar).now, "Another day")
+    }
+
     func testAwayModeHasNoLater() throws {
         context.insert(UserProfile(currentMode: .away))
         try block("Standup", from: at(9), to: at(10))
