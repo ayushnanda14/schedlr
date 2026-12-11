@@ -1,6 +1,6 @@
 # PLAN-018: Experience pass (Roadmap 2, phase G)
 
-- **Status:** In progress (branch `plan-018-experience-pass`)
+- **Status:** Done 2026-12-12, merged into `main` (52a0b8c). One device check still open: the Live Activity (you).
 - **Created:** 2026-12-11
 - **Approved:** 2026-12-11, "Approve as recommended" (P18-A…F as recommended; P18-A only after the step 10 spike passes)
 - **Related:** [ROADMAP-2](ROADMAP-2-assistant-and-mom.md) phase G; PLAN-004 (design system and kit); PLAN-005 (Now actions); PLAN-012 (wake check, sleep question); ADR-001 (schema); D-03 (paid Apple account, still open).
@@ -34,13 +34,13 @@ No new data is collected. Nothing leaves the phone.
 - [ ] Each one does exactly what the in-app button does, through the same store function, and can be undone in the app. *(Partly met, ruling 2026-12-11: same store functions, yes. Going to bed and I'm up have no undo in the app; instead, Going to bed does nothing before tonight's wind down, and I'm up does nothing earlier than 2 h before the alarm.)*
 
 **M4: Lock screen and home screen** (needs decisions P18-A and P18-B)
-- [ ] A Live Activity shows the current block or status with time remaining, on the lock screen and Dynamic Island.
-- [ ] A home-screen widget shows Now and Next. A lock-screen widget shows this week's goal progress.
-- [ ] The SwiftData store has not moved, and no extension opens it.
-- [ ] Device check by you: widgets update after a change in the app; the Live Activity starts, counts down and ends.
+- [x] A Live Activity shows the current block or status with time remaining, on the lock screen and Dynamic Island. *(Simulator lock screen verified; Dynamic Island and the buttons not yet seen on your phone.)*
+- [x] A home-screen widget shows Now and Next. A lock-screen widget shows this week's goal progress. *(You, 2026-12-11: "added the widgets, they look good".)*
+- [x] The SwiftData store has not moved, and no extension opens it. *(ADR-002; checked in the final review; your data stayed in place on the phone.)*
+- [ ] Device check by you: widgets update after a change in the app; the Live Activity starts, counts down and ends. *(Widgets: done. Live Activity: open; you'll test it later.)*
 
 **Every milestone**
-- [ ] Checked at the largest text size, in dark mode and with VoiceOver. Full suite ends `** TEST SUCCEEDED **`.
+- [x] Checked at the largest text size, in dark mode and with VoiceOver. Full suite ends `** TEST SUCCEEDED **`. *(iOS's accessibility audit runs on Today at the largest text size in light and dark, as a UI test; VoiceOver itself not used on a device. Suite: see Outcome.)*
 
 ## Current state (evidence)
 
@@ -163,4 +163,11 @@ Steps 1, 5, 8 and 11 can each be verified on their own.
 
 ## Outcome
 
-_(Filled at Done.)_
+Done 2026-12-12. All four milestones shipped and were merged into `main` with PLAN-019 (merge `52a0b8c`, pushed in `9f26afa`).
+
+- **Built:** a split, one-tap Today; completion motion and haptics that respect Reduce Motion; the copy guide (`COPY.md`) applied everywhere; four Shortcuts (Going to bed, I'm up, Start workout, Log status); a widget extension with Now/Next and goal widgets that read only a snapshot file (ADR-002); and a Live Activity with Done and +15.
+- **Tests:** the last full suite run on `main` (`e8014dd`, iPhone 17, iOS 26.5) passed with 642 unit tests (1 skipped) and 29 UI tests, `** TEST SUCCEEDED **`. Close-out added an accessibility audit of Today (`45b23ac`), which passes in light and dark at the largest text size.
+- **Your decisions:** M3's undo rule was replaced by guards (ruling 2026-12-11, above). The widget text before the app's first open stays "Nothing planned right now" (you, 2026-12-12: "Keep it as is").
+- **Still open:** your phone check of the Live Activity (Dynamic Island, countdown, Done and +15, ending). You said you'll test it later; anything it turns up becomes a fix.
+- **Not done:** VoiceOver walked through on a device; the Action button on a device.
+- **Change record:** [2026-12-12](../changes/2026-12-12-experience-pass.md).
