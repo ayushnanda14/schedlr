@@ -31,6 +31,8 @@ struct HomeWorkoutSave: Equatable {
     /// The Workout checklist item the save ticked, if it did, and the completion event it wrote.
     var tickedItemID: UUID?
     var tickEventID: UUID?
+    /// The completion it wrote for today's routine "Home workout" block, if any.
+    var blockCompletionID: UUID? = nil
 }
 
 /// The names a home log meets (fix 1): gym exercise names, lowercased, and home exercises by

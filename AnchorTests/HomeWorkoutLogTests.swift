@@ -128,6 +128,32 @@ final class HomeWorkoutLogTests: XCTestCase {
         XCTAssertEqual(store.rememberedHomeExercises(), [])
     }
 
+    /// Final fix: a log completes today's open "Home workout" from your usual day in the same
+    /// save, so Now doesn't keep it; Undo reopens it. A gym-titled routine block is left alone.
+    func testLoggingCompletesTodaysRoutineHomeWorkoutAndUndoReopensIt() throws {
+        insertProfile(place: .home)
+        let day = date(day: 10)
+        func routine(_ title: String, hour: Int) throws -> TimeBlock {
+            let start = calendar.date(bySettingHour: hour, minute: 0, second: 0, of: day)!
+            return try XCTUnwrap(try store.createTimeBlocks([(
+                ActivityDraft(title: title, kind: .exercise, isFixed: false),
+                TimeBlockDraft(startAt: start, endAt: start.addingTimeInterval(45 * 60), kind: .task, provenance: .routine)
+            )]).first)
+        }
+        let home = try routine("Home workout", hour: 19)
+        let gym = try routine("Gym: Upper A", hour: 7)
+
+        let saved = store.logHomeWorkout([ParsedEntry(name: "Squats", sets: 1, reps: 12, isTimed: false).logged])
+        XCTAssertEqual(store.completedTimeBlockIDs(on: day), [home.id], "Only the Home workout block")
+        XCTAssertNotNil(saved.blockCompletionID)
+
+        store.undoHomeWorkout(saved)
+        XCTAssertEqual(store.completedTimeBlockIDs(on: day), [], "Undo reopens it")
+        store.logHomeWorkout([ParsedEntry(name: "Squats", sets: 1, reps: 12, isTimed: false).logged])
+        XCTAssertEqual(store.completedTimeBlockIDs(on: day), [home.id], "Logging again completes it again")
+        XCTAssertFalse(store.completedTimeBlockIDs(on: day).contains(gym.id))
+    }
+
     /// Fix 1: Undo of a log isn't your untick, so logging again re-ticks Workout; your own untick
     /// still holds for the day.
     func testUndoThenLogAgainTicksWorkoutAgainButAManualUntickHolds() throws {

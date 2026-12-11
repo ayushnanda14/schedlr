@@ -9,7 +9,7 @@ extension TodayView {
 
     /// Today's gym program.
     var todayExercises: [Exercise] {
-        WorkoutProgression.program(exercises, split: todaySplit, place: .gym)
+        WorkoutProgression.program(exercises, split: todaySplit)
     }
 
     /// What you logged today, by name, for the home row.

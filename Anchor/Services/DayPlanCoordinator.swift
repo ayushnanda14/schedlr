@@ -15,12 +15,12 @@ struct DayPlanCoordinator {
     }
 
     var hasUsualDays: Bool {
-        store.fetch(UsualDay.self).contains { !$0.isDeleted }
+        store.fetch(UsualDay.self).contains { !$0.isSoftDeleted }
     }
 
     func usualDay(on date: Date) -> UsualDay? {
         let weekday = store.clock.calendar.component(.weekday, from: date)
-        return store.fetch(UsualDay.self).first { !$0.isDeleted && $0.weekday == weekday }
+        return store.fetch(UsualDay.self).first { !$0.isSoftDeleted && $0.weekday == weekday }
     }
 
     /// The suggestion for the rest of today from `now`; nil when Away, before your usual day is
@@ -42,7 +42,7 @@ struct DayPlanCoordinator {
         let usual = sources.usualDays.first { $0.weekday == weekday }
         let split = sources.splits[weekday] ?? .rest
         let workout = usual?.includesWorkout == true && split != .rest
-            ? ProposedWorkout(title: sources.place == .home ? "Home workout" : "Gym: \(split.displayName)", startMinute: sources.workoutStartMinute)
+            ? ProposedWorkout(title: sources.place == .home ? LocalSwiftDataStore.routineHomeWorkoutTitle : "Gym: \(split.displayName)", startMinute: sources.workoutStartMinute)
             : nil
         // One request per goal as of the read; a day that already holds its session gets none.
         // The workout row stands for the Fitness goal's session.
@@ -62,18 +62,18 @@ struct DayPlanCoordinator {
 
     /// Everything a suggestion reads, for the days in `interval`, as of `now`.
     func sources(in interval: DateInterval, now: Date, excludingGoals excluded: Set<UUID> = []) -> DayPlanSources {
-        let prefs = store.fetch(NotificationPreferences.self).first { !$0.isDeleted }
+        let prefs = store.fetch(NotificationPreferences.self).first { !$0.isSoftDeleted }
         let profile = store.fetchProfile()
         return DayPlanSources(
             mode: profile?.currentMode ?? .normal,
-            usualDays: store.fetch(UsualDay.self).filter { !$0.isDeleted },
+            usualDays: store.fetch(UsualDay.self).filter { !$0.isSoftDeleted },
             occupied: GoalCoordinator(store: store).occupied(on: interval.start, through: interval.end, now: now),
             routineDays: Set(store.fetchTimeBlocks(overlapping: interval).filter { $0.provenance == .routine }
                 .map { calendar.startOfDay(for: $0.startAt) }),
             // shortcut: requests as of `now` stand for later mornings too; the briefing only counts blocks.
             goals: GoalCoordinator(store: store).todayRequests(now: now, excluding: excluded),
             fitnessGoalID: store.fitnessGoal()?.id,
-            splits: Dictionary(store.fetch(GymScheduleDay.self).filter { !$0.isDeleted }.map { ($0.weekday, $0.splitDay) },
+            splits: Dictionary(store.fetch(GymScheduleDay.self).filter { !$0.isSoftDeleted }.map { ($0.weekday, $0.splitDay) },
                                uniquingKeysWith: { first, _ in first }),
             place: profile?.trainingPlace ?? .gym,
             workoutStartMinute: (prefs?.gymHour ?? 7) * 60 + (prefs?.gymMinute ?? 0)
@@ -125,13 +125,16 @@ struct DayPlanCoordinator {
 
     /// Today's last accepted Work block, ended within the hour and not marked done: Now keeps it,
     /// with Still working, while nothing but routine blocks is current. Work before a lunch
-    /// break isn't: more Work follows it.
+    /// break isn't: more Work follows it. Nor is Work you were asleep during.
     func overrunWork(now: Date, currentBlockID: UUID?) -> TimeBlock? {
         let blocks = store.fetchTimeBlocks(overlapping: dayInterval(now))
         if let currentBlockID, blocks.first(where: { $0.id == currentBlockID })?.provenance != .routine { return nil }
         let work = blocks.filter { $0.provenance == .routine && $0.activityID.flatMap { store.activity(id: $0) }?.kind == .work }
         guard let last = work.max(by: { $0.endAt < $1.endAt }), last.endAt <= now,
-              last.endAt > now.addingTimeInterval(-3600), !store.completedTimeBlockIDs(on: now).contains(last.id) else { return nil }
+              last.endAt > now.addingTimeInterval(-3600), !store.completedTimeBlockIDs(on: now).contains(last.id),
+              // Asleep through any of it: you weren't working late.
+              !store.fetchStatuses(overlapping: DateInterval(start: last.startAt, end: last.endAt)).contains(where: { $0.kind == .asleep })
+        else { return nil }
         return last
     }
 

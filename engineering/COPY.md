@@ -63,6 +63,8 @@ Anchor sounds like someone who lives with you and is on your side: warm, direct,
 | Undo banner, suggested day (PLAN-019) | — | Added 6 blocks to today |
 | Morning briefing, suggested day not accepted (PLAN-019) | — | Your day is ready — 6 blocks. Review it in Anchor. |
 | Now card, work past its end (PLAN-019) | — | Work · 2:00 – 7:00 PM · 5 min over · Still working · Done |
+| Today, suggested workout block with a Fitness goal (PLAN-019) | — | The goal's title (e.g. Get fit), not Home workout / Gym: Upper A |
+| Today, Later after a night up, until noon (PLAN-019) | — | Wind down · Going to bed → Bedtime logged for last night |
 | Empty-plan error | No free time today or tomorrow for the rest of Review. | No room left today or tomorrow for the rest of Review. |
 
 Wording only: no proposed line needs data Anchor doesn't already have at that point.

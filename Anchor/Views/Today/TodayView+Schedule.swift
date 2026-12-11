@@ -65,9 +65,10 @@ extension TodayView {
                     timelineRow(item, state: .upcoming)
                 }
                 if night.windDownStart > now {
-                    // After midnight the night under way has the button; this evening's row doesn't,
-                    // nor while going to bed would count as last night's.
-                    windDownRow(night, now: now, offersBed: !afterMidnight && !lastNightOpen)
+                    // After midnight the night under way has the button; this evening's row doesn't.
+                    // After a night up it files the bedtime as last night's, so it stays reachable
+                    // once the Morning section is dismissed.
+                    windDownRow(night, now: now, offersBed: !afterMidnight, bedIsLastNight: lastNightOpen)
                 }
             }
         }
@@ -109,7 +110,9 @@ extension TodayView {
     /// Tonight's protected sleep, so the end of the plannable day is visible (PLAN-005), with
     /// "Going to bed" (PLAN-010). Once you've gone to bed it says since when.
     @ViewBuilder
-    private func windDownRow(_ night: SleepWindow, now: Date, offersBed: Bool = true, identifier: String = "today.windDown") -> some View {
+    private func windDownRow(
+        _ night: SleepWindow, now: Date, offersBed: Bool = true, bedIsLastNight: Bool = false, identifier: String = "today.windDown"
+    ) -> some View {
         let time = { (date: Date) in date.formatted(date: .omitted, time: .shortened) }
         let detail = night.bedtimeMoved
             ? "Bed \(time(night.bedtime)), later after a late finish"
@@ -132,7 +135,8 @@ extension TodayView {
                 state: night.windDownStart > now ? .upcoming : .current
             ) {
                 Button("Going to bed") {
-                    if now < night.windDownStart {
+                    // Last night's bedtime isn't early for tonight: no confirmation.
+                    if now < night.windDownStart && !bedIsLastNight {
                         confirmEarlyBed = true
                     } else {
                         goToBed()

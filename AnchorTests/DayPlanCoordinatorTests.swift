@@ -171,6 +171,7 @@ final class DayPlanCoordinatorTests: XCTestCase {
         // breaks), latest first, so nothing else is cut and today's are kept.
         let kept = center.pending.filter { ![.walk, .movement].contains($0.payload.kind) }
         XCTAssertLessThan(kept.count, NotificationPlanner.pendingCap, "Room is left for everything but walks and movement")
+        XCTAssertLessThanOrEqual(todays.count, 12, "A full default day stays a calm day")
         XCTAssertFalse(todays.contains { $0.identifier.hasSuffix(NotificationPlanner.followUpSuffix) }, "No Still on? for suggested blocks")
         XCTAssertEqual(todays.filter { $0.payload.kind == .timeBlock }.count, 6, "Work twice, meals, two goal sessions")
         XCTAssertEqual(todays.filter { $0.payload.kind == .gym }.count, 1, "The workout's own reminder, once")
@@ -209,6 +210,22 @@ final class DayPlanCoordinatorTests: XCTestCase {
         let call = try store.createActivity(ActivityDraft(title: "Call"))
         let other = try store.createTimeBlock(TimeBlockDraft(startAt: at(19), endAt: at(19, 30), kind: .commitment, activityID: call.id))
         XCTAssertNil(coordinator.overrunWork(now: at(19, 5), currentBlockID: other.id), "Something else is Now")
+    }
+
+    /// Final fix: asleep during the last Work block (a nap, a sick day), so no Still working.
+    func testNoStillWorkingWhenAsleepDuringTheLastWork() throws {
+        UsualDay.ensure(in: context)
+        let store = store(at(9))
+        let coordinator = DayPlanCoordinator(store: store)
+        _ = try coordinator.accept(try XCTUnwrap(coordinator.proposal(now: at(9))).rows, now: at(9))
+        XCTAssertNotNil(coordinator.overrunWork(now: at(19, 5), currentBlockID: nil))
+
+        let nap = StatusEvent(kind: .asleep, startedAt: at(15), expectedEndAt: nil)
+        nap.endedAt = at(16)
+        context.insert(nap)
+        try context.save()
+
+        XCTAssertNil(coordinator.overrunWork(now: at(19, 5), currentBlockID: nil))
     }
 
     /// Gallery 8: Still working at 19:05 runs Work to 19:35, and the replan proposal moves the
