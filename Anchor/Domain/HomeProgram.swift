@@ -82,12 +82,12 @@ enum HomeProgram {
         return ladder[index + 1]
     }
 
-    /// "All sets at 15 — try decline push-ups next time." when every set of the last session reached
+    /// "All sets at 15 — try decline push-up next time." when every set of the last session reached
     /// the top of the range and a harder variation exists.
     static func variationHint(name: String, on split: SplitDay, targetSets: Int, top: Int, lastReps: [Int]) -> String? {
         guard let next = nextVariation(after: name, on: split),
               lastReps.count >= targetSets, lastReps.allSatisfy({ $0 >= top }) else { return nil }
-        return "All sets at \(top) — try \(next.lowercased())s next time."
+        return "All sets at \(top) — try \(next.lowercased()) next time."
     }
 
     /// "3 × 8–15", "3 × 30–60 s", "3 × 8–12 each leg".

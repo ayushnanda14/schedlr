@@ -444,7 +444,7 @@ struct WorkoutHistoryDetailView: View {
                                 .font(AnchorFont.bodyEmphasized)
                                 .foregroundStyle(AnchorColor.textPrimary)
                             Spacer()
-                            Text("\(Int(set.weightKg)) kg × \(set.reps)")
+                            Text(WorkoutProgression.formattedHistorySet(set, split: session.splitDay))
                                 .font(AnchorFont.subheadline)
                                 .foregroundStyle(AnchorColor.textSecondary)
                         }

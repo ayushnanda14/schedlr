@@ -37,6 +37,8 @@ struct NotificationPlanner {
     static let walkMaxShiftMinutes = 90
     /// What the nudge Later brought back adds to its original's identifier.
     static let walkLaterSuffix = ".later"
+    /// A movement break this close to a planned walk nudge is dropped.
+    static let walkMovementGapMinutes = 30
     /// Planner-owned pending requests. iOS keeps at most 64 per app; the rest is room for snoozes.
     static let pendingCap = 48
 
@@ -102,15 +104,18 @@ struct NotificationPlanner {
         if preferences.periodicTasksEnabled, !away {
             planned.append(contentsOf: taskNotifications(now: now, mode: mode, preferences: preferences, tasks: tasks))
         }
+        let walks = preferences.walkEnabled && !away ? walkNotifications(
+            now: now, preferences: preferences, blocks: blocks, answeredDays: walkAnsweredDays, laters: walkLaters,
+            fired: walkFired, stepsToday: stepsToday
+        ) : []
         if preferences.movementEnabled, !away {
-            planned.append(contentsOf: movementNotifications(now: now, preferences: preferences, blocks: blocks))
+            // Walks win: a movement break within 30 minutes of a walk nudge would be a second ping.
+            let walkGap = TimeInterval(Self.walkMovementGapMinutes * 60)
+            planned.append(contentsOf: movementNotifications(now: now, preferences: preferences, blocks: blocks).filter { move in
+                !walks.contains { abs($0.fireAt.timeIntervalSince(move.fireAt)) < walkGap }
+            })
         }
-        if preferences.walkEnabled, !away {
-            planned.append(contentsOf: walkNotifications(
-                now: now, preferences: preferences, blocks: blocks, answeredDays: walkAnsweredDays, laters: walkLaters,
-                fired: walkFired, stepsToday: stepsToday
-            ))
-        }
+        planned.append(contentsOf: walks)
         // The briefing comes in every mode, Away included (PLAN-007 P5-F).
         if preferences.briefingEnabled {
             planned.append(contentsOf: briefingNotifications(now: now, preferences: preferences, briefings: briefings))
@@ -627,7 +632,8 @@ struct NotificationPlanner {
             let steps = day == today ? stepsToday : nil
             if let steps, steps >= preferences.walkStepTarget { continue }
             for (index, nudge) in nudges.enumerated() {
-                let id = identifier(kind: "walk", key: String(format: "%02d%02d", nudge.hour, nudge.minute), day: day)
+                // Keyed by slot, not time: a changed walk time can't re-fire today, equal times can't collide.
+                let id = identifier(kind: "walk", key: index == 0 ? "first" : "second", day: day)
                 var title = nudge.title
                 var body = nudge.body
                 if index == 1, let steps {

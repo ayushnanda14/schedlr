@@ -76,7 +76,7 @@ struct ExerciseLogCard: View {
                     AnchorCompactActionButton(title: "Switch") {
                         if store.switchHomeExercise(named: exercise.name, to: hint.next) { Haptics.light() }
                     }
-                    .accessibilityLabel("Switch to \(hint.next.lowercased())s")
+                    .accessibilityLabel("Switch to \(hint.next)")
                     .accessibilityHint("Older sets stay in history under \(exercise.name).")
                 }
             }

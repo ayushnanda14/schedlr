@@ -300,7 +300,7 @@ enum SuggestionCopy {
     static let pressureReason = "Several evenings recently needed tasks moved later."
     static let snoozeReason = "Low-priority reminders were snoozed repeatedly."
 
-    static let gymTitle = "Try a morning gym reminder?"
+    static let gymTitle = "Try a morning workout reminder?"
     static let pressureTitle = "Protect evenings when days run late?"
     static let snoozeTitle = "Give low-priority reminders more room?"
 
@@ -356,7 +356,7 @@ enum SuggestionCopy {
 
     static func reminderName(_ kind: NotificationKind) -> String {
         switch kind {
-        case .gym: return "gym reminders"
+        case .gym: return "workout reminders"
         case .movement: return "movement reminders"
         case .bedtime: return "bedtime reminders"
         case .periodicTask, .periodicTaskBatch: return "house task reminders"
@@ -394,10 +394,10 @@ enum SuggestionCopy {
 
     static func gymAction(currentHour: Int, currentMinute: Int) -> String {
         if currentHour > 9 {
-            return "Set the gym reminder to 7:00 AM. You can undo this."
+            return "Set the workout reminder to 7:00 AM. You can undo this."
         }
         let minute = String(format: "%02d", currentMinute)
-        return "Keep the gym reminder at \(currentHour):\(minute). You can reset this in Insights."
+        return "Keep the workout reminder at \(currentHour):\(minute). You can reset this in Insights."
     }
 
     static func pressureAction() -> String {
