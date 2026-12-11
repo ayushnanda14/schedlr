@@ -50,7 +50,7 @@ enum LiveActivityController {
 
     static func sync(store: LocalSwiftDataStore) async {
         let now = store.clock.now
-        let profile = store.fetch(UserProfile.self).first { $0.syncStatus != .pendingDelete }
+        let profile = store.fetchProfile()
         let isAway = profile?.currentMode == .away
         let current = profile.map { store.todaySnapshot(at: now, profile: $0).current } ?? nil
         let running = ActivityKit.Activity<NowActivityAttributes>.activities.filter { $0.activityState == .active || $0.activityState == .stale }
@@ -62,7 +62,7 @@ enum LiveActivityController {
         let decision = LiveActivityDecision.decide(
             current: current,
             isAway: isAway || !ActivityAuthorizationInfo().areActivitiesEnabled,
-            isPaused: store.currentStatus()?.kind == .onBreak,
+            isPaused: store.currentStatus().map { $0.kind == .onBreak && $0.timeBlockID == current?.timeBlockID } ?? false,
             existing: activity.map { ($0.attributes.blockID, $0.content.state) },
             lastStartedBlockID: UserDefaults.standard.string(forKey: startedBlockIDKey).flatMap(UUID.init(uuidString:)),
             now: now

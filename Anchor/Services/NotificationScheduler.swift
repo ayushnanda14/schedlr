@@ -187,9 +187,12 @@ enum NotificationScheduler {
             )
         }
         // Whether or not reminders are allowed: the widgets read this file (PLAN-018 step 11).
-        WidgetSnapshotWriter.write(store: statusStore, to: widgetSnapshotURL)
+        // Not in UI-test runs, which must not touch the app group.
+        if !LaunchMode.isUITesting {
+            WidgetSnapshotWriter.write(store: statusStore, to: widgetSnapshotURL)
+        }
         // Not in the unit-test host, where tests call `refresh` directly (PLAN-018 step 13).
-        if automaticRefreshEnabled {
+        if automaticRefreshEnabled, !LaunchMode.isUITesting {
             await LiveActivityController.sync(store: statusStore)
         }
     }

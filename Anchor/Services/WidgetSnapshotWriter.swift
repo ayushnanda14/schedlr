@@ -13,7 +13,7 @@ enum WidgetSnapshotWriter {
                 let progress = store.weekProgress(for: goal, now: now)
                 return WidgetSnapshot.Goal(title: goal.title, done: progress.completedSessions, target: progress.target.sessions)
             }
-        let profile = store.fetch(UserProfile.self).first { $0.syncStatus != .pendingDelete }
+        let profile = store.fetchProfile()
         // Away hides Today's schedule, the status line with it.
         guard let profile, profile.currentMode != .away else {
             return WidgetSnapshot(generatedAt: now, isAway: profile != nil, goals: goals)
@@ -38,7 +38,10 @@ enum WidgetSnapshotWriter {
         // Nil: no app group here (or the unit-test host); nothing to write.
         guard let url else { return }
         let snapshot = snapshot(store: store)
-        if let existing = WidgetSnapshot.read(from: url), existing.hasSameContent(as: snapshot) { return }
+        // Widgets judge freshness by generatedAt, so a file from an earlier day is rewritten even if unchanged.
+        if let existing = WidgetSnapshot.read(from: url),
+           existing.isCurrent(at: snapshot.generatedAt, calendar: store.clock.calendar),
+           existing.hasSameContent(as: snapshot) { return }
         do {
             try snapshot.write(to: url)
             reload()
