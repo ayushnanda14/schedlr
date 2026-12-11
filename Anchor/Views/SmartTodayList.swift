@@ -56,10 +56,13 @@ struct SmartTodayList: View {
 
     private func rows(_ items: [DailyChecklistItem]) -> some View {
         ForEach(items, id: \.persistentModelID) { item in
+            let workoutAtHome = item.isWorkoutItem && profile.trainingPlace == .home
             AnchorCheckRow(
-                title: item.title,
+                title: item.displayTitle(trainingPlace: profile.trainingPlace),
+                detail: workoutAtHome ? "Ticked when you log a workout" : nil,
                 trailing: item.streakCount > 0 ? (item.streakCount == 1 ? "1 day" : "\(item.streakCount) days") : nil,
-                isDone: item.isCompletedToday()
+                isDone: item.isCompletedToday(),
+                detailIsAttention: false
             ) {
                 onToggleItem(item)
             }

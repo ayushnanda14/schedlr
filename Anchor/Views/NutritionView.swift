@@ -14,7 +14,8 @@ struct NutritionView: View {
 
     private var profile: UserProfile? { profiles.first }
     private var proteinItem: DailyChecklistItem? {
-        checklistItems.first { $0.title == "Hit protein target" }
+        // Turned off in Settings → Checklist: no row, so no new completions (PLAN-019).
+        checklistItems.first { $0.title == "Hit protein target" && $0.isActive }
     }
 
     var body: some View {

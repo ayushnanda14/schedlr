@@ -530,6 +530,35 @@ final class AnchorUITests: XCTestCase {
         XCTAssertEqual(workout.label, "Home workout · Upper A")
     }
 
+    // MARK: - Checklist you control (PLAN-019)
+
+    func testTurningOffAMSkincareRemovesItFromToday() {
+        // The glance breakdown lists all of today's items, whatever the time of day.
+        let glance = app.descendants(matching: .any)["today.glance"]
+        XCTAssertTrue(glance.waitForExistence(timeout: 10))
+        glance.tap()
+        XCTAssertTrue(app.staticTexts["AM skincare"].waitForExistence(timeout: 5), "On by default")
+        app.buttons["Done"].tap()
+
+        app.tabBars.buttons["Settings"].tap()
+        XCTAssertTrue(app.navigationBars["Settings"].waitForExistence(timeout: 5))
+        let link = app.buttons["settings.checklist"]
+        for _ in 0..<6 where !(link.exists && link.isHittable) { app.swipeUp() }
+        link.tap()
+        let toggle = app.switches["checklist.toggle.AM skincare"]
+        XCTAssertTrue(toggle.waitForExistence(timeout: 5))
+        // The switch sits at the right edge; a centre tap could land beside it.
+        toggle.coordinate(withNormalizedOffset: CGVector(dx: 0.7, dy: 0.5)).tap()
+        XCTAssertEqual(toggle.value as? String, "0")
+
+        app.tabBars.buttons["Today"].tap()
+        XCTAssertTrue(glance.waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["AM skincare"].exists, "Gone from the checklist rows")
+        glance.tap()
+        XCTAssertTrue(app.staticTexts["Hit protein target"].waitForExistence(timeout: 5))
+        XCTAssertFalse(app.staticTexts["AM skincare"].exists, "Gone from today's checklist")
+    }
+
     // MARK: - Walks (PLAN-016)
 
     func testTodayShowsTheWalkRowAndDoneMarksItDone() {

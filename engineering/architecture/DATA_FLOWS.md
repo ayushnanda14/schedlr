@@ -27,9 +27,15 @@ Each flow below lists the trigger, who owns the state, the operation, what is re
 4. **Streak rule.** `StreakMath.consecutiveStreak` counts the length of the most recent run of consecutive days.
    - A missed day leaves the last run's count showing.
    - The next completion after a gap starts a new run at 1.
+5. **Which items count (PLAN-019).** Today's rows, the glance figures and its best streak use `DailyChecklistItem.today(_:mode:)`: not soft-deleted, `isActive`, and in the current mode. `fetchChecklistItems(mode:)` uses the same filter.
+   - Settings → Checklist (`ChecklistSettingsView`) writes through the store: `setChecklistItem(_:active:)`, `renameChecklistItem(_:to:)` (blank names ignored), `addChecklistItem(title:)` (category `.custom`, Normal and Living alone) and `deleteChecklistItem(_:)` (soft delete, `.custom` only).
+   - Turning an item off or deleting it never touches its `ChecklistCompletionEvent`s. Its streak is stored, so turning it back on shows it again. History (`fetchHistory`) lists completions of off and deleted items too.
+6. **Workout at home (PLAN-019).** The workout item is `isWorkoutItem`: category `.gym` and a title without "Pre-workout" or "Post-workout", so it survives a rename (`TodayGrouping` uses the same check). At home it shows "Ticked when you log a workout", and reads "Workout" only while its title is still "Gym session" (`displayTitle(trainingPlace:)`, display only; Settings notes "Shows as Workout at home").
+   - Turned-off items take no new completions: SkincareView and NutritionView skip them.
+   - `logSet` on a session dated today ticks it through `logChecklistCompletion`, unless it already has an event today, live or soft-deleted. So unticking it after a logged workout holds for the day. At the gym nothing is ticked.
 - **Clock.** The write path uses the injected `clock`. `StreakMath` defaults to `Calendar.current`.
 - **Discrepancy (V).** `DailyChecklistItem.toggleCompletion`, `completeToday` and `undoTodayCompletion` is an older streak implementation inside the model. It has different gap semantics ("streak unchanged") and calls `Date()` directly. It has **no callers**, and `streakIncrementedOn` is only used there. See TD-006.
-- **Tests:** `CompletionUndoTests`, `RoutineHistoryTests` (partial). There is no direct `StreakMath` test.
+- **Tests:** `CompletionUndoTests`, `StreakMathTests`, `RoutineHistoryTests` (partial), `ChecklistSettingsTests` (PLAN-019), UI `testTurningOffAMSkincareRemovesItFromToday`.
 
 ## 3. Periodic tasks (living alone) (V)
 

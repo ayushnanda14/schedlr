@@ -71,6 +71,8 @@ enum TaskCategory: String, Codable, CaseIterable {
     case nutrition
     case posture
     case sleep
+    /// An item you added in Settings → Checklist (PLAN-019). Older builds read it as `.gym`.
+    case custom
 }
 
 enum SkincareActive: String, CaseIterable, Identifiable {
