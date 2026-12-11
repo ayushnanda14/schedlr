@@ -55,6 +55,7 @@ extension TodayView {
 
     func refreshProposal() {
         refreshGoalOffer()
+        refreshDayPlan()
         guard let profile, profile.currentMode != .away else {
             activeProposal = nil
             return

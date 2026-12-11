@@ -283,9 +283,16 @@ struct AnchorTimeBlockRow<Trailing: View>: View {
                     titleStack
                 }
             } else {
-                timeText
-                    .frame(minWidth: 48, alignment: .leading)
-                    .padding(.top, 3)
+                // As wide as the widest time, so "9:00 AM" and "10:00 AM" rows keep one rail.
+                ZStack(alignment: .leading) {
+                    Text(widestShortTime)
+                        .font(AnchorFont.footnote.monospacedDigit())
+                        .hidden()
+                        .accessibilityHidden(true)
+                    timeText
+                }
+                .frame(minWidth: 48, alignment: .leading)
+                .padding(.top, 3)
                 Rectangle()
                     .fill(rail)
                     .frame(width: state == .current ? 2 : 1)
@@ -332,6 +339,10 @@ struct AnchorTimeBlockRow<Trailing: View>: View {
         }
     }
 }
+
+/// The widest clock time in the phone's 12/24-hour setting ("10:58 PM" or "22:58").
+private let widestShortTime = (Calendar.current.date(bySettingHour: 22, minute: 58, second: 0, of: .now) ?? .now)
+    .formatted(date: .omitted, time: .shortened)
 
 extension AnchorTimeBlockRow where Trailing == EmptyView {
     init(time: String, title: String, detail: String? = nil, state: AnchorTimeState) {
