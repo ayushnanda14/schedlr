@@ -14,8 +14,55 @@ final class LocalSwiftDataStore: DataStore {
     }
 
     func fetchChecklistItems(mode: AppMode) -> [DailyChecklistItem] {
-        let items = (try? context.fetch(FetchDescriptor<DailyChecklistItem>())) ?? []
-        return items.filter { !$0.isDeleted && $0.applicableModes.contains(mode) }
+        DailyChecklistItem.today((try? context.fetch(FetchDescriptor<DailyChecklistItem>())) ?? [], mode: mode)
+    }
+
+    // MARK: - Checklist settings (PLAN-019)
+
+    /// Adds your own item, in Normal and Living alone like most seeded items. Nil for a blank name.
+    @discardableResult
+    func addChecklistItem(title: String) -> DailyChecklistItem? {
+        let trimmed = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return nil }
+        let item = DailyChecklistItem(title: trimmed, category: .custom, applicableModes: [.normal, .livingAlone])
+        context.insert(item)
+        save()
+        return item
+    }
+
+    /// A blank or unchanged name is ignored.
+    func renameChecklistItem(_ item: DailyChecklistItem, to title: String) {
+        let trimmed = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty, trimmed != item.title else { return }
+        item.title = trimmed
+        persist(item)
+    }
+
+    func setChecklistItem(_ item: DailyChecklistItem, active: Bool) {
+        item.isActive = active
+        persist(item)
+    }
+
+    /// Soft-deletes your own item; seeded items can only be turned off. Completions are kept.
+    @discardableResult
+    func deleteChecklistItem(_ item: DailyChecklistItem) -> Bool {
+        guard item.category == .custom else { return false }
+        item.markDeleted(at: clock.now)
+        save()
+        return true
+    }
+
+    /// At home, a set logged in today's session ticks the workout item, unless you already
+    /// ticked or unticked it today (an unticked completion stays as a soft-deleted event).
+    private func tickWorkoutItemIfHome(session: WorkoutSession) {
+        guard clock.calendar.isDate(session.date, inSameDayAs: clock.now),
+              let profile = fetch(UserProfile.self).first(where: { !$0.isDeleted }),
+              profile.trainingPlace == .home,
+              let item = DailyChecklistItem.today(fetch(DailyChecklistItem.self), mode: profile.currentMode)
+                .first(where: \.isSeededWorkout),
+              !checklistEvents(itemID: item.id).contains(where: { clock.calendar.isDate($0.completedAt, inSameDayAs: clock.now) })
+        else { return }
+        logChecklistCompletion(itemID: item.id, mode: profile.currentMode)
     }
 
     func logChecklistCompletion(itemID: UUID, mode: AppMode) {
@@ -217,6 +264,7 @@ final class LocalSwiftDataStore: DataStore {
         }
         session.markDirty()
         save()
+        tickWorkoutItemIfHome(session: session)
         // A logged set means today's gym reminder is no longer needed.
         NotificationScheduler.refreshSoon(context: context)
     }
@@ -263,7 +311,8 @@ final class LocalSwiftDataStore: DataStore {
         let composer = HistoryComposer()
         var facts: [HistoryEntry] = []
 
-        let items = fetch(DailyChecklistItem.self).filter { !$0.isDeleted }
+        // Deleted and turned-off items keep their history (PLAN-019).
+        let items = fetch(DailyChecklistItem.self)
         let itemByID = Dictionary(items.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
         for event in fetch(ChecklistCompletionEvent.self).filter({ $0.syncStatus != .pendingDelete }) {
             guard let item = itemByID[event.checklistItemID] else { continue }

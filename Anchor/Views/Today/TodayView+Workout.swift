@@ -66,7 +66,7 @@ extension TodayView {
         store.toggleChecklistItem(itemID: item.id, mode: mode)
         captureNotice = nil
         if completing {
-            undoCoordinator.register(UndoToken(message: "Marked \(item.title) done", kind: .checklist(item.id)))
+            undoCoordinator.register(UndoToken(message: "Marked \(item.displayTitle(trainingPlace: trainingPlace)) done", kind: .checklist(item.id)))
         } else {
             undoCoordinator.clear()
             captureNotice = "Undone"

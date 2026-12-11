@@ -18,6 +18,8 @@ struct SettingsView: View {
         sort: \PeriodicTask.title
     ) private var periodicTasks: [PeriodicTask]
 
+    @Query(filter: #Predicate<DailyChecklistItem> { $0.isDeleted == false }) private var checklistItems: [DailyChecklistItem]
+
     private var profile: UserProfile? { profiles.first }
     private var prefs: NotificationPreferences? { preferences.first }
 
@@ -32,6 +34,7 @@ struct SettingsView: View {
                 }
 
                 sleepSection
+                checklistSection
                 gymScheduleSection
                 cadenceSection
                 notificationsSection
@@ -137,6 +140,22 @@ struct SettingsView: View {
                     }
                 }
             }
+        }
+    }
+
+    private var checklistSection: some View {
+        AnchorFormSection("Checklist") {
+            NavigationLink {
+                ChecklistSettingsView()
+            } label: {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("Checklist items")
+                    Text("\(checklistItems.filter(\.isActive).count) of \(checklistItems.count) on")
+                        .font(AnchorFont.footnote)
+                        .foregroundStyle(AnchorColor.textSecondary)
+                }
+            }
+            .accessibilityIdentifier("settings.checklist")
         }
     }
 

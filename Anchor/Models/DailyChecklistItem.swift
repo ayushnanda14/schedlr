@@ -52,3 +52,21 @@ final class DailyChecklistItem {
 }
 
 extension DailyChecklistItem: SyncableRecord {}
+
+// MARK: - The checklist you control (PLAN-019)
+
+extension DailyChecklistItem {
+    /// The seeded gym item. Found by its seeded title, so a renamed one is an ordinary item.
+    var isSeededWorkout: Bool { category == .gym && title == "Gym session" }
+
+    /// At home the gym item reads "Workout"; the stored title is unchanged.
+    func displayTitle(trainingPlace: TrainingPlace) -> String {
+        isSeededWorkout && trainingPlace == .home ? "Workout" : title
+    }
+
+    /// Today's checklist: switched on, not deleted, and in the current mode. `isSoftDeleted`, not
+    /// `isDeleted`, because a Swift read of `isDeleted` misses a soft delete (TD-019).
+    static func today(_ items: [DailyChecklistItem], mode: AppMode) -> [DailyChecklistItem] {
+        items.filter { !$0.isSoftDeleted && $0.isActive && $0.applicableModes.contains(mode) }
+    }
+}

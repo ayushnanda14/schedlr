@@ -114,7 +114,7 @@ struct TodayView: View {
                             }
                             SmartTodayList(
                                 profile: profile,
-                                items: checklistItems.filter { $0.applicableModes.contains(profile.currentMode) },
+                                items: DailyChecklistItem.today(checklistItems, mode: profile.currentMode),
                                 dueTasks: dueTasks,
                                 now: timeline.date,
                                 onToggleItem: { item in
