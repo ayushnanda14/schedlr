@@ -38,10 +38,11 @@ struct WorkoutLogForm: View {
     @Environment(LocalSwiftDataStore.self) private var store
     @Environment(UndoCoordinator.self) private var undoCoordinator
     @State private var remembered: [LoggedExercise] = []
+    @State private var known = HomeExerciseNames()
     @State private var ticked: Set<String> = []
     @State private var typed = ""
 
-    private var lines: [ParsedLine] { WorkoutTextParser.parse(typed) }
+    private var lines: [ParsedLine] { WorkoutTextParser.parse(typed, known: known) }
 
     private var chosen: [LoggedExercise] {
         let typedEntries = lines.compactMap { line -> LoggedExercise? in
@@ -52,7 +53,7 @@ struct WorkoutLogForm: View {
     }
 
     private var canSave: Bool {
-        !chosen.isEmpty && !lines.contains { if case .unreadable = $0 { return true } else { return false } }
+        !chosen.isEmpty && !lines.contains { if case .entry = $0 { return false } else { return true } }
     }
 
     var body: some View {
@@ -92,7 +93,9 @@ struct WorkoutLogForm: View {
                 .disabled(!canSave)
                 .accessibilityIdentifier("workoutLog.save")
         }
-        .onAppear { remembered = store.rememberedHomeExercises() }
+        .onAppear(perform: reload)
+        // An Undo of a log changes what was last logged.
+        .onChange(of: undoCoordinator.token) { _, _ in reload() }
     }
 
     private func previewLine(_ line: ParsedLine) -> some View {
@@ -101,6 +104,8 @@ struct WorkoutLogForm: View {
         switch line {
         case .entry(let entry): (readable, text) = (true, entry.summary)
         case .unreadable(let raw): (readable, text) = (false, WorkoutTextParser.unreadableMessage(raw))
+        case .wrongUnit(let raw, let name, let inSeconds):
+            (readable, text) = (false, WorkoutTextParser.wrongUnitMessage(raw, name: name, inSeconds: inSeconds))
         }
         return HStack(alignment: .firstTextBaseline, spacing: AnchorSpacing.sm) {
             Image(systemName: readable ? "checkmark" : "questionmark")
@@ -124,8 +129,14 @@ struct WorkoutLogForm: View {
         Haptics.light()
         typed = ""
         ticked = []
-        remembered = store.rememberedHomeExercises()
+        reload()
         onSaved()
+    }
+
+    private func reload() {
+        remembered = store.rememberedHomeExercises()
+        known = store.homeExerciseNames()
+        ticked.formIntersection(remembered.map(\.name))
     }
 }
 

@@ -51,11 +51,15 @@ Anchor sounds like someone who lives with you and is on your side: warm, direct,
 | Workout log, a remembered exercise (PLAN-019) | — | Squats · 3 × 12 *(VoiceOver: "Squats, 3 sets of 12, same as last time")* |
 | Workout log, as you type (PLAN-019) | — | Squats · 3 sets × 12 reps |
 | Workout log, not understood (PLAN-019) | — | Couldn't read “some cardio” — try “20 min cardio” or “3 sets of 12 squats” |
+| Workout log, a name already logged in the other unit (PLAN-019) | — | Couldn't read “squats 20 min” — “Squats” is logged in reps. *(or "in seconds.")* |
+| Workout log, a gym exercise's name typed at home (PLAN-019) | — | Saved as "Squat at home" |
 | Undo banner, workout log (PLAN-019) | — | Logged Squats, Plank |
 | Morning briefing, workout at home (PLAN-019) | Home workout · Upper A (short: Home: Upper A) | Home workout · Today is a workout day. |
 | Empty-plan error | No free time today or tomorrow for the rest of Review. | No room left today or tomorrow for the rest of Review. |
 
 Wording only: no proposed line needs data Anchor doesn't already have at that point.
+
+Typed workout names are letters, spaces, hyphens and apostrophes only: a name with a digit or "/" (e.g. "90/90 stretch") is not read (PLAN-019 task 6, accepted).
 
 ## Not changing
 

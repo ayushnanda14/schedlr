@@ -128,7 +128,68 @@ final class HomeWorkoutLogTests: XCTestCase {
         XCTAssertEqual(store.rememberedHomeExercises(), [])
     }
 
+    /// Fix 1: Undo of a log isn't your untick, so logging again re-ticks Workout; your own untick
+    /// still holds for the day.
+    func testUndoThenLogAgainTicksWorkoutAgainButAManualUntickHolds() throws {
+        insertProfile(place: .home)
+        let item = DailyChecklistItem(title: "Gym session", category: .gym, applicableModes: [.normal])
+        context.insert(item)
+        try context.save()
+        let squats = ParsedEntry(name: "Squats", sets: 1, reps: 12, isTimed: false).logged
+
+        store.undoHomeWorkout(store.logHomeWorkout([squats]))
+        XCTAssertFalse(item.isCompletedToday(now: date(day: 10), calendar: calendar))
+        store.logHomeWorkout([squats])
+        XCTAssertTrue(item.isCompletedToday(now: date(day: 10), calendar: calendar), "Re-ticked after Undo")
+
+        store.toggleChecklistItem(itemID: item.id, mode: .normal)
+        store.logHomeWorkout([squats])
+        XCTAssertFalse(item.isCompletedToday(now: date(day: 10), calendar: calendar), "Your untick wins for today")
+    }
+
     // MARK: - History and the gym
+
+    /// Fix 1: "plank" and "squat" are gym names; at home they become "… at home" and the gym's
+    /// last sets and prefill don't see them.
+    func testGymNamesTypedAtHomeKeepTheGymHistoryApart() throws {
+        try SeedData.seedIfNeeded(context: context)
+        let gym = try context.fetch(FetchDescriptor<Exercise>()).filter { $0.place == .gym }
+        let plankName = try XCTUnwrap(gym.first { $0.name.lowercased() == "plank" }?.name)
+        let squatName = try XCTUnwrap(gym.first { $0.name.lowercased() == "squat" }?.name)
+        let gymSession = WorkoutSession(date: date(day: 9), splitDay: .lowerA)
+        context.insert(gymSession)
+        context.insert(SetLog(exerciseName: squatName, weightKg: 80, reps: 10, setNumber: 1, session: gymSession))
+        try context.save()
+
+        store.logHomeWorkout([
+            ParsedEntry(name: "Plank", sets: 2, reps: 45, isTimed: true).logged,
+            ParsedEntry(name: "Squat", sets: 3, reps: 20, isTimed: false).logged,
+        ])
+        store.logHomeWorkout([ParsedEntry(name: "SQUAT", sets: 1, reps: 15, isTimed: false).logged])
+
+        XCTAssertEqual(Set(try homeExercises().map(\.name)), ["Plank at home", "Squat at home"], "Repeats reuse the row")
+        let sessions = try context.fetch(FetchDescriptor<WorkoutSession>())
+        let lastSquat = WorkoutProgression.lastSets(for: squatName, in: sessions, now: date(day: 11), calendar: calendar)
+        XCTAssertEqual(lastSquat.map(\.weightKg), [80], "The gym's prefill still comes from the gym")
+        XCTAssertEqual(WorkoutProgression.lastSets(for: plankName, in: sessions, now: date(day: 11), calendar: calendar), [])
+        XCTAssertEqual(try liveSets().filter { $0.exerciseName == "Squat at home" }.count, 4)
+    }
+
+    /// Fix 1: home sets never join a session with weighted (gym) sets.
+    func testHomeSetsStayOutOfATodaysGymSession() throws {
+        let gymSession = WorkoutSession(date: date(day: 10), splitDay: .upperA)
+        context.insert(gymSession)
+        context.insert(SetLog(exerciseName: "Bench Press", weightKg: 60, reps: 8, setNumber: 1, session: gymSession))
+        try context.save()
+
+        store.logHomeWorkout([ParsedEntry(name: "Squats", sets: 1, reps: 12, isTimed: false).logged])
+        store.logHomeWorkout([ParsedEntry(name: "Squats", sets: 1, reps: 12, isTimed: false).logged])
+
+        let squats = try liveSets().filter { $0.exerciseName == "Squats" }
+        XCTAssertEqual(squats.count, 2)
+        XCTAssertTrue(squats.allSatisfy { $0.session?.id != gymSession.id && $0.session?.splitDay == .rest })
+        XCTAssertEqual(Set(squats.compactMap { $0.session?.id }).count, 1, "Both into the same home session")
+    }
 
     func testHistoryShowsRepsOrSecondsAtHomeAndKgAtTheGym() throws {
         func line(_ name: String, _ weight: Double, _ reps: Int, timed: Bool = false) -> String {

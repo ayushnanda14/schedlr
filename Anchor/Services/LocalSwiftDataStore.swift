@@ -291,10 +291,23 @@ final class LocalSwiftDataStore: DataStore {
         Set(fetch(Exercise.self).filter { !$0.isDeleted && $0.isTimedHold }.map(\.name))
     }
 
-    /// Saves a home workout into today's session (any split; a new one is `.rest`, since home has
-    /// no program). Sets weigh 0 and follow any already logged today. A name not yet known, in any
-    /// case, becomes a home exercise so it is offered next time; it sits on `.rest`, outside every
-    /// split's list.
+    /// Gym names and home exercises, for saving and for checking a typed name's unit.
+    func homeExerciseNames() -> HomeExerciseNames {
+        let live = fetch(Exercise.self).filter { !$0.isDeleted }
+        return HomeExerciseNames(
+            gymNames: Set(live.filter { $0.place == .gym }.map { $0.name.lowercased() }),
+            home: Dictionary(
+                live.filter { $0.place == .home }.map { ($0.name.lowercased(), .init(name: $0.name, isTimed: $0.isTimedHold)) },
+                uniquingKeysWith: { first, _ in first }
+            )
+        )
+    }
+
+    /// Saves a home workout into today's session without weighted sets (any split; a new one is
+    /// `.rest`, since home has no program), so a gym session of the same day stays the gym's.
+    /// Sets weigh 0 and follow any already logged today. Names go through
+    /// `HomeExerciseNames.savedName` (a gym name becomes "<name> at home"); a new one becomes a
+    /// home exercise so it is offered next time; it sits on `.rest`, outside every split's list.
     @discardableResult
     func logHomeWorkout(_ exercises: [LoggedExercise]) -> HomeWorkoutSave {
         let now = clock.now
@@ -303,30 +316,28 @@ final class LocalSwiftDataStore: DataStore {
         }
         let wasTicked = workoutItem?.isCompletedToday(now: now, calendar: clock.calendar) ?? false
         var createdSessionID: UUID?
-        let session = fetch(WorkoutSession.self).first {
-            !$0.isDeleted && clock.calendar.isDate($0.date, inSameDayAs: now)
+        let session = fetch(WorkoutSession.self).first { session in
+            !session.isDeleted && clock.calendar.isDate(session.date, inSameDayAs: now)
+                && !session.setLogs.contains { !$0.isDeleted && $0.weightKg > 0 }
         } ?? {
             let session = WorkoutSession(date: now, splitDay: .rest)
             context.insert(session)
             createdSessionID = session.id
             return session
         }()
-        var homes = fetch(Exercise.self).filter { !$0.isDeleted && $0.place == .home }
+        var names = homeExerciseNames()
         var setIDs: [UUID] = []
         for logged in exercises where !logged.reps.isEmpty {
-            let name: String
-            if let known = homes.first(where: { $0.name.caseInsensitiveCompare(logged.name) == .orderedSame }) {
-                name = known.name
-            } else {
+            let name = names.savedName(for: logged.name)
+            if names.home[name.lowercased()] == nil {
                 let top = logged.reps.max() ?? 0
                 let exercise = Exercise(
-                    name: logged.name, splitDay: .rest, targetSetCount: logged.reps.count,
-                    repRangeLow: top, repRangeHigh: logged.isTimed ? 0 : top, orderIndex: homes.count
+                    name: name, splitDay: .rest, targetSetCount: logged.reps.count,
+                    repRangeLow: top, repRangeHigh: logged.isTimed ? 0 : top, orderIndex: names.home.count
                 )
                 exercise.place = .home
                 context.insert(exercise)
-                homes.append(exercise)
-                name = logged.name
+                names.home[name.lowercased()] = .init(name: name, isTimed: logged.isTimed)
             }
             let after = session.setLogs.filter { !$0.isDeleted && $0.exerciseName == name }.map(\.setNumber).max() ?? 0
             for (offset, reps) in logged.reps.enumerated() {
@@ -341,11 +352,21 @@ final class LocalSwiftDataStore: DataStore {
         tickWorkoutItemIfHome(session: session)
         NotificationScheduler.refreshSoon(context: context)
         let ticked = !wasTicked && (workoutItem?.isCompletedToday(now: now, calendar: clock.calendar) ?? false)
-        return HomeWorkoutSave(setIDs: setIDs, createdSessionID: createdSessionID, tickedItemID: ticked ? workoutItem?.id : nil)
+        let tickEvent = ticked ? workoutItem.flatMap { item in
+            checklistEvents(itemID: item.id).first {
+                $0.syncStatus != .pendingDelete && clock.calendar.isDate($0.completedAt, inSameDayAs: now)
+            }
+        } : nil
+        return HomeWorkoutSave(
+            setIDs: setIDs, createdSessionID: createdSessionID,
+            tickedItemID: tickEvent == nil ? nil : workoutItem?.id, tickEventID: tickEvent?.id
+        )
     }
 
     /// Undo for `logHomeWorkout`: its sets go, the Workout tick it made goes, and so does the
     /// session it started. Exercises it created stay; with no sets they aren't offered.
+    /// The tick's event is deleted too, not soft-deleted: a soft-deleted event today reads as your
+    /// own untick and would stop the next log from ticking (fix 1).
     /// The sets and session are deleted, not soft-deleted: they were made seconds ago by the save
     /// being undone, and the workout reads filter `setLogs` on `isDeleted` in Swift, which misses
     /// soft deletes (TD-019), so soft-deleted sets would still count everywhere.
@@ -360,9 +381,14 @@ final class LocalSwiftDataStore: DataStore {
            session.setLogs.isEmpty {
             context.delete(session)
         }
+        if let eventID = saved.tickEventID,
+           let event = fetch(ChecklistCompletionEvent.self).first(where: { $0.id == eventID }) {
+            context.delete(event)
+        }
         save()
-        if let itemID = saved.tickedItemID {
-            undoChecklistCompletion(itemID: itemID)
+        if let itemID = saved.tickedItemID, let item = checklist(id: itemID) {
+            recomputeChecklist(item)
+            save()
         }
         NotificationScheduler.refreshSoon(context: context)
     }
