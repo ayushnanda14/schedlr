@@ -47,6 +47,7 @@ struct TodayView: View {
     @State private var showNotificationSettings = false
     @State var notificationStatus: NotificationStatus?
     @State var showEvidenceDetail = false
+    @State private var pendingEvidenceEdit: RoutineSuggestion?
     @State var showGlanceDetail = false
     @State var showStatusSheet = false
     @State var statusItem: TodayTimelineItem?
@@ -146,8 +147,16 @@ struct TodayView: View {
             .scrollDismissesKeyboard(.interactively)
             .anchorScreen()
             .toolbar(.hidden, for: .navigationBar)
-            .navigationDestination(isPresented: $showNotificationSettings) {
-                NotificationSettingsView()
+            // A sheet, not a push: pushed onto Today's hidden-bar stack it re-rendered forever.
+            .sheet(isPresented: $showNotificationSettings) {
+                NavigationStack {
+                    NotificationSettingsView()
+                        .toolbar {
+                            ToolbarItem(placement: .confirmationAction) {
+                                Button("Done") { showNotificationSettings = false }
+                            }
+                        }
+                }
             }
             .sheet(isPresented: Bindable(capture).showCapture) {
                 QuickCaptureSheet(store: store) { confirmation in
@@ -213,7 +222,8 @@ struct TodayView: View {
             .anchorDetailSheet(isPresented: $showGlanceDetail, title: "Checklist") {
                 if let profile { glanceDetail(profile: profile) }
             }
-            .anchorDetailSheet(isPresented: $showEvidenceDetail, title: "Suggestion") {
+            // Edit opens its screen only once this sheet is gone: pushing while it closes hung the app.
+            .anchorDetailSheet(isPresented: $showEvidenceDetail, title: "Suggestion", onDismiss: openPendingEvidenceEdit) {
                 if let evidenceSuggestion {
                     EvidenceSuggestionDetail(
                         suggestion: evidenceSuggestion,
@@ -222,13 +232,8 @@ struct TodayView: View {
                             acceptSuggestion(evidenceSuggestion)
                         },
                         onEdit: {
+                            pendingEvidenceEdit = evidenceSuggestion
                             showEvidenceDetail = false
-                            // Reminder types are edited where they live (PLAN-008).
-                            if case .reminderKind = evidenceSuggestion.subject {
-                                showNotificationSettings = true
-                            } else {
-                                editingSuggestion = evidenceSuggestion
-                            }
                         },
                         onDismiss: {
                             showEvidenceDetail = false
@@ -270,6 +275,17 @@ struct TodayView: View {
                     loadSteps()
                 }
             }
+        }
+    }
+
+    private func openPendingEvidenceEdit() {
+        guard let suggestion = pendingEvidenceEdit else { return }
+        pendingEvidenceEdit = nil
+        // Reminder types are edited where they live (PLAN-008).
+        if case .reminderKind = suggestion.subject {
+            showNotificationSettings = true
+        } else {
+            editingSuggestion = suggestion
         }
     }
 }
