@@ -1,8 +1,8 @@
 # PLAN-019: A proposed day, lighter tracking, late bedtimes, bigger widget
 
-- **Status:** Draft, awaiting approval
+- **Status:** Approved 2026-12-11; in progress
 - **Created:** 2026-12-11
-- **Approved:** _(empty until you approve)_
+- **Approved:** 2026-12-11, "Approve as recommended" (P19-A to P19-H)
 - **Related:** Roadmap 2 (phase C "bending timetable" overlaps step 7), PLAN-016 (home training), PLAN-018 (widgets), PLAN-012 (sleep question), ADR-001 (schema V8), ADR-002 (widget reads only the snapshot)
 
 ## Goal
@@ -94,14 +94,14 @@ Your answers (2026-12-11):
 
 | Decision | ADR | Status |
 |---|---|---|
-| P19-A Bedtime from wind-down to noon counts as last night when that night has none; reminders wait while you're in bed | — | Awaiting approval |
-| P19-B Large Now widget; the snapshot gains an optional `later` list (old snapshots still read) | ADR-002 unchanged | Awaiting approval |
-| P19-C Checklist on/off, rename and add, in Settings; the gym item reads "Workout" at home and ticks on a logged workout | — | Awaiting approval |
-| P19-D Home logging by free text plus remembered toggles; the home program is retired; workout-time nudge "Log today's workout" | — | Awaiting approval |
-| P19-E Gym plan from a JSON file you pick: deferred until you join a gym (its own plan) | — | Awaiting approval |
-| P19-F "My usual day" with defaults Mon–Fri 10:00–19:00, lunch 13:30, dinner 20:30 (all editable); a daily proposal you accept; accepted blocks use existing reminders | — | Awaiting approval |
-| P19-G Schema V8: `DailyChecklistItem.isActive`, the new `UsualDay` | ADR-001 amendment | Awaiting approval |
-| P19-H Gallery first (large widget, checklist settings, workout log, usual day, proposal card) for your OK before UI is built | — | Awaiting approval |
+| P19-A Bedtime from wind-down to noon counts as last night when that night has none; reminders wait while you're in bed | — | Approved 2026-12-11 |
+| P19-B Large Now widget; the snapshot gains an optional `later` list (old snapshots still read) | ADR-002 unchanged | Approved 2026-12-11 |
+| P19-C Checklist on/off, rename and add, in Settings; the gym item reads "Workout" at home and ticks on a logged workout | — | Approved 2026-12-11 |
+| P19-D Home logging by free text plus remembered toggles; the home program is retired; workout-time nudge "Log today's workout" | — | Approved 2026-12-11 |
+| P19-E Gym plan from a JSON file you pick: deferred until you join a gym (its own plan) | — | Approved 2026-12-11 |
+| P19-F "My usual day" with defaults Mon–Fri 10:00–19:00, lunch 13:30, dinner 20:30 (all editable); a daily proposal you accept; accepted blocks use existing reminders | — | Approved 2026-12-11 |
+| P19-G Schema V8: `DailyChecklistItem.isActive`, the new `UsualDay` | ADR-001 amendment | Approved 2026-12-11 |
+| P19-H Gallery first (large widget, checklist settings, workout log, usual day, proposal card) for your OK before UI is built | — | Approved 2026-12-11 |
 
 ## Implementation steps
 
