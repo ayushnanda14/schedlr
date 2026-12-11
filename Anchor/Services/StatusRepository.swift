@@ -255,14 +255,14 @@ extension LocalSwiftDataStore {
         return all.filter { $0.startedAt >= start }.map { ($0, bedNightDay(startedAt: $0.startedAt, usualNights: usualNights)) }
     }
 
-    /// shortcut: a sleep started after the usual wake and before noon ends 10 hours after it began
-    /// if you don't end it; upgrade if real daytime sleeps run longer.
+    /// shortcut: a sleep that counts as last night's (after the usual wake, before noon) ends 10
+    /// hours after it began if you don't end it; upgrade if real daytime sleeps run longer.
     static let daytimeSleepHours = 10
 
     /// While you're in bed after a night up, when that sleep ends on its own: reminders before it
     /// wait (P19-A). Nil otherwise.
     func daytimeSleepEnd() -> Date? {
-        guard let open = currentStatus(), open.kind == .asleep, lateMorningNightDay(open.startedAt) != nil else { return nil }
+        guard let open = currentStatus(), open.kind == .asleep, countsAsLastNight(open.startedAt) else { return nil }
         return open.startedAt.addingTimeInterval(TimeInterval(Self.daytimeSleepHours * 3600))
     }
 
@@ -337,7 +337,7 @@ extension LocalSwiftDataStore {
     /// doesn't log going to bed.
     func isBedtime(_ date: Date) -> Bool {
         let night = usualNight(containing: date)
-        return date >= night.windDownStart.addingTimeInterval(-30 * 60) && date < night.wake || countsAsLastNight(date)
+        return date >= night.windDownStart.addingTimeInterval(-30 * 60) && date < night.wake
     }
 
     /// When you went to bed on the night `now` belongs to, if you've said so.
@@ -382,13 +382,12 @@ extension LocalSwiftDataStore {
             .sorted { $0.startedAt < $1.startedAt }
     }
 
-    /// Ends a night's sleep at its usual wake, and one started after a night up (P19-A) after
-    /// `daytimeSleepHours` if that is earlier, once that has passed.
+    /// Ends a night's sleep at its usual wake, and one that counts as last night's after a night
+    /// up (P19-A) after `daytimeSleepHours`, once that has passed.
     private func endSleepAtWakeIfNeeded(_ status: StatusEvent) {
-        let daytimeEnd = lateMorningNightDay(status.startedAt).map { _ in
-            status.startedAt.addingTimeInterval(TimeInterval(Self.daytimeSleepHours * 3600))
-        }
-        let wake = min(daytimeEnd ?? .distantFuture, usualNight(containing: status.startedAt).wake)
+        let wake = countsAsLastNight(status.startedAt)
+            ? status.startedAt.addingTimeInterval(TimeInterval(Self.daytimeSleepHours * 3600))
+            : usualNight(containing: status.startedAt).wake
         guard wake <= clock.now else { return }
         status.endedAt = max(wake, status.startedAt)
         status.updatedAt = clock.now

@@ -216,6 +216,12 @@ struct TodayView: View {
                 SleepQuestionSheet(
                     usualBedtime: usualBedtime,
                     usualWake: store.usualNight(containing: usualBedtime).wake,
+                    // After a night up, still up: going to bed now is last night's (P19-A).
+                    onGoingToBed: store.countsAsLastNight(now) ? {
+                        showSleepQuestion = false
+                        goToBed()
+                        refreshMorning()
+                    } : nil,
                     morning: now,
                     calendar: store.clock.calendar,
                     onAnswer: logSleep

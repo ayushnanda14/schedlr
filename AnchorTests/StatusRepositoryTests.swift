@@ -490,7 +490,7 @@ final class StatusRepositoryTests: XCTestCase {
         let s = store(at: 7, 30)
         XCTAssertTrue(s.isAfterMidnightOfTonight(at: at(7, 30)), "Last night is still the night to go to bed in")
         XCTAssertTrue(s.countsAsLastNight(at(7, 30)))
-        XCTAssertTrue(s.isBedtime(at(7, 30)), "The bedtime reminder's action logs it")
+        XCTAssertFalse(s.isBedtime(at(7, 30)), "A bedtime reminder tapped after the wake only acknowledges")
         XCTAssertFalse(s.countsAsLastNight(at(12, 1)))
         XCTAssertFalse(s.isBedtime(at(12, 1)))
         XCTAssertFalse(s.goToBed().isEmpty)
@@ -520,6 +520,21 @@ final class StatusRepositoryTests: XCTestCase {
         late.endForgottenStatusIfNeeded()
         XCTAssertNil(late.currentStatus())
         XCTAssertEqual(try XCTUnwrap(late.bedtimes(since: today).first).endedAt, at(17, 30))
+    }
+
+    /// With last night already logged, a 07:30 sleep is tonight's, as before this rule: no 10-hour
+    /// end and no reminder hold; it ends at tomorrow's wake.
+    func testASleepAfterALoggedNightIsNotHeldOrEndedAfterTenHours() throws {
+        store(at: 1, 5).logBedtime(at: at(1, 0))
+        store(at: 7, 30).goToBed()
+        XCTAssertNil(store(at: 9, 0).daytimeSleepEnd())
+        let late = store(at: 17, 31)
+        late.endForgottenStatusIfNeeded()
+        XCTAssertEqual(late.currentStatus()?.kind, .asleep)
+        let tomorrow = LocalSwiftDataStore(context: context, clock: FixedAnchorClock(now: at(7, 1).addingTimeInterval(86_400), calendar: Self.calendar))
+        tomorrow.endForgottenStatusIfNeeded()
+        XCTAssertNil(tomorrow.currentStatus())
+        XCTAssertEqual(try XCTUnwrap(tomorrow.bedtimes(since: at(7, 0)).first).endedAt, at(7, 0).addingTimeInterval(86_400))
     }
 
     func testRemindersWaitWhileInBedAfterANightUp() {

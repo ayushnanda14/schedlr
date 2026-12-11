@@ -66,6 +66,8 @@ struct SleepQuestionSheet: View {
     let usualBedtime: Date
     /// That morning's usual wake: a picked time after it is a bedtime after a night up (P19-A).
     let usualWake: Date
+    /// Set after a night up, while you're still up (P19-A): logs going to bed now as last night's.
+    let onGoingToBed: (() -> Void)?
     let morning: Date
     let calendar: Calendar
     /// Returns false when nothing was logged, and the sheet says so.
@@ -75,9 +77,13 @@ struct SleepQuestionSheet: View {
     @State private var rejection: String?
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
-    init(usualBedtime: Date, usualWake: Date, morning: Date, calendar: Calendar, onAnswer: @escaping (Date) -> Bool) {
+    init(
+        usualBedtime: Date, usualWake: Date, onGoingToBed: (() -> Void)? = nil,
+        morning: Date, calendar: Calendar, onAnswer: @escaping (Date) -> Bool
+    ) {
         self.usualBedtime = usualBedtime
         self.usualWake = usualWake
+        self.onGoingToBed = onGoingToBed
         self.morning = morning
         self.calendar = calendar
         self.onAnswer = onAnswer
@@ -87,6 +93,11 @@ struct SleepQuestionSheet: View {
     var body: some View {
         let late = usualBedtime.addingTimeInterval(3600)
         VStack(alignment: .leading, spacing: AnchorSpacing.lg) {
+            if let onGoingToBed {
+                Button("Going to bed now", action: onGoingToBed)
+                    .buttonStyle(AnchorButtonStyle(kind: .secondary, fullWidth: true))
+                    .accessibilityIdentifier("sleepQuestion.goingToBed")
+            }
             Button("On time (\(Self.time(usualBedtime)))") { answer(usualBedtime) }
                 .buttonStyle(AnchorButtonStyle(kind: .secondary, fullWidth: true))
                 .accessibilityIdentifier("sleepQuestion.onTime")
@@ -105,7 +116,7 @@ struct SleepQuestionSheet: View {
                 DatePicker("Another time", selection: $picked, displayedComponents: .hourAndMinute)
                     .labelsHidden()
             }
-            if let date = pickedBedtime, date > usualWake {
+            if let date = pickedBedtime, date > usualWake, date <= morning {
                 Text("Counts as last night's sleep.")
                     .font(AnchorFont.footnote)
                     .foregroundStyle(AnchorColor.textSecondary)

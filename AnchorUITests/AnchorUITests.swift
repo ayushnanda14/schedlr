@@ -355,16 +355,22 @@ final class AnchorUITests: XCTestCase {
         XCTAssertTrue(question.waitForExistence(timeout: 5), "Undo brings the question back")
     }
 
-    /// PLAN-019 P19-A: after a night up, Going to bed logs last night's bedtime. The app runs in a
-    /// time zone where it is 9-something in the morning: after the usual wake, before noon.
+    /// PLAN-019 P19-A: after a night up, the sleep question's Going to bed now logs last night's
+    /// bedtime. The app runs in a time zone where it is 9-something in the morning: after the
+    /// usual wake, before noon.
     func testGoingToBedAfterANightUpLogsLastNight() {
         app.terminate()
+        app.launchArguments = ["-ui-testing", "-ui-testing-morning"]
         app.launchEnvironment["TZ"] = Self.timeZoneWhereItIsNineAM()
         app.launch()
         finishOnboardingIfShown()
 
-        let bed = app.buttons["today.goingToBed"]
-        XCTAssertTrue(bed.waitForExistence(timeout: 10), "Last night still offers Going to bed")
+        let question = app.buttons["today.morning.sleepQuestion"]
+        XCTAssertTrue(question.waitForExistence(timeout: 10))
+        XCTAssertFalse(app.buttons["today.goingToBed"].exists, "No Going to bed row in the morning")
+        question.tap()
+        let bed = app.buttons["sleepQuestion.goingToBed"]
+        XCTAssertTrue(bed.waitForExistence(timeout: 5), "Still up after a night up: the question offers it")
         bed.tap()
         func containing(_ text: String) -> XCUIElement {
             app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", text)).firstMatch

@@ -35,6 +35,7 @@ Anchor sounds like someone who lives with you and is on your side: warm, direct,
 | Undo banner | Moved 30 minutes later. | Moved Review to 14:30 |
 | Now card, nothing planned | Nothing planned right now | Nothing planned right now. *(already right)* |
 | Status | Now: Cleaning | Cleaning since 10:15 |
+| Sleep question, still up after a night up (PLAN-019) | — | Going to bed now |
 | Undo banner, bed after a night up (PLAN-019) | — | Bedtime logged for last night |
 | Today, in bed after a night up | — | In bed at 7:30 |
 | Sleep picker, time after the wake | — | Counts as last night's sleep. |
