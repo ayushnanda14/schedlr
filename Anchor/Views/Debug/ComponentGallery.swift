@@ -16,6 +16,7 @@ struct ComponentGallery: View {
         case copy
         case todayProposed
         case widgets
+        case homeWalks
 
         var id: Int { rawValue }
 
@@ -28,6 +29,7 @@ struct ComponentGallery: View {
             case .copy: return "Copy"
             case .todayProposed: return "Proposed"
             case .widgets: return "Widgets"
+            case .homeWalks: return "Home & walks"
             }
         }
     }
@@ -57,6 +59,7 @@ struct ComponentGallery: View {
                     case .copy: copySection
                     case .todayProposed: todayProposedSection
                     case .widgets: widgetsSection
+                    case .homeWalks: HomeWalksGallery()
                     }
                 }
                 .padding(.horizontal, AnchorSpacing.xl)

@@ -161,6 +161,7 @@
 		ABD152600BF5078FA93B3632 /* AnchorSchemaV6.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5F837BD54FAE1588D9CABD48 /* AnchorSchemaV6.swift */; };
 		AD7F22B9E842EFC291480380 /* NowWidgetViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = 55E5A64728EA59F5C7893BE3 /* NowWidgetViews.swift */; };
 		AE9404E95BC9A84B5F37E415 /* PlannerEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = CD673E32D54A0E913DBFB4F9 /* PlannerEngine.swift */; };
+		B0C853D62A41699747817987 /* HomeWalksGallery.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9EA9E480AB8A1113D159A571 /* HomeWalksGallery.swift */; };
 		B125D50B5182FE3A5BF1DE26 /* HistoryView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 131D3B9A840520E4AB2C8DB1 /* HistoryView.swift */; };
 		B20F086F1D10BCA339B88937 /* TodayTimelineItemTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 99DA2EE9ACA7CD0C33162D2D /* TodayTimelineItemTests.swift */; };
 		B23FEB8F74206470623F6CB7 /* OFL.txt in Resources */ = {isa = PBXBuildFile; fileRef = 43A9CA7098248C87A3C4DE18 /* OFL.txt */; };
@@ -408,6 +409,7 @@
 		9ACEE14C7154DCE4F2C055DC /* NotificationCenterBridge.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NotificationCenterBridge.swift; sourceTree = "<group>"; };
 		9BB6B759CEE4965590616160 /* ShortcutActionsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShortcutActionsTests.swift; sourceTree = "<group>"; };
 		9D020FC067B27AC9E5DF105B /* WorkoutProgression.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WorkoutProgression.swift; sourceTree = "<group>"; };
+		9EA9E480AB8A1113D159A571 /* HomeWalksGallery.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HomeWalksGallery.swift; sourceTree = "<group>"; };
 		9EAEC5EC988D0BBB11EF0146 /* WeightTrend.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WeightTrend.swift; sourceTree = "<group>"; };
 		9EF8968A8EFBE2DABD977C30 /* SettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsView.swift; sourceTree = "<group>"; };
 		A0F6EA145E2FD1640AD9B55B /* TasksView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TasksView.swift; sourceTree = "<group>"; };
@@ -656,6 +658,7 @@
 			isa = PBXGroup;
 			children = (
 				65F73C76E6A16A6363990E53 /* ComponentGallery.swift */,
+				9EA9E480AB8A1113D159A571 /* HomeWalksGallery.swift */,
 			);
 			path = Debug;
 			sourceTree = "<group>";
@@ -1204,6 +1207,7 @@
 				5DE15F1AEE4AB3DE227AC3FB /* HistoryInsightQuery.swift in Sources */,
 				1BB8E310C88B01A4224B6DCB /* HistoryInsights.swift in Sources */,
 				B125D50B5182FE3A5BF1DE26 /* HistoryView.swift in Sources */,
+				B0C853D62A41699747817987 /* HomeWalksGallery.swift in Sources */,
 				E9C0D233E0002112588F10A3 /* InsightsView.swift in Sources */,
 				C0BD146C2303A5A890B5F1D2 /* LaunchMode.swift in Sources */,
 				619614F602E68E27C9CE9D26 /* LiveActivityController.swift in Sources */,
