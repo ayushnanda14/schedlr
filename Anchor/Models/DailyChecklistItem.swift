@@ -11,6 +11,8 @@ final class DailyChecklistItem {
     /// Persisted by an earlier streak implementation; no longer read or written. Kept because removing
     /// it is a schema change (ADR-001). Streaks now come from `StreakMath` over completion events.
     var streakIncrementedOn: Date?
+    /// False turns the item off in checklist settings; its history is kept (PLAN-019, schema V8).
+    var isActive: Bool = true
     var id: UUID = UUID()
     var createdAt: Date = Date()
     var updatedAt: Date = Date()
