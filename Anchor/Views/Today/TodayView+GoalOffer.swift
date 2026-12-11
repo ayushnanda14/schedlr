@@ -49,12 +49,13 @@ extension TodayView {
         refreshGoalOffer()
     }
 
-    private var dismissedGoalIDsToday: Set<UUID> {
+    var dismissedGoalIDsToday: Set<UUID> {
         GoalOfferDismissals.dismissed(in: dismissedGoalOffers, on: store.clock.now, calendar: store.clock.calendar)
     }
 
     func refreshProposal() {
         refreshGoalOffer()
+        refreshDayPlan()
         guard let profile, profile.currentMode != .away else {
             activeProposal = nil
             return

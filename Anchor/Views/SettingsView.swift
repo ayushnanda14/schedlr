@@ -34,6 +34,7 @@ struct SettingsView: View {
                 }
 
                 sleepSection
+                usualDaySection
                 checklistSection
                 gymScheduleSection
                 cadenceSection
@@ -140,6 +141,13 @@ struct SettingsView: View {
                     }
                 }
             }
+        }
+    }
+
+    private var usualDaySection: some View {
+        AnchorFormSection("My usual day") {
+            NavigationLink("My usual day") { UsualDaySettingsView() }
+                .accessibilityIdentifier("settings.usualDay")
         }
     }
 

@@ -76,7 +76,8 @@ extension LocalSwiftDataStore {
             goalSessions: sessions,
             eveningWorkouts: workouts,
             fitnessGoal: fitness.map { FitnessGoalFact(goalID: $0.id, title: $0.title, preferredTime: $0.preferredTime) },
-            reminders: reminderFacts(since: start, now: now, workoutDays: workoutDays, blockCompletions: completions),
+            reminders: reminderFacts(since: start, now: now, workoutDays: workoutDays, blockCompletions: completions,
+                                     routineBlockIDs: Set(blocks.filter { $0.provenance == .routine }.map(\.id))),
             remindersOn: remindersOn()
         )
     }
@@ -112,7 +113,8 @@ extension LocalSwiftDataStore {
         since start: Date,
         now: Date,
         workoutDays: Set<Date>,
-        blockCompletions: [ActivityCompletionEvent]
+        blockCompletions: [ActivityCompletionEvent],
+        routineBlockIDs: Set<UUID>
     ) -> [ReminderFact] {
         let calendar = clock.calendar
         let window = TimeInterval(SuggestionPolicy.reminderResponseMinutes * 60)
@@ -156,7 +158,9 @@ extension LocalSwiftDataStore {
             }
             if !seen, !inferred.identifier.hasSuffix(followUpSuffix) { deliveries.append(inferred) }
         }
+        // A suggested day's block (PLAN-019) gets one reminder; an unticked Lunch isn't "ignored".
         return deliveries
+            .filter { !($0.kind == .timeBlock && $0.relatedRecordID.map(routineBlockIDs.contains) == true) }
             .map { delivered in
                 let from = delivered.fireAt
                 let until = from.addingTimeInterval(window)

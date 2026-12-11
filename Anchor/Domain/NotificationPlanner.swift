@@ -423,7 +423,7 @@ struct NotificationPlanner {
               !answered.contains(original.identifier), !answered.contains(id)
         else { return nil }
         if let blockID = original.relatedRecordIDs.first,
-           let block = blocks.first(where: { $0.id == blockID }), fire >= block.endAt {
+           let block = blocks.first(where: { $0.id == blockID }), fire >= block.endAt || block.isRoutine {
             return nil
         }
         var again = original

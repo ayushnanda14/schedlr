@@ -60,7 +60,7 @@ extension TodayView {
         guard deepLinks?.briefingRequested == true, profile != nil else { return }
         deepLinks?.briefingRequested = false
         let editing = showStatusSheet || capture.showCapture || editingItem != nil || previewProposal != nil
-            || noteTarget != nil || editingSuggestion != nil
+            || noteTarget != nil || editingSuggestion != nil || editingDay != nil || showUsualDay
         guard !editing else { return }
         if showGlanceDetail || showEvidenceDetail {
             showGlanceDetail = false
@@ -121,7 +121,7 @@ extension TodayView {
                 previewProposal = activeProposal
             }
             .accessibilityIdentifier("proposal.notice")
-        } else if let goalOffer {
+        } else if let goalOffer, shownDayProposal(at: now) == nil {
             AnchorNotice(
                 systemImage: "target",
                 message: goalOfferMessage(goalOffer),

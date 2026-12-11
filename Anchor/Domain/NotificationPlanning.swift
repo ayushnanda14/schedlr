@@ -264,6 +264,8 @@ struct TimelineBlockReminder: Equatable, Sendable {
     var role: Role
     /// Completed, skipped, or its task closed: no reminder.
     var isDone: Bool
+    /// From an accepted suggested day (PLAN-019): one reminder, no "Still on?" follow-up.
+    var isRoutine: Bool = false
 
     /// Blocks that make a movement break unwelcome.
     var isOccupied: Bool { role != .buffer }

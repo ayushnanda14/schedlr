@@ -5,9 +5,9 @@ extension TodayView {
 
     // MARK: - Now actions (PLAN-005)
 
-    func extend(_ item: TodayTimelineItem, by minutes: Int) {
+    func extend(_ item: TodayTimelineItem, by minutes: Int, fromNow: Bool = false) {
         runNowAction("Added \(minutes) min to \(item.title)") {
-            try NowActions(store: store).extend(item, byMinutes: minutes)
+            try NowActions(store: store).extend(item, byMinutes: minutes, fromNow: fromNow)
         }
     }
 

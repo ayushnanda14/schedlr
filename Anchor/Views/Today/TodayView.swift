@@ -59,6 +59,12 @@ struct TodayView: View {
     @State var noteTarget: SessionNoteTarget?
     /// Goals whose Today offer you dismissed, as "yyyy-MM-dd|id,id"; only today's entries count.
     @AppStorage("goalOffer.dismissed") var dismissedGoalOffers = ""
+    /// Today's suggested day (PLAN-019 task 7), refreshed with the replan proposal.
+    @State var dayProposal: DayProposal?
+    @State var editingDay: DayProposal?
+    @State var showUsualDay = false
+    /// The day you tapped Not today (or Not now) on the suggested day, `yyyy-MM-dd`; the briefing reads it too.
+    @AppStorage(DayPlanDismissal.key) var dismissedDayPlan = ""
     @Environment(DeepLinkInbox.self) var deepLinks: DeepLinkInbox?
     @Query(filter: #Predicate<NotificationPreferences> { $0.isDeleted == false }) var notificationPrefs: [NotificationPreferences]
     /// Drives the walk row (PLAN-016); writes go through `WalkRepository`.
@@ -97,6 +103,7 @@ struct TodayView: View {
                                 header(profile: profile, now: timeline.date)
                                 glance(profile: profile)
                             }
+                            dayPlanCard(now: timeline.date)
                             if let morningBriefing, showsMorning(at: timeline.date) {
                                 MorningBriefingSection(
                                     briefing: morningBriefing,
@@ -144,6 +151,7 @@ struct TodayView: View {
                 .onChange(of: MorningSectionRule.dayKey(timeline.date, calendar: store.clock.calendar)) { _, _ in
                     refreshMorning()
                 }
+                .onChange(of: timeline.date) { _, date in refreshAgedDayPlan(at: date) }
             }
             .scrollDismissesKeyboard(.interactively)
             .anchorScreen()
@@ -182,6 +190,28 @@ struct TodayView: View {
                     onApply: { applyProposal(proposal) },
                     onDismiss: { activeProposal = nil }
                 )
+            }
+            .sheet(item: $editingDay) { proposal in
+                let coordinator = DayPlanCoordinator(store: store)
+                DayPlanEditSheet(
+                    proposal: proposal,
+                    occupied: coordinator.occupied(now: store.clock.now),
+                    window: coordinator.window(now: store.clock.now),
+                    now: store.clock.now,
+                    onSave: { acceptDay($0, fromEdit: true) },
+                    onCancel: { editingDay = nil }
+                )
+            }
+            .sheet(isPresented: $showUsualDay, onDismiss: refreshDayPlan) {
+                NavigationStack {
+                    UsualDaySettingsView()
+                        .toolbar {
+                            ToolbarItem(placement: .confirmationAction) {
+                                Button("Done") { showUsualDay = false }
+                                    .accessibilityIdentifier("usualDay.done")
+                            }
+                        }
+                }
             }
             .sheet(isPresented: $showWorkoutLog) {
                 WorkoutLogSheet()
@@ -279,8 +309,10 @@ struct TodayView: View {
                     showAutoEndedStatus()
                     refreshMorning()
                     refreshNotifications()
-                    // Only the goal offer: the replan proposal keeps its PLAN-005 refresh points.
+                    // Only the goal offer and the suggested day: the replan proposal keeps its
+                    // PLAN-005 refresh points.
                     refreshGoalOffer()
+                    refreshDayPlan()
                     refreshSuggestion()
                     // Permission may have changed in iOS Settings.
                     loadNotificationStatus()

@@ -598,7 +598,8 @@ enum NotificationScheduler {
                 startAt: block.startAt,
                 endAt: block.endAt,
                 role: role,
-                isDone: completed.contains(block.id) || skipped.contains(block.id) || taskClosed
+                isDone: completed.contains(block.id) || skipped.contains(block.id) || taskClosed,
+                isRoutine: block.provenance == .routine
             )
         }
     }
