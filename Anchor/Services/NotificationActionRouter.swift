@@ -35,7 +35,8 @@ struct NotificationActionRouter {
             // The planner brings the nudge back itself, from this row (PLAN-016).
             record(outcome: .snoozed, request: request, now: now, snoozeMinutes: NotificationPlanner.walkLaterMinutes)
             return .completed(title: request.title)
-        case .start:
+        case .start, .logWorkout:
+            // At home the Workout screen is the workout log (PLAN-019 P19-D).
             record(outcome: .started, request: request, now: now)
             return .openWorkout
         case .windDown:

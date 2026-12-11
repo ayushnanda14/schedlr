@@ -17,16 +17,28 @@ final class NotificationPlannerTests: XCTestCase {
         XCTAssertEqual(Set(planned.map(\.kind)), [.bedtime])
     }
 
-    /// PLAN-016: at home the workout reminder names the home workout; at the gym it stays as it was.
-    func testTheWorkoutReminderSaysHomeWorkoutAtHome() {
-        func title(_ place: TrainingPlace) -> String? {
+    /// PLAN-019 P19-D: at home the workout reminder asks you to log what you did, with Log
+    /// workout; at the gym it stays as it was. Same days and time either way.
+    func testAtHomeTheWorkoutReminderAsksYouToLogIt() throws {
+        func reminder(_ place: TrainingPlace) -> PlannedNotification? {
             planner.plan(
                 now: now, mode: .normal, lateNight: false, preferences: only(\.gymEnabled),
                 gymDays: [GymReminderDay(weekday: 2, title: "Upper A", isRest: false, place: place)], tasks: []
-            ).first { $0.kind == .gym }?.title
+            ).first { $0.kind == .gym }
         }
-        XCTAssertEqual(title(.home), "Home workout · Upper A")
-        XCTAssertEqual(title(.gym), "Upper A today")
+        let home = try XCTUnwrap(reminder(.home))
+        XCTAssertEqual(home.title, "Workout time")
+        XCTAssertEqual(home.body, "Log what you did today — tick or type it.")
+        XCTAssertEqual(home.actions, [.logWorkout])
+        XCTAssertEqual(home.categoryID, .gymHome)
+
+        let gym = try XCTUnwrap(reminder(.gym))
+        XCTAssertEqual(gym.title, "Upper A today")
+        XCTAssertEqual(gym.body, "It's on your plan.")
+        XCTAssertEqual(gym.actions, [.start, .plus15, .skip])
+        XCTAssertEqual(gym.categoryID, .gym)
+        XCTAssertEqual(home.fireAt, gym.fireAt)
+        XCTAssertEqual(home.identifier, gym.identifier)
     }
 
     func testTheBriefingComesInAwayModeWithOneViewAction() {

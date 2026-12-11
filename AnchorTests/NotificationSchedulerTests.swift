@@ -619,6 +619,27 @@ final class NotificationSchedulerTests: XCTestCase {
         XCTAssertEqual(event.outcome, .started)
     }
 
+    /// PLAN-019 P19-D: at home, Log workout opens the Workout screen, which is the workout log.
+    func testLogWorkoutAtHomeOpensTheWorkoutLog() async throws {
+        try insertProfileAndPreferences(gymOnly: true)
+        let inbox = DeepLinkInbox()
+        let bridge = NotificationCenterBridge(context: context, center: center, deepLinks: inbox)
+
+        let result = await bridge.handle(
+            actionIdentifier: NotificationActionID.logWorkout.rawValue,
+            delivered: delivered(identifier: "anchor.gym.day.20260910", kind: .gym, category: .gymHome, plannedAt: now),
+            now: now,
+            calendar: Self.calendar
+        )
+
+        XCTAssertEqual(result, .openWorkout)
+        XCTAssertEqual(inbox.requestedRoute, .workout)
+        XCTAssertEqual(try actionEvents().first?.outcome, .started)
+        let category = try XCTUnwrap(NotificationScheduler.categories().first { $0.identifier == "anchor.gym.home" })
+        XCTAssertEqual(category.actions.map(\.title), ["Log workout"])
+        XCTAssertTrue(category.actions[0].options.contains(.foreground))
+    }
+
     func testBlockDoneCompletesTheBlockWithoutOpeningTheApp() async throws {
         try insertProfileAndPreferences(gymOnly: true)
         let block = try insertBlock("Standup", kind: .work, hour: 11)

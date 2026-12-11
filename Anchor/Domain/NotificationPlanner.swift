@@ -222,6 +222,10 @@ struct NotificationPlanner {
         suppressedDays: Set<Date>
     ) -> [PlannedNotification] {
         let suppressed = Set(suppressedDays.map { calendar.startOfDay(for: $0) })
+        // At home (PLAN-019 P19-D) there's no program: the reminder asks you to log what you did.
+        let atHome = gymDays.contains { $0.place == .home }
+        let actions: [NotificationActionID] = atHome ? [.logWorkout] : NotificationActionID.forKind(.gym)
+        let category: NotificationCategoryID = atHome ? .gymHome : .forKind(.gym)
         return horizon(from: now, days: Self.horizonDays).compactMap { day in
             guard !suppressed.contains(day) else { return nil }
             let id = identifier(kind: "gym", key: "day", day: day)
@@ -243,9 +247,9 @@ struct NotificationPlanner {
                     reason: "Your timeline has \(exercise.title) planned.",
                     fireAt: leadTime(before: exercise.startAt),
                     relatedRecordIDs: [exercise.id],
-                    actions: NotificationActionID.forKind(.gym),
+                    actions: actions,
                     threadIdentifier: "gym",
-                    categoryID: .forKind(.gym)
+                    categoryID: category
                 )
             }
 
@@ -262,14 +266,16 @@ struct NotificationPlanner {
             return PlannedNotification(
                 identifier: id,
                 kind: .gym,
-                title: gymDay.place == .home ? "Home workout · \(gymDay.title)" : "\(gymDay.title) today",
-                body: "It's on your plan.",
-                reason: "\(weekdayName) is \(gymDay.title), and there's no exercise block in your timeline.",
+                title: atHome ? "Workout time" : "\(gymDay.title) today",
+                body: atHome ? "Log what you did today — tick or type it." : "It's on your plan.",
+                reason: atHome
+                    ? "\(weekdayName) is a workout day, and there's no exercise block in your timeline."
+                    : "\(weekdayName) is \(gymDay.title), and there's no exercise block in your timeline.",
                 fireAt: fire,
                 relatedRecordIDs: [],
-                actions: NotificationActionID.forKind(.gym),
+                actions: actions,
                 threadIdentifier: "gym",
-                categoryID: .forKind(.gym)
+                categoryID: category
             )
         }
     }
