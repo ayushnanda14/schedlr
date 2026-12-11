@@ -367,7 +367,6 @@ final class AnchorUITests: XCTestCase {
 
         let question = app.buttons["today.morning.sleepQuestion"]
         XCTAssertTrue(question.waitForExistence(timeout: 10))
-        XCTAssertFalse(app.buttons["today.goingToBed"].exists, "No Going to bed row in the morning")
         question.tap()
         let bed = app.buttons["sleepQuestion.goingToBed"]
         XCTAssertTrue(bed.waitForExistence(timeout: 5), "Still up after a night up: the question offers it")
@@ -378,6 +377,19 @@ final class AnchorUITests: XCTestCase {
         XCTAssertTrue(containing("Bedtime logged for last night").waitForExistence(timeout: 5), "Undo notice")
         XCTAssertTrue(containing("In bed at ").waitForExistence(timeout: 5), "Tonight shows when you went to bed")
         XCTAssertFalse(app.buttons["today.goingToBed"].exists, "Tonight's wind down doesn't offer it again")
+
+        // Final fix: with the Morning section dismissed, the wind-down row still offers it.
+        app.buttons["Undo"].tap()
+        let done = app.buttons["Done with the morning briefing for today"]
+        XCTAssertTrue(done.waitForExistence(timeout: 5))
+        done.tap()
+        XCTAssertTrue(question.waitForNonExistence(timeout: 5), "Morning dismissed")
+        let rowBed = app.buttons["today.goingToBed"]
+        for _ in 0..<4 where !rowBed.isHittable { app.swipeUp() }
+        XCTAssertTrue(rowBed.waitForExistence(timeout: 5), "Going to bed stays reachable until noon")
+        rowBed.tap()
+        XCTAssertTrue(containing("Bedtime logged for last night").waitForExistence(timeout: 5), "Filed as last night, no confirmation")
+        XCTAssertTrue(containing("In bed at ").waitForExistence(timeout: 5))
     }
 
     func testWakeCheckDelayAppearsOnlyWhileAskIfImUpIsOn() {

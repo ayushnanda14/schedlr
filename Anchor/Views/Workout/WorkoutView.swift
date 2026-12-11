@@ -28,7 +28,7 @@ struct WorkoutView: View {
     private var place: TrainingPlace { profile?.trainingPlace ?? .gym }
 
     private var todayExercises: [Exercise] {
-        WorkoutProgression.program(exercises, split: activeSplit, place: .gym)
+        WorkoutProgression.program(exercises, split: activeSplit)
     }
 
     private var todaySession: WorkoutSession? {

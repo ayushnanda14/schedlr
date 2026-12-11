@@ -8,31 +8,46 @@ extension LocalSwiftDataStore {
         if activeActivityEvents().contains(where: { $0.idempotencyKey == key }) {
             return .alreadyCompleted
         }
-        let plannedTitle = item.plannedTitle ?? item.title
-        context.insert(ActivityCompletionEvent(
-            kind: .completed,
-            timeBlockID: timeBlockID,
-            activityID: item.activityID,
-            planTaskID: item.planTaskID,
-            exceptionID: item.exceptionID,
-            plannedTitle: plannedTitle,
-            actualTitle: plannedTitle,
-            occurredAt: clock.now,
-            idempotencyKey: key
-        ))
-        context.insert(ScheduleChangeEvent(
-            timeBlockID: timeBlockID,
-            kind: .completed,
-            beforeStartAt: item.startAt,
-            beforeEndAt: item.endAt,
-            afterStartAt: item.startAt,
-            afterEndAt: max(clock.now, item.startAt ?? clock.now), // a block not yet started ends no earlier than it starts
-            reason: "Marked complete",
-            createdAt: clock.now
-        ))
+        insertCompletion(
+            timeBlockID: timeBlockID, activityID: item.activityID, planTaskID: item.planTaskID,
+            exceptionID: item.exceptionID, plannedTitle: item.plannedTitle ?? item.title,
+            startAt: item.startAt, endAt: item.endAt
+        )
         save()
         NotificationScheduler.refreshSoon(context: context)
         return .completed
+    }
+
+    /// Inserts a block's completion and its audit row without saving, so a caller can save it
+    /// with its own writes (a logged home workout completes its block in the same save).
+    @discardableResult
+    func insertCompletion(
+        timeBlockID: UUID, activityID: UUID?, planTaskID: UUID?, exceptionID: UUID?,
+        plannedTitle: String, startAt: Date?, endAt: Date?
+    ) -> ActivityCompletionEvent {
+        let event = ActivityCompletionEvent(
+            kind: .completed,
+            timeBlockID: timeBlockID,
+            activityID: activityID,
+            planTaskID: planTaskID,
+            exceptionID: exceptionID,
+            plannedTitle: plannedTitle,
+            actualTitle: plannedTitle,
+            occurredAt: clock.now,
+            idempotencyKey: "activity.completed.\(timeBlockID.uuidString)"
+        )
+        context.insert(event)
+        context.insert(ScheduleChangeEvent(
+            timeBlockID: timeBlockID,
+            kind: .completed,
+            beforeStartAt: startAt,
+            beforeEndAt: endAt,
+            afterStartAt: startAt,
+            afterEndAt: max(clock.now, startAt ?? clock.now), // a block not yet started ends no earlier than it starts
+            reason: "Marked complete",
+            createdAt: clock.now
+        ))
+        return event
     }
 
     @discardableResult

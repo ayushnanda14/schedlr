@@ -272,10 +272,10 @@ final class LocalSwiftDataStore: DataStore {
     /// "Same as last time" (PLAN-019 P19-D): each home exercise with a logged set, its last
     /// session's sets, most recent first. PLAN-016's seeded home rows stay out until logged.
     func rememberedHomeExercises() -> [LoggedExercise] {
-        let sessions = fetch(WorkoutSession.self).filter { !$0.isDeleted }
+        let sessions = fetch(WorkoutSession.self).filter { !$0.isSoftDeleted }
         var seen = Set<String>()
         let remembered: [(date: Date, exercise: LoggedExercise)] = fetch(Exercise.self)
-            .filter { !$0.isDeleted && $0.place == .home && seen.insert($0.name).inserted }
+            .filter { !$0.isSoftDeleted && $0.place == .home && seen.insert($0.name).inserted }
             .compactMap { exercise in
                 let sets = WorkoutProgression.lastSets(for: exercise.name, in: sessions, excludingToday: false)
                 guard let date = sets.first?.session?.date else { return nil }
@@ -288,12 +288,12 @@ final class LocalSwiftDataStore: DataStore {
 
     /// Names whose home sets are seconds, for History.
     func timedHomeExerciseNames() -> Set<String> {
-        Set(fetch(Exercise.self).filter { !$0.isDeleted && $0.isTimedHold }.map(\.name))
+        Set(fetch(Exercise.self).filter { !$0.isSoftDeleted && $0.isTimedHold }.map(\.name))
     }
 
     /// Gym names and home exercises, for saving and for checking a typed name's unit.
     func homeExerciseNames() -> HomeExerciseNames {
-        let live = fetch(Exercise.self).filter { !$0.isDeleted }
+        let live = fetch(Exercise.self).filter { !$0.isSoftDeleted }
         return HomeExerciseNames(
             gymNames: Set(live.filter { $0.place == .gym }.map { $0.name.lowercased() }),
             home: Dictionary(
@@ -317,8 +317,8 @@ final class LocalSwiftDataStore: DataStore {
         let wasTicked = workoutItem?.isCompletedToday(now: now, calendar: clock.calendar) ?? false
         var createdSessionID: UUID?
         let session = fetch(WorkoutSession.self).first { session in
-            !session.isDeleted && clock.calendar.isDate(session.date, inSameDayAs: now)
-                && !session.setLogs.contains { !$0.isDeleted && $0.weightKg > 0 }
+            !session.isSoftDeleted && clock.calendar.isDate(session.date, inSameDayAs: now)
+                && !session.setLogs.contains { !$0.isSoftDeleted && $0.weightKg > 0 }
         } ?? {
             let session = WorkoutSession(date: now, splitDay: .rest)
             context.insert(session)
@@ -339,13 +339,20 @@ final class LocalSwiftDataStore: DataStore {
                 context.insert(exercise)
                 names.home[name.lowercased()] = .init(name: name, isTimed: logged.isTimed)
             }
-            let after = session.setLogs.filter { !$0.isDeleted && $0.exerciseName == name }.map(\.setNumber).max() ?? 0
+            let after = session.setLogs.filter { !$0.isSoftDeleted && $0.exerciseName == name }.map(\.setNumber).max() ?? 0
             for (offset, reps) in logged.reps.enumerated() {
                 let set = SetLog(exerciseName: name, weightKg: 0, reps: reps, setNumber: after + offset + 1, session: session)
                 context.insert(set)
                 session.setLogs.append(set)
                 setIDs.append(set.id)
             }
+        }
+        // Today's open "Home workout" from your usual day is done too, so Now doesn't keep it.
+        let completedBlock = setIDs.isEmpty ? nil : openRoutineHomeWorkout(on: now).map { block in
+            insertCompletion(
+                timeBlockID: block.id, activityID: block.activityID, planTaskID: block.planTaskID, exceptionID: nil,
+                plannedTitle: Self.routineHomeWorkoutTitle, startAt: block.startAt, endAt: block.endAt
+            )
         }
         session.markDirty()
         save()
@@ -359,8 +366,24 @@ final class LocalSwiftDataStore: DataStore {
         } : nil
         return HomeWorkoutSave(
             setIDs: setIDs, createdSessionID: createdSessionID,
-            tickedItemID: tickEvent == nil ? nil : workoutItem?.id, tickEventID: tickEvent?.id
+            tickedItemID: tickEvent == nil ? nil : workoutItem?.id, tickEventID: tickEvent?.id,
+            blockCompletionID: completedBlock?.id
         )
+    }
+
+    static let routineHomeWorkoutTitle = "Home workout"
+
+    /// Today's accepted "Home workout" block (a routine block with an exercise activity of that
+    /// title) not yet marked done.
+    private func openRoutineHomeWorkout(on day: Date) -> TimeBlock? {
+        let start = clock.calendar.startOfDay(for: day)
+        let end = clock.calendar.date(byAdding: .day, value: 1, to: start) ?? start
+        let done = completedTimeBlockIDs(on: day)
+        return fetchTimeBlocks(overlapping: DateInterval(start: start, end: end)).first { block in
+            guard block.provenance == .routine, !done.contains(block.id),
+                  let activity = block.activityID.flatMap({ self.activity(id: $0) }) else { return false }
+            return activity.kind == .exercise && activity.title == Self.routineHomeWorkoutTitle
+        }
     }
 
     /// Undo for `logHomeWorkout`: its sets go, the Workout tick it made goes, and so does the
@@ -386,6 +409,9 @@ final class LocalSwiftDataStore: DataStore {
             context.delete(event)
         }
         save()
+        if let blockCompletionID = saved.blockCompletionID {
+            undoActivityEvent(id: blockCompletionID)
+        }
         if let itemID = saved.tickedItemID, let item = checklist(id: itemID) {
             recomputeChecklist(item)
             save()

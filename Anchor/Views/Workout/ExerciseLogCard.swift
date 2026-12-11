@@ -113,7 +113,7 @@ struct ExerciseLogCard: View {
             if let logged = todaySets.first(where: { $0.setNumber == number }) {
                 return SetDraft(
                     setNumber: number,
-                    weightKg: WorkoutProgression.weight(logged.weightKg, for: exercise),
+                    weightKg: logged.weightKg,
                     reps: logged.reps,
                     isLogged: true
                 )
@@ -121,7 +121,7 @@ struct ExerciseLogCard: View {
             if let previous = lastSets.first(where: { $0.setNumber == number }) ?? lastSets.last {
                 return SetDraft(
                     setNumber: number,
-                    weightKg: WorkoutProgression.weight(previous.weightKg, for: exercise),
+                    weightKg: previous.weightKg,
                     reps: previous.reps,
                     isLogged: false
                 )
@@ -135,7 +135,7 @@ struct ExerciseLogCard: View {
         store.logSet(
             session: session,
             exerciseName: exercise.name,
-            weightKg: WorkoutProgression.weight(draft.weightKg, for: exercise),
+            weightKg: draft.weightKg,
             reps: draft.reps,
             setNumber: draft.setNumber
         )
