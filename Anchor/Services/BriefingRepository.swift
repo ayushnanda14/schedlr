@@ -11,6 +11,11 @@ struct BriefingSources {
     var gymDays: [GymReminderDay]
     var settledGymDays: Set<Date>
     var goalTitles: [String]
+    /// For the suggested day's line (PLAN-019 task 7), read once for every morning.
+    var dayPlan: DayPlanSources
+    var sleep: SleepPlan
+    /// The day Not today was tapped on Today's card.
+    var dayPlanDismissed: String
 }
 
 /// Reads what the morning briefing needs from the store (PLAN-007). The briefing itself is built by
@@ -99,7 +104,10 @@ extension LocalSwiftDataStore {
                 GymReminderDay(weekday: $0.weekday, title: $0.splitDay.displayName, isRest: $0.splitDay == .rest, place: place)
             },
             settledGymDays: NotificationScheduler.gymSuppressedDays(context: context, skipEvents: skipEvents, calendar: calendar),
-            goalTitles: fetchGoals().filter { !isPaused($0) }.map(\.title)
+            goalTitles: fetchGoals().filter { !isPaused($0) }.map(\.title),
+            dayPlan: DayPlanCoordinator(store: self).sources(in: interval, now: clock.now),
+            sleep: sleepPlan(),
+            dayPlanDismissed: DayPlanDismissal.day
         )
     }
 
@@ -122,10 +130,19 @@ extension LocalSwiftDataStore {
             gymDay: sources.gymDays.first { $0.weekday == weekday },
             gymSettled: sources.settledGymDays.contains(dayStart),
             goalTitles: sources.goalTitles,
-            // Only that morning's own suggestion: a briefing read later in the day says nothing.
-            proposedBlocks: calendar.isDate(now, inSameDayAs: dayStart)
-                ? DayPlanCoordinator(store: self).proposal(now: now)?.rows.count : nil
+            proposedBlocks: proposedBlocks(on: dayStart, now: now, night: night, sources: sources)
         )
+    }
+
+    /// Blocks in that morning's suggested day, unless accepted or Not today; only that morning's
+    /// own (a briefing read on another day says nothing). Wake to wind-down, as Today plans it.
+    private func proposedBlocks(on dayStart: Date, now: Date, night: SleepWindow, sources: BriefingSources) -> Int? {
+        let calendar = clock.calendar
+        guard calendar.isDate(now, inSameDayAs: dayStart),
+              sources.dayPlanDismissed != MorningSectionRule.dayKey(dayStart, calendar: calendar) else { return nil }
+        let windDown = sources.sleep.night(of: dayStart, calendar: calendar).windDownStart
+        let window = DateInterval(start: night.wake, end: max(night.wake, windDown))
+        return DayPlanCoordinator(store: self).proposal(now: now, window: window, sources: sources.dayPlan)?.rows.count
     }
 
     /// The blocks with the roles the briefing uses. Done follows the reminders' rule: completed,
@@ -150,8 +167,8 @@ extension LocalSwiftDataStore {
                 default: role = .commitment
                 }
             case .task:
-                if block.goalID != nil, task == nil {
-                    role = owner?.kind == .exercise ? .exercise : .goalSession
+                if block.goalID != nil || block.provenance == .routine, task == nil {
+                    role = owner?.kind == .exercise ? .exercise : (block.goalID != nil ? .goalSession : .other)
                     let parts = [block.goalSessionKind?.displayName, block.goalTopicID.flatMap { topics[$0] }].compactMap { $0 }
                     detail = parts.isEmpty ? nil : parts.joined(separator: " · ")
                 }

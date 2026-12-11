@@ -100,7 +100,7 @@ final class DayProposerTests: XCTestCase {
         let proposal = try XCTUnwrap(proposer.propose(inputs(usual: late, workout: ProposedWorkout(title: "Home workout", startMinute: 22 * 60))))
 
         XCTAssertTrue(proposal.rows.allSatisfy { $0.startAt >= at(7) && $0.endAt <= at(21, 45) }, "\(summary(proposal))")
-        XCTAssertEqual(proposal.didntFit, ["Dinner", "Home workout"])
+        XCTAssertEqual(proposal.didntFit, ["Dinner", "the end of Work", "Home workout"])
         XCTAssertEqual(summary(proposal).last, "Work 14:00–21:45")
     }
 
@@ -111,6 +111,23 @@ final class DayProposerTests: XCTestCase {
         XCTAssertEqual(DayProposer.overlap(in: [lunch, work], occupied: []), "Lunch overlaps Work.")
         XCTAssertEqual(DayProposer.overlap(in: [work], occupied: [DateInterval(start: at(9), end: at(10, 30))]), "Work overlaps something already planned.")
         XCTAssertNil(DayProposer.overlap(in: [work], occupied: [DateInterval(start: at(9), end: at(10))]))
+    }
+
+    func testRefusalOfPastOrSleepRows() {
+        let window = DateInterval(start: at(7), end: at(21, 45))
+        let work = ProposedDayRow(id: "work.0", title: "Work", startAt: at(10), endAt: at(13), role: .work)
+        let dinner = ProposedDayRow(id: "dinner", title: "Dinner", startAt: at(21, 30), endAt: at(22, 15), role: .meal)
+
+        XCTAssertNil(DayProposer.refusal(of: [work], now: at(10, 4), window: window, occupied: []), "Within 5 minutes")
+        XCTAssertEqual(DayProposer.refusal(of: [work], now: at(10, 6), window: window, occupied: []), "Work starts before now.")
+        XCTAssertEqual(DayProposer.refusal(of: [dinner], now: at(9), window: window, occupied: []), "Dinner runs into your sleep.")
+    }
+
+    func testNothingFitsStillNamesIt() throws {
+        let proposal = try XCTUnwrap(proposer.propose(inputs(usual: UsualDay(weekday: 2, isWorkDay: false), occupied: [DateInterval(start: at(7), end: at(21, 45))])))
+
+        XCTAssertTrue(proposal.rows.isEmpty)
+        XCTAssertEqual(proposal.didntFit, ["Lunch", "Dinner"])
     }
 
     // MARK: - Helpers

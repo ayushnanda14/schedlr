@@ -35,11 +35,14 @@ final class DayPlanCoordinatorTests: XCTestCase {
         let blocks = store.fetchTimeBlocks(overlapping: today)
         XCTAssertEqual(Set(blocks.map(\.id)), Set(created))
         XCTAssertTrue(blocks.allSatisfy { $0.provenance == .routine })
-        let workout = try XCTUnwrap(blocks.first { $0.kind == .task })
-        XCTAssertEqual(workout.goalID, store.fitnessGoal()?.id, "The workout is the Fitness goal's session")
-        XCTAssertEqual(workout.activityID.flatMap { store.activity(id: $0) }?.kind, .exercise)
-        XCTAssertEqual(store.todaySnapshot(at: at(6), profile: try XCTUnwrap(store.fetchProfile())).next?.title, "Gym: Upper A")
-        XCTAssertEqual(blocks.filter { $0.kind == .commitment }.count, 4)
+        let fitness = try XCTUnwrap(store.fitnessGoal())
+        let workout = try XCTUnwrap(blocks.first { $0.goalID == fitness.id })
+        XCTAssertEqual(workout.activityID, fitness.activityID, "The Fitness goal's session, like an accepted goal offer")
+        XCTAssertEqual(workout.kind, .task)
+        XCTAssertEqual(blocks.filter { $0.kind == .commitment }.count, 2, "Only Work is fixed")
+        let meals = blocks.filter { $0.activityID.flatMap { store.activity(id: $0) }?.kind == .meal }
+        XCTAssertEqual(meals.count, 2)
+        XCTAssertTrue(meals.allSatisfy { $0.kind == .task && !$0.isLocked }, "Lunch and Dinner can move")
         XCTAssertEqual(blocks.sorted { $0.startAt < $1.startAt }.map(\.startAt), proposal.rows.map(\.startAt))
         XCTAssertNil(coordinator.proposal(now: at(6)), "Accepted: nothing more to suggest")
         XCTAssertThrowsError(try coordinator.accept(proposal.rows, now: at(6))) {
@@ -62,14 +65,17 @@ final class DayPlanCoordinatorTests: XCTestCase {
         rows[2].endAt = at(13, 30)
 
         XCTAssertThrowsError(try coordinator.accept(rows, now: at(6))) {
-            XCTAssertEqual($0 as? DayPlanCoordinator.AcceptError, .overlap("Lunch overlaps Work."))
+            XCTAssertEqual($0 as? DayPlanCoordinator.AcceptError, .refused("Lunch overlaps Work."))
         }
 
         let fresh = try XCTUnwrap(coordinator.proposal(now: at(6))).rows
+        XCTAssertThrowsError(try coordinator.accept(fresh, now: at(7, 10))) {
+            XCTAssertEqual($0 as? DayPlanCoordinator.AcceptError, .refused("Gym: Upper A starts before now."), "Shown at 6:00, accepted at 7:10")
+        }
         let dentist = try store.createActivity(ActivityDraft(title: "Dentist"))
         try store.createTimeBlock(TimeBlockDraft(startAt: at(11), endAt: at(12), kind: .commitment, activityID: dentist.id))
         XCTAssertThrowsError(try coordinator.accept(fresh, now: at(6))) {
-            XCTAssertEqual($0 as? DayPlanCoordinator.AcceptError, .dayChanged)
+            XCTAssertEqual($0 as? DayPlanCoordinator.AcceptError, .refused("Work overlaps something already planned."))
         }
         XCTAssertEqual(store.fetchTimeBlocks(overlapping: today).count, 1, "Nothing was added")
     }
@@ -165,14 +171,75 @@ final class DayPlanCoordinatorTests: XCTestCase {
         // breaks), latest first, so nothing else is cut and today's are kept.
         let kept = center.pending.filter { ![.walk, .movement].contains($0.payload.kind) }
         XCTAssertLessThan(kept.count, NotificationPlanner.pendingCap, "Room is left for everything but walks and movement")
-        let firsts = todays.filter { !$0.identifier.hasSuffix(NotificationPlanner.followUpSuffix) }
-        XCTAssertEqual(firsts.filter { $0.payload.kind == .timeBlock }.count, 6, "Work twice, meals, two goal sessions")
-        XCTAssertEqual(firsts.filter { $0.payload.kind == .gym }.count, 1, "The workout's own reminder, once")
+        XCTAssertFalse(todays.contains { $0.identifier.hasSuffix(NotificationPlanner.followUpSuffix) }, "No Still on? for suggested blocks")
+        XCTAssertEqual(todays.filter { $0.payload.kind == .timeBlock }.count, 6, "Work twice, meals, two goal sessions")
+        XCTAssertEqual(todays.filter { $0.payload.kind == .gym }.count, 1, "The workout's own reminder, once")
         let blocks = store.fetchTimeBlocks(overlapping: today).map { DateInterval(start: $0.startAt, end: $0.endAt) }
         for nudge in todays where [.walk, .movement].contains(nudge.payload.kind) {
             let fire = try XCTUnwrap(nudge.fireAt)
             XCTAssertFalse(blocks.contains { $0.start <= fire && fire < $0.end }, "\(nudge.identifier) at \(fire) is inside a block")
         }
+    }
+
+    func testDismissedGoalStaysOut() throws {
+        UsualDay.ensure(in: context)
+        let store = store(at(6))
+        let goal = try store.createGoal(GoalDraft(title: "Read", kind: .learning, weeklySessions: 3, sessionMinutes: 60))
+        let coordinator = DayPlanCoordinator(store: store)
+
+        XCTAssertTrue(try XCTUnwrap(coordinator.proposal(now: at(6))).rows.contains { $0.title == "Read" })
+        XCTAssertFalse(try XCTUnwrap(coordinator.proposal(now: at(6), excludingGoals: [goal.id])).rows.contains { $0.title == "Read" })
+    }
+
+    func testStillWorkingOnlyAfterTheLastWorkAndNotOverOtherBlocks() throws {
+        UsualDay.ensure(in: context)
+        let store = store(at(9))
+        let coordinator = DayPlanCoordinator(store: store)
+        let rows = try XCTUnwrap(coordinator.proposal(now: at(9))).rows
+        _ = try coordinator.accept(rows, now: at(9))
+        let blocks = store.fetchTimeBlocks(overlapping: today)
+        let lunch = try XCTUnwrap(blocks.first { $0.activityID.flatMap { store.activity(id: $0) }?.title == "Lunch" })
+        let lastWork = try XCTUnwrap(blocks.filter { $0.kind == .commitment }.max { $0.endAt < $1.endAt })
+
+        XCTAssertNil(coordinator.overrunWork(now: at(13, 40), currentBlockID: lunch.id), "Lunch break: Lunch is Now, not Work")
+        XCTAssertEqual(coordinator.overrunWork(now: at(19, 5), currentBlockID: nil)?.id, lastWork.id)
+        let workout = try XCTUnwrap(blocks.first { $0.goalID != nil })
+        XCTAssertEqual(coordinator.overrunWork(now: at(19, 5), currentBlockID: workout.id)?.id, lastWork.id, "A suggested block after it")
+        XCTAssertNil(coordinator.overrunWork(now: at(20, 1), currentBlockID: nil), "Over an hour past")
+        let call = try store.createActivity(ActivityDraft(title: "Call"))
+        let other = try store.createTimeBlock(TimeBlockDraft(startAt: at(19), endAt: at(19, 30), kind: .commitment, activityID: call.id))
+        XCTAssertNil(coordinator.overrunWork(now: at(19, 5), currentBlockID: other.id), "Something else is Now")
+    }
+
+    /// Gallery 8: Still working at 19:05 runs Work to 19:35, and the replan proposal moves the
+    /// workout and Dinner, which are movable.
+    func testStillWorkingExtendsFromNowAndTheEveningMoves() throws {
+        UsualDay.ensure(in: context)
+        let morning = store(at(9))
+        _ = try DayPlanCoordinator(store: morning).accept(try XCTUnwrap(DayPlanCoordinator(store: morning).proposal(now: at(9))).rows, now: at(9))
+        let evening = store(at(19, 5))
+        let work = try XCTUnwrap(DayPlanCoordinator(store: evening).overrunWork(now: at(19, 5), currentBlockID: nil))
+        let item = TodayTimelineItem(id: work.id, title: "Work", detail: "", startAt: work.startAt, endAt: work.endAt,
+                                     kind: .fixedCommitment, isLocked: false, timeBlockID: work.id, activityID: work.activityID)
+
+        _ = try NowActions(store: evening).extend(item, byMinutes: 30, fromNow: true)
+
+        XCTAssertEqual(evening.timeBlock(id: work.id)?.endAt, at(19, 35))
+        let proposal = try XCTUnwrap(ProposalCoordinator(repository: evening, clock: evening.clock).makeProposal(now: at(19, 5)))
+        let workout = try XCTUnwrap(evening.fetchTimeBlocks(overlapping: today).first { $0.goalID != nil })
+        XCTAssertTrue(proposal.changes.contains { $0.id == workout.id }, "\(proposal.reason)")
+    }
+
+    func testBriefingLineRespectsNotToday() throws {
+        UsualDay.ensure(in: context)
+        let store = store(at(7))
+        let previous = UserDefaults.standard.string(forKey: DayPlanDismissal.key)
+        defer { UserDefaults.standard.set(previous, forKey: DayPlanDismissal.key) }
+
+        UserDefaults.standard.set("2026-09-07", forKey: DayPlanDismissal.key)
+        XCTAssertFalse(store.morningBriefing(for: at(7), now: at(7)).summary.contains("Your day is ready"))
+        UserDefaults.standard.set("2026-09-06", forKey: DayPlanDismissal.key)
+        XCTAssertTrue(store.morningBriefing(for: at(7), now: at(7)).summary.contains("Your day is ready"))
     }
 
     // MARK: - Helpers

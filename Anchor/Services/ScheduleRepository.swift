@@ -183,8 +183,9 @@ extension LocalSwiftDataStore: ScheduleRepository {
                 throw ScheduleRepositoryError.missingReferencedRecord
             }
         case .task:
-            if draft.goalID != nil, let activityID = draft.activityID {
+            if draft.goalID != nil || draft.provenance == .routine, let activityID = draft.activityID {
                 // A goal session: movable planned work owned by the goal's activity (PLAN-006).
+                // A suggested day's meal or workout: movable, owned by its own activity (PLAN-019).
                 guard fetchActivities().contains(where: { $0.id == activityID }) else {
                     throw ScheduleRepositoryError.missingReferencedRecord
                 }
@@ -330,29 +331,7 @@ extension LocalSwiftDataStore: ScheduleRepository {
 
     func removeCapturedItem(timeBlockID: UUID?, activityID: UUID?, planTaskID: UUID?, exceptionID: UUID?) {
         if let timeBlockID, let block = timeBlock(id: timeBlockID) {
-            context.insert(ScheduleChangeEvent(
-                timeBlockID: block.id,
-                kind: .cancelled,
-                beforeStartAt: block.startAt,
-                beforeEndAt: block.endAt,
-                reason: "Removed manually",
-                createdAt: clock.now
-            ))
-            markDeleted(block)
-            let remaining = fetch(TimeBlock.self).filter {
-                !$0.isSoftDeleted && $0.id != block.id && (
-                    ($0.activityID != nil && $0.activityID == block.activityID) ||
-                    ($0.planTaskID != nil && $0.planTaskID == block.planTaskID)
-                )
-            }
-            if remaining.isEmpty {
-                if let activityID = block.activityID, !isGoalActivity(activityID), let activity = activity(id: activityID) {
-                    markDeleted(activity)
-                }
-                if let taskID = block.planTaskID, let task = planTask(id: taskID) {
-                    markDeleted(task)
-                }
-            }
+            remove(block)
         } else {
             if let activityID, !isGoalActivity(activityID), let activity = activity(id: activityID) {
                 markDeleted(activity)
@@ -365,6 +344,41 @@ extension LocalSwiftDataStore: ScheduleRepository {
             }
         }
         saveScheduleChanges()
+    }
+
+    /// Removes several blocks, each with its own activity or task, in one save (PLAN-019 task 7).
+    func removeTimeBlocks(ids: [UUID]) {
+        for id in ids {
+            if let block = timeBlock(id: id) { remove(block) }
+        }
+        saveScheduleChanges()
+    }
+
+    /// The block, and its activity or task when no other block uses it. Doesn't save.
+    private func remove(_ block: TimeBlock) {
+        context.insert(ScheduleChangeEvent(
+            timeBlockID: block.id,
+            kind: .cancelled,
+            beforeStartAt: block.startAt,
+            beforeEndAt: block.endAt,
+            reason: "Removed manually",
+            createdAt: clock.now
+        ))
+        markDeleted(block)
+        let remaining = fetch(TimeBlock.self).filter {
+            !$0.isSoftDeleted && $0.id != block.id && (
+                ($0.activityID != nil && $0.activityID == block.activityID) ||
+                ($0.planTaskID != nil && $0.planTaskID == block.planTaskID)
+            )
+        }
+        if remaining.isEmpty {
+            if let activityID = block.activityID, !isGoalActivity(activityID), let activity = activity(id: activityID) {
+                markDeleted(activity)
+            }
+            if let taskID = block.planTaskID, let task = planTask(id: taskID) {
+                markDeleted(task)
+            }
+        }
     }
 
     func softDeleteScheduleRecord(_ record: any SyncableRecord) {

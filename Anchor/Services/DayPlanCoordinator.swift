@@ -10,8 +10,8 @@ struct DayPlanCoordinator {
     enum AcceptError: Error, Equatable {
         /// Already accepted, or something now takes part of the suggested time.
         case dayChanged
-        /// Edited rows overlap each other or what's planned; the message names them.
-        case overlap(String)
+        /// Rows already past, in sleep or overlapping; the message names the row.
+        case refused(String)
     }
 
     var hasUsualDays: Bool {
@@ -24,49 +24,88 @@ struct DayPlanCoordinator {
     }
 
     /// The suggestion for the rest of today from `now`; nil when Away, before your usual day is
-    /// set up, or once today's suggestion was accepted.
-    func proposal(now: Date) -> DayProposal? {
-        guard !hasRoutineBlocks(on: now) else { return nil }
-        let usual = usualDay(on: now)
-        let workout = usual?.includesWorkout == true ? todaysWorkout(on: now) : nil
-        var goals = GoalCoordinator(store: store).todayRequests(now: now)
-        // The workout row stands for the Fitness goal's session today.
-        if workout != nil, let fitness = store.fitnessGoal() {
-            goals.removeAll { $0.goalID == fitness.id }
+    /// set up, or once today's suggestion was accepted. `excludingGoals`: goals whose offer you
+    /// dismissed today stay out.
+    func proposal(now: Date, excludingGoals excluded: Set<UUID> = []) -> DayProposal? {
+        let window = window(now: now)
+        let start = calendar.startOfDay(for: now)
+        let end = max(calendar.date(byAdding: .day, value: 1, to: start) ?? start, window.end)
+        return proposal(now: now, window: window, sources: sources(in: DateInterval(start: start, end: end), now: now, excludingGoals: excluded))
+    }
+
+    /// The suggestion for the day of `now` from inputs read once (the briefing reads them once
+    /// for all its mornings).
+    func proposal(now: Date, window: DateInterval, sources: DayPlanSources) -> DayProposal? {
+        let day = calendar.startOfDay(for: now)
+        guard !sources.routineDays.contains(day) else { return nil }
+        let weekday = calendar.component(.weekday, from: day)
+        let usual = sources.usualDays.first { $0.weekday == weekday }
+        let split = sources.splits[weekday] ?? .rest
+        let workout = usual?.includesWorkout == true && split != .rest
+            ? ProposedWorkout(title: sources.place == .home ? "Home workout" : "Gym: \(split.displayName)", startMinute: sources.workoutStartMinute)
+            : nil
+        // One request per goal as of the read; a day that already holds its session gets none.
+        // The workout row stands for the Fitness goal's session.
+        let goals = sources.goals.filter { request in
+            !request.daysWithSession.contains(day) && !(workout != nil && request.goalID == sources.fitnessGoalID)
         }
-        return DayProposer(calendar: store.clock.calendar).propose(DayProposalInputs(
+        return DayProposer(calendar: calendar).propose(DayProposalInputs(
             now: now,
-            mode: store.fetchProfile()?.currentMode ?? .normal,
+            mode: sources.mode,
             usualDay: usual,
-            window: window(now: now),
-            occupied: occupied(now: now),
+            window: window,
+            occupied: sources.occupied.filter { $0.end > window.start && $0.start < window.end },
             workout: workout,
             goals: goals
         ))
+    }
+
+    /// Everything a suggestion reads, for the days in `interval`, as of `now`.
+    func sources(in interval: DateInterval, now: Date, excludingGoals excluded: Set<UUID> = []) -> DayPlanSources {
+        let prefs = store.fetch(NotificationPreferences.self).first { !$0.isDeleted }
+        let profile = store.fetchProfile()
+        return DayPlanSources(
+            mode: profile?.currentMode ?? .normal,
+            usualDays: store.fetch(UsualDay.self).filter { !$0.isDeleted },
+            occupied: GoalCoordinator(store: store).occupied(on: interval.start, through: interval.end, now: now),
+            routineDays: Set(store.fetchTimeBlocks(overlapping: interval).filter { $0.provenance == .routine }
+                .map { calendar.startOfDay(for: $0.startAt) }),
+            // shortcut: requests as of `now` stand for later mornings too; the briefing only counts blocks.
+            goals: GoalCoordinator(store: store).todayRequests(now: now, excluding: excluded),
+            fitnessGoalID: store.fitnessGoal()?.id,
+            splits: Dictionary(store.fetch(GymScheduleDay.self).filter { !$0.isDeleted }.map { ($0.weekday, $0.splitDay) },
+                               uniquingKeysWith: { first, _ in first }),
+            place: profile?.trainingPlace ?? .gym,
+            workoutStartMinute: (prefs?.gymHour ?? 7) * 60 + (prefs?.gymMinute ?? 0)
+        )
     }
 
     func hasRoutineBlocks(on date: Date) -> Bool {
         store.fetchTimeBlocks(overlapping: dayInterval(date)).contains { $0.provenance == .routine }
     }
 
-    /// Creates `rows` as `.routine` blocks in one save. Work and meals are commitments with an
-    /// activity each. The workout has an exercise activity of its own, so its reminder is the
-    /// workout one and Today names it as the card did; with a Fitness goal it is that goal's
-    /// session. A goal session is a task owned by its goal, exactly like an accepted goal offer.
+    /// Creates `rows` as `.routine` blocks in one save. Work is a commitment; Lunch, Dinner and
+    /// the workout are movable tasks with an activity each, so late work moves them (gallery 8).
+    /// The workout's exercise activity makes its reminder the workout one; with a Fitness goal
+    /// it is that goal's session. A goal session is a task owned by its goal, exactly like an
+    /// accepted goal offer. Refuses rows already past, in sleep or overlapping.
     func accept(_ rows: [ProposedDayRow], now: Date) throws -> [UUID] {
         guard !hasRoutineBlocks(on: now) else { throw AcceptError.dayChanged }
-        if let message = DayProposer.overlap(in: rows, occupied: []) { throw AcceptError.overlap(message) }
-        if DayProposer.overlap(in: rows, occupied: occupied(now: now)) != nil { throw AcceptError.dayChanged }
+        if let message = DayProposer.refusal(of: rows, now: now, window: window(now: now), occupied: occupied(now: now)) {
+            throw AcceptError.refused(message)
+        }
         let items = rows.map { row -> (activity: ActivityDraft?, block: TimeBlockDraft) in
             switch row.role {
-            case .work: return commitment(row, kind: .work)
-            case .meal: return commitment(row, kind: .meal)
+            case .work:
+                return (ActivityDraft(title: row.title, kind: .work), TimeBlockDraft(startAt: row.startAt, endAt: row.endAt, kind: .commitment, provenance: .routine))
+            case .meal:
+                return movable(row, kind: .meal)
             case .workout:
-                // A session of the Fitness goal when there is one: it counts, and it can move.
-                guard let fitness = store.fitnessGoal(), !store.isPaused(fitness) else { return commitment(row, kind: .exercise) }
-                return (ActivityDraft(title: row.title, kind: .exercise, isFixed: false), TimeBlockDraft(
-                    startAt: row.startAt, endAt: row.endAt, kind: .task, provenance: .routine,
-                    goalID: fitness.id, goalSessionKind: .workout
+                // A session of the Fitness goal when there is one, like an accepted goal offer.
+                guard let fitness = store.fitnessGoal(), !store.isPaused(fitness) else { return movable(row, kind: .exercise) }
+                return (nil, TimeBlockDraft(
+                    startAt: row.startAt, endAt: row.endAt, kind: .task, activityID: store.ensureActivity(for: fitness),
+                    provenance: .routine, goalID: fitness.id, goalSessionKind: .workout
                 ))
             case .goal(let session):
                 let activityID = store.goal(id: session.goalID).map { store.ensureActivity(for: $0) }
@@ -81,22 +120,19 @@ struct DayPlanCoordinator {
 
     /// Removes what `accept` created, with each block's own activity (a goal's stays).
     func undo(createdBlockIDs: [UUID]) {
-        for id in createdBlockIDs {
-            store.removeCapturedItem(timeBlockID: id, activityID: nil, planTaskID: nil, exceptionID: nil)
-        }
+        store.removeTimeBlocks(ids: createdBlockIDs)
     }
 
-    /// Today's accepted Work block that has just ended and isn't marked done: Now keeps it, with
-    /// Still working, for up to an hour after its planned end.
-    func overrunWork(now: Date) -> TimeBlock? {
-        let done = store.completedTimeBlockIDs(on: now)
-        let hourAgo = now.addingTimeInterval(-3600)
-        return store.fetchTimeBlocks(overlapping: dayInterval(now))
-            .filter { block in
-                block.provenance == .routine && block.endAt <= now && block.endAt > hourAgo && !done.contains(block.id)
-                    && block.activityID.flatMap { store.activity(id: $0) }?.kind == .work
-            }
-            .max { $0.endAt < $1.endAt }
+    /// Today's last accepted Work block, ended within the hour and not marked done: Now keeps it,
+    /// with Still working, while nothing but routine blocks is current. Work before a lunch
+    /// break isn't: more Work follows it.
+    func overrunWork(now: Date, currentBlockID: UUID?) -> TimeBlock? {
+        let blocks = store.fetchTimeBlocks(overlapping: dayInterval(now))
+        if let currentBlockID, blocks.first(where: { $0.id == currentBlockID })?.provenance != .routine { return nil }
+        let work = blocks.filter { $0.provenance == .routine && $0.activityID.flatMap { store.activity(id: $0) }?.kind == .work }
+        guard let last = work.max(by: { $0.endAt < $1.endAt }), last.endAt <= now,
+              last.endAt > now.addingTimeInterval(-3600), !store.completedTimeBlockIDs(on: now).contains(last.id) else { return nil }
+        return last
     }
 
     // MARK: - Inputs
@@ -114,18 +150,8 @@ struct DayPlanCoordinator {
         return GoalCoordinator(store: store).occupied(on: day, through: window(now: now).end, now: now)
     }
 
-    /// Today's workout when the split trains today: "Home workout" at home, as Today names it.
-    private func todaysWorkout(on date: Date) -> ProposedWorkout? {
-        let schedule = store.fetch(GymScheduleDay.self).filter { !$0.isDeleted }
-        let split = GymDay.split(for: date, schedule: schedule, calendar: calendar)
-        guard split != .rest else { return nil }
-        let prefs = store.fetch(NotificationPreferences.self).first { !$0.isDeleted }
-        let title = store.fetchProfile()?.trainingPlace == .home ? "Home workout" : "Gym: \(split.displayName)"
-        return ProposedWorkout(title: title, startMinute: (prefs?.gymHour ?? 7) * 60 + (prefs?.gymMinute ?? 0))
-    }
-
-    private func commitment(_ row: ProposedDayRow, kind: ActivityKind) -> (activity: ActivityDraft?, block: TimeBlockDraft) {
-        (ActivityDraft(title: row.title, kind: kind), TimeBlockDraft(startAt: row.startAt, endAt: row.endAt, kind: .commitment, provenance: .routine))
+    private func movable(_ row: ProposedDayRow, kind: ActivityKind) -> (activity: ActivityDraft?, block: TimeBlockDraft) {
+        (ActivityDraft(title: row.title, kind: kind, isFixed: false), TimeBlockDraft(startAt: row.startAt, endAt: row.endAt, kind: .task, provenance: .routine))
     }
 
     private var calendar: Calendar { store.clock.calendar }
@@ -134,6 +160,33 @@ struct DayPlanCoordinator {
         let start = calendar.startOfDay(for: date)
         return DateInterval(start: start, end: calendar.date(byAdding: .day, value: 1, to: start) ?? start)
     }
+}
+
+/// What suggestions read from the store, once (PLAN-019 task 7 fix 1).
+struct DayPlanSources {
+    var mode: AppMode
+    var usualDays: [UsualDay]
+    var occupied: [DateInterval]
+    /// Days that already have accepted suggested blocks.
+    var routineDays: Set<Date>
+    var goals: [GoalPlanningRequest]
+    var fitnessGoalID: UUID?
+    var splits: [Int: SplitDay]
+    var place: TrainingPlace
+    var workoutStartMinute: Int
+}
+
+/// The day Not today (or Not now) was tapped, `yyyy-MM-dd`, shared by Today's card and the
+/// briefing. UI tests use their own key, cleared at each launch.
+enum DayPlanDismissal {
+    static let key: String = {
+        let uiKey = "uiTest.dayPlan.dismissed"
+        guard LaunchMode.isUITesting else { return "dayPlan.dismissed" }
+        UserDefaults.standard.removeObject(forKey: uiKey)
+        return uiKey
+    }()
+
+    static var day: String { UserDefaults.standard.string(forKey: key) ?? "" }
 }
 
 extension DayPlanCoordinator {

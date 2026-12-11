@@ -27,13 +27,15 @@ struct NowActions {
 
     /// Adds `minutes` to the end of the block. While you are in it, the extended block counts as
     /// taken time, so what comes next is proposed later.
-    func extend(_ item: TodayTimelineItem, byMinutes minutes: Int) throws -> NowActionChange {
+    /// `fromNow` adds the minutes to now when the block has already ended (Still working, PLAN-019).
+    func extend(_ item: TodayTimelineItem, byMinutes minutes: Int, fromNow: Bool = false) throws -> NowActionChange {
         guard minutes > 0, let block = timeBlock(for: item) else { throw NowActionError.notExtendable }
         let before = (block.startAt, block.endAt)
+        let base = fromNow ? max(block.endAt, store.clock.now) : block.endAt
         try store.updateTimeBlock(
             block,
             startAt: block.startAt,
-            endAt: block.endAt.addingTimeInterval(TimeInterval(minutes * 60)),
+            endAt: base.addingTimeInterval(TimeInterval(minutes * 60)),
             reason: Self.extendedReason,
             provenance: nil
         )

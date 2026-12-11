@@ -104,7 +104,12 @@ struct DayProposer {
             let from = max(work.start, area.start)
             let pieces = free(in: DateInterval(start: from, end: max(from, min(work.end, area.end))), excluding: taken)
                 .filter { $0.duration >= TimeInterval(Self.shortestWorkMinutes * 60) }
-            if pieces.isEmpty { didntFit.append("Work") }
+            if pieces.isEmpty {
+                didntFit.append("Work")
+            } else if work.end > area.end {
+                // Work past wind-down is cut there, and the card says so.
+                didntFit.append("the end of Work")
+            }
             for (index, piece) in pieces.enumerated() { add("work.\(index)", "Work", piece, .work) }
         }
 
@@ -139,6 +144,20 @@ struct DayProposer {
             didntFit: didntFit,
             windDown: usual.includesWindDown ? inputs.window.end : nil
         )
+    }
+
+    /// Rows may start at most this long before now: the card's rows age while it is open.
+    static let pastToleranceMinutes = 5
+
+    /// Why `rows` can't be added at `now`: a row already past its start, outside `window`
+    /// (in sleep or past wind-down), or overlapping. Nil when they can.
+    static func refusal(of rows: [ProposedDayRow], now: Date, window: DateInterval, occupied: [DateInterval]) -> String? {
+        let earliest = now.addingTimeInterval(TimeInterval(-pastToleranceMinutes * 60))
+        if let row = rows.first(where: { $0.startAt < earliest }) { return "\(row.title) starts before now." }
+        if let row = rows.first(where: { $0.startAt < window.start || $0.endAt > window.end }) {
+            return "\(row.title) runs into your sleep."
+        }
+        return overlap(in: rows, occupied: occupied)
     }
 
     /// The first overlap among `rows` or with `occupied`, as "Lunch overlaps Work.", or nil.
