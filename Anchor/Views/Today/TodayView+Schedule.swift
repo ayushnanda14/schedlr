@@ -40,12 +40,17 @@ extension TodayView {
         }
 
         let night = ProposalCoordinator(repository: store, clock: store.clock).tonight(now: now)
-        // After midnight, before the usual wake, "tonight" is the night already under way.
+        // After midnight, before the usual wake, or after a night up until noon (P19-A), "tonight"
+        // is the night already under way.
         let afterMidnight = store.isAfterMidnightOfTonight(at: now)
         if night.windDownStart <= now || afterMidnight {
             VStack(alignment: .leading, spacing: AnchorSpacing.xs) {
                 AnchorSectionHeader(title: "Tonight")
-                windDownRow(afterMidnight ? store.usualNight(containing: now) : night, now: now, identifier: "today.tonight")
+                windDownRow(
+                    afterMidnight ? store.sleepPlan().night(of: store.bedNightDay(at: now), calendar: store.clock.calendar) : night,
+                    now: now,
+                    identifier: "today.tonight"
+                )
             }
         }
         if !snapshot.later.isEmpty || night.windDownStart > now {
@@ -107,7 +112,9 @@ extension TodayView {
             AnchorTimeBlockRow(time: time(night.windDownStart), title: "Wind down", detail: detail, state: .upcoming)
             .accessibilityIdentifier(identifier)
         } else if let since = store.inBedSince(now: now) {
-            AnchorTimeBlockRow(time: time(since), title: "In bed", detail: "Usual bed \(time(night.bedtime))", state: .current)
+            // After a night up the time alone could read as tonight's, so the title says it.
+            let title = since >= night.wake ? "In bed at \(time(since))" : "In bed"
+            AnchorTimeBlockRow(time: time(since), title: title, detail: "Usual bed \(time(night.bedtime))", state: .current)
                 .accessibilityIdentifier("today.inBed")
         } else {
             AnchorTimeBlockRow(
@@ -141,9 +148,11 @@ extension TodayView {
     }
 
     private func goToBed() {
+        let now = store.clock.now
+        let lastNight = store.countsAsLastNight(now)
         let change = store.goToBed()
-        let time = store.clock.now.formatted(date: .omitted, time: .shortened)
-        registerStatusUndo(change, message: "In bed at \(time)")
+        let time = now.formatted(date: .omitted, time: .shortened)
+        registerStatusUndo(change, message: lastNight ? "Bedtime logged for last night" : "In bed at \(time)")
     }
 
     private func timelineRow(_ item: TodayTimelineItem, state: AnchorTimeState) -> some View {

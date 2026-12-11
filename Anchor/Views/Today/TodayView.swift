@@ -212,8 +212,10 @@ struct TodayView: View {
             }
             .anchorDetailSheet(isPresented: $showSleepQuestion, title: "When did you get to sleep?") {
                 let now = store.clock.now
+                let usualBedtime = store.usualBedtime(before: now)
                 SleepQuestionSheet(
-                    usualBedtime: store.usualBedtime(before: now),
+                    usualBedtime: usualBedtime,
+                    usualWake: store.usualNight(containing: usualBedtime).wake,
                     morning: now,
                     calendar: store.clock.calendar,
                     onAnswer: logSleep

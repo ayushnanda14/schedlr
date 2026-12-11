@@ -64,17 +64,20 @@ struct MorningBriefingSection: View {
 /// "When did you get to sleep?" (PLAN-012): the usual bedtime, an hour later, or a picked time.
 struct SleepQuestionSheet: View {
     let usualBedtime: Date
+    /// That morning's usual wake: a picked time after it is a bedtime after a night up (P19-A).
+    let usualWake: Date
     let morning: Date
     let calendar: Calendar
     /// Returns false when nothing was logged, and the sheet says so.
     let onAnswer: (Date) -> Bool
 
     @State private var picked: Date
-    @State private var rejected = false
+    @State private var rejection: String?
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
-    init(usualBedtime: Date, morning: Date, calendar: Calendar, onAnswer: @escaping (Date) -> Bool) {
+    init(usualBedtime: Date, usualWake: Date, morning: Date, calendar: Calendar, onAnswer: @escaping (Date) -> Bool) {
         self.usualBedtime = usualBedtime
+        self.usualWake = usualWake
         self.morning = morning
         self.calendar = calendar
         self.onAnswer = onAnswer
@@ -84,10 +87,10 @@ struct SleepQuestionSheet: View {
     var body: some View {
         let late = usualBedtime.addingTimeInterval(3600)
         VStack(alignment: .leading, spacing: AnchorSpacing.lg) {
-            Button("On time (\(Self.time(usualBedtime)))") { rejected = !onAnswer(usualBedtime) }
+            Button("On time (\(Self.time(usualBedtime)))") { answer(usualBedtime) }
                 .buttonStyle(AnchorButtonStyle(kind: .secondary, fullWidth: true))
                 .accessibilityIdentifier("sleepQuestion.onTime")
-            Button("About an hour late (\(Self.time(late)))") { rejected = !onAnswer(late) }
+            Button("About an hour late (\(Self.time(late)))") { answer(late) }
                 .buttonStyle(AnchorButtonStyle(kind: .secondary, fullWidth: true))
                 .accessibilityIdentifier("sleepQuestion.late")
             // At accessibility sizes the label stacks above the picker instead of squeezing beside it.
@@ -102,23 +105,40 @@ struct SleepQuestionSheet: View {
                 DatePicker("Another time", selection: $picked, displayedComponents: .hourAndMinute)
                     .labelsHidden()
             }
+            if let date = pickedBedtime, date > usualWake {
+                Text("Counts as last night's sleep.")
+                    .font(AnchorFont.footnote)
+                    .foregroundStyle(AnchorColor.textSecondary)
+                    .accessibilityIdentifier("sleepQuestion.lastNight")
+            }
             Button("Save") {
-                let parts = calendar.dateComponents([.hour, .minute], from: picked)
-                if let hour = parts.hour, let minute = parts.minute,
-                   let date = LocalSwiftDataStore.bedtimeDate(hour: hour, minute: minute, morning: morning, calendar: calendar) {
-                    rejected = !onAnswer(date)
-                }
+                if let date = pickedBedtime { answer(date) }
             }
             .buttonStyle(AnchorButtonStyle(kind: .primary, fullWidth: true))
             .accessibilityIdentifier("sleepQuestion.save")
-            if rejected {
-                Text("That time isn't in last night. Pick another.")
+            if let rejection {
+                Text(rejection)
                     .font(AnchorFont.footnote)
                     .foregroundStyle(AnchorColor.textSecondary)
                     .accessibilityIdentifier("sleepQuestion.rejected")
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    /// The picked clock time as a bedtime of the night before `morning`.
+    private var pickedBedtime: Date? {
+        let parts = calendar.dateComponents([.hour, .minute], from: picked)
+        guard let hour = parts.hour, let minute = parts.minute else { return nil }
+        return LocalSwiftDataStore.bedtimeDate(hour: hour, minute: minute, morning: morning, calendar: calendar)
+    }
+
+    private func answer(_ bedtime: Date) {
+        guard !onAnswer(bedtime) else { rejection = nil; return }
+        // A pm time is read as the afternoon before; before the night's window, that's a nap (P19-A).
+        rejection = bedtime < LocalSwiftDataStore.earliestBedtime(usualBedtime: usualBedtime)
+            ? "After noon counts as a nap, not last night's sleep."
+            : "That time isn't in last night. Pick another."
     }
 
     private static func time(_ date: Date) -> String {

@@ -355,6 +355,25 @@ final class AnchorUITests: XCTestCase {
         XCTAssertTrue(question.waitForExistence(timeout: 5), "Undo brings the question back")
     }
 
+    /// PLAN-019 P19-A: after a night up, Going to bed logs last night's bedtime. The app runs in a
+    /// time zone where it is 9-something in the morning: after the usual wake, before noon.
+    func testGoingToBedAfterANightUpLogsLastNight() {
+        app.terminate()
+        app.launchEnvironment["TZ"] = Self.timeZoneWhereItIsNineAM()
+        app.launch()
+        finishOnboardingIfShown()
+
+        let bed = app.buttons["today.goingToBed"]
+        XCTAssertTrue(bed.waitForExistence(timeout: 10), "Last night still offers Going to bed")
+        bed.tap()
+        func containing(_ text: String) -> XCUIElement {
+            app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", text)).firstMatch
+        }
+        XCTAssertTrue(containing("Bedtime logged for last night").waitForExistence(timeout: 5), "Undo notice")
+        XCTAssertTrue(containing("In bed at ").waitForExistence(timeout: 5), "Tonight shows when you went to bed")
+        XCTAssertFalse(app.buttons["today.goingToBed"].exists, "Tonight's wind down doesn't offer it again")
+    }
+
     func testWakeCheckDelayAppearsOnlyWhileAskIfImUpIsOn() {
         // setUp left the wake alarm off, which disables the wake check; turn it on first.
         app.tabBars.buttons["Settings"].tap()
@@ -552,6 +571,16 @@ final class AnchorUITests: XCTestCase {
         app.launchArguments = ["-ui-testing", "-ui-testing-current-block"]
         app.launch()
         finishOnboardingIfShown()
+    }
+
+    /// A fixed-offset zone (for the app's `TZ`) where the local hour is now 9.
+    private static func timeZoneWhereItIsNineAM() -> String {
+        var utc = Calendar(identifier: .gregorian)
+        utc.timeZone = TimeZone(identifier: "UTC")!
+        var offset = 9 - utc.component(.hour, from: Date())
+        if offset < -12 { offset += 24 }
+        // Etc/GMT signs are inverted: Etc/GMT-9 is UTC+9.
+        return offset == 0 ? "Etc/GMT" : "Etc/GMT\(offset > 0 ? "-" : "+")\(abs(offset))"
     }
 
     /// The fixture's Next block starts two hours from now; it needs to still be today.
