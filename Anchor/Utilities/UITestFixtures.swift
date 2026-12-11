@@ -6,8 +6,10 @@ import Foundation
 @MainActor
 enum UITestFixtures {
     static let currentBlockTitle = "Focus block"
+    static let nextBlockTitle = "Next block"
 
-    /// A task from 30 minutes ago to an hour from now, so Now shows it with its actions.
+    /// A task from 30 minutes ago to an hour from now, so Now shows it with its actions, and a
+    /// short one after it, so Next has a row (it lands tomorrow, and is skipped, near midnight).
     static func addCurrentBlock(store: LocalSwiftDataStore) {
         precondition(LaunchMode.isUITesting, "Fixtures are only for the in-memory UI test store")
         let now = store.clock.now
@@ -19,6 +21,13 @@ enum UITestFixtures {
             endAt: now.addingTimeInterval(60 * 60),
             kind: .task,
             planTaskID: task.id
+        ))
+        guard let next = try? store.createPlanTask(PlanTaskDraft(title: nextBlockTitle, estimatedDurationMinutes: 30)) else { return }
+        _ = try? store.createTimeBlock(TimeBlockDraft(
+            startAt: now.addingTimeInterval(90 * 60),
+            endAt: now.addingTimeInterval(120 * 60),
+            kind: .task,
+            planTaskID: next.id
         ))
     }
 

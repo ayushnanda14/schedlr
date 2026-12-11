@@ -121,14 +121,14 @@ final class AnchorUITests: XCTestCase {
         app.launch()
         finishOnboardingIfShown()
 
-        let adjust = app.buttons["today.adjustCurrent"]
-        XCTAssertTrue(adjust.waitForExistence(timeout: 10), "The fixture block should be in Now")
-        adjust.tap()
-        let addFifteen = app.buttons["Add 15 min"]
-        XCTAssertTrue(addFifteen.waitForExistence(timeout: 5))
-        addFifteen.tap()
+        let more = app.buttons["today.now.more"]
+        XCTAssertTrue(more.waitForExistence(timeout: 10), "The fixture block should be in Now")
+        more.tap()
+        let addThirty = app.buttons["Add 30 min"]
+        XCTAssertTrue(addThirty.waitForExistence(timeout: 5))
+        addThirty.tap()
 
-        let added = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "Added 15 min to")).firstMatch
+        let added = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "Added 30 min to")).firstMatch
         XCTAssertTrue(added.waitForExistence(timeout: 5), "Extending should confirm with Undo")
         app.buttons["Undo"].tap()
         XCTAssertFalse(added.waitForExistence(timeout: 2))
@@ -177,7 +177,7 @@ final class AnchorUITests: XCTestCase {
 
         let context = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "Mock interview")).firstMatch
         XCTAssertTrue(context.waitForExistence(timeout: 10), "Now should say what kind of session it is")
-        let done = app.buttons["today.completeCurrent"]
+        let done = app.buttons["today.now.done"]
         XCTAssertTrue(done.waitForExistence(timeout: 5))
         done.tap()
 
@@ -205,7 +205,7 @@ final class AnchorUITests: XCTestCase {
 
         let context = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "Study · Arrays and strings")).firstMatch
         XCTAssertTrue(context.waitForExistence(timeout: 10), "Now should name the topic")
-        let done = app.buttons["today.completeCurrent"]
+        let done = app.buttons["today.now.done"]
         XCTAssertTrue(done.waitForExistence(timeout: 5))
         done.tap()
         XCTAssertFalse(app.descendants(matching: .any)["sessionNote.text"].waitForExistence(timeout: 2), "Only mock interviews ask for a note")
@@ -239,6 +239,101 @@ final class AnchorUITests: XCTestCase {
         // Done on the section hides it for today.
         app.buttons["Done with the morning briefing for today"].tap()
         XCTAssertTrue(open.waitForNonExistence(timeout: 5))
+    }
+
+    func testProposedTodayGalleryControls() {
+        app.terminate()
+        app.launchArguments = ["-ui-testing", "-anchor-gallery", "5"]
+        app.launch()
+
+        for id in ["done", "add15", "pause", "more"] {
+            XCTAssertTrue(app.buttons["gallery.now.\(id)"].waitForExistence(timeout: 10), "gallery.now.\(id)")
+        }
+        let complete = app.buttons["gallery.complete.Lunch"]
+        XCTAssertTrue(complete.exists)
+        XCTAssertEqual(complete.value as? String, "Not done")
+        complete.tap()
+        let done = NSPredicate(format: "value == %@", "Done")
+        expectation(for: done, evaluatedWith: complete)
+        waitForExpectations(timeout: 5)
+    }
+
+    func testGalleryMotionControlsStillChangeState() {
+        app.terminate()
+        app.launchArguments = ["-ui-testing", "-anchor-gallery", "3"]
+        app.launch()
+
+        let check = app.buttons["gallery.motion.check"]
+        XCTAssertTrue(check.waitForExistence(timeout: 10))
+        XCTAssertEqual(check.value as? String, "Not done")
+        check.tap()
+        expectation(for: NSPredicate(format: "value == %@", "Done"), evaluatedWith: check)
+        waitForExpectations(timeout: 5)
+
+        let metric = app.descendants(matching: .any)["gallery.motion.metric"]
+        XCTAssertTrue(metric.waitForExistence(timeout: 5))
+        XCTAssertTrue(metric.label.contains("3"))
+        app.buttons["gallery.motion.increment"].tap()
+        expectation(for: NSPredicate(format: "label CONTAINS %@", "4"), evaluatedWith: metric)
+        waitForExpectations(timeout: 5)
+    }
+
+    // MARK: - One-tap Today (PLAN-018)
+
+    func testAddFifteenMinutesDirectlyOnTheNowCard() {
+        launchWithCurrentBlock()
+        let add = app.buttons["today.now.add15"]
+        XCTAssertTrue(add.waitForExistence(timeout: 10), "+15 min is on the card, not in a menu")
+        let range = app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@ AND label CONTAINS %@", "left", "–")).firstMatch
+        XCTAssertTrue(range.waitForExistence(timeout: 5))
+        let before = range.label
+        add.tap()
+        let changed = NSPredicate(format: "label != %@", before)
+        expectation(for: changed, evaluatedWith: range)
+        waitForExpectations(timeout: 5)
+        XCTAssertTrue(app.buttons["Undo"].waitForExistence(timeout: 5))
+    }
+
+    func testCompleteANextRowInOneTapThenUndo() throws {
+        try skipNearMidnight()
+        launchWithCurrentBlock()
+        let complete = app.buttons["Mark Next block done"]
+        XCTAssertTrue(complete.waitForExistence(timeout: 10), "The Next row has a complete button")
+        XCTAssertTrue(complete.identifier.hasPrefix("today.timeline.complete."))
+        complete.tap()
+        XCTAssertTrue(complete.waitForNonExistence(timeout: 5), "The completed row leaves the timeline")
+        let undo = app.buttons["Undo"]
+        XCTAssertTrue(undo.waitForExistence(timeout: 5))
+        undo.tap()
+        XCTAssertTrue(complete.waitForExistence(timeout: 5), "Undo restores the row")
+    }
+
+    func testNextRowLeadingPartIsAButtonThatOpensEdit() throws {
+        try skipNearMidnight()
+        launchWithCurrentBlock()
+        let complete = app.buttons["Mark Next block done"]
+        XCTAssertTrue(complete.waitForExistence(timeout: 10))
+        XCTAssertTrue(complete.identifier.hasPrefix("today.timeline.complete."), "The complete button stays separate")
+        let leading = app.buttons.matching(NSPredicate(format: "label CONTAINS %@ AND label CONTAINS %@", "Next block", "30 min")).firstMatch
+        XCTAssertTrue(leading.exists, "The row's leading part is a button")
+        XCTAssertNotEqual(leading.identifier, complete.identifier)
+        // Content scrolls under the glass bottom bar (it is inset, so the row can always clear it);
+        // on short phones the row starts beneath the bar, where XCUITest still calls it hittable.
+        let barTop = app.buttons["today.add"].frame.minY
+        for _ in 0..<4 where leading.frame.maxY > barTop { app.swipeUp() }
+        XCTAssertLessThanOrEqual(leading.frame.maxY, barTop, "The row scrolls clear of the bottom bar")
+        leading.tap()
+        XCTAssertTrue(app.descendants(matching: .any)["schedule.edit.save"].waitForExistence(timeout: 5), "Edit opens")
+    }
+
+    func testMoreMenuOnTheNowCardOffersTheRareActions() {
+        launchWithCurrentBlock()
+        let more = app.buttons["today.now.more"]
+        XCTAssertTrue(more.waitForExistence(timeout: 10))
+        more.tap()
+        for title in ["Done for now", "Edit or move…", "I'm cleaning"] {
+            XCTAssertTrue(app.buttons[title].waitForExistence(timeout: 5), title)
+        }
     }
 
     func testAnswerTheSleepQuestionThenUndo() {
@@ -361,6 +456,20 @@ final class AnchorUITests: XCTestCase {
     }
 
     // MARK: - Helpers
+
+    private func launchWithCurrentBlock() {
+        app.terminate()
+        app.launchArguments = ["-ui-testing", "-ui-testing-current-block"]
+        app.launch()
+        finishOnboardingIfShown()
+    }
+
+    /// The fixture's Next block starts two hours from now; it needs to still be today.
+    private func skipNearMidnight() throws {
+        guard Calendar.current.isDateInToday(Date().addingTimeInterval(125 * 60)) else {
+            throw XCTSkip("Too close to midnight for a Next block today.")
+        }
+    }
 
     /// Setup's last step is the alarm offer (PLAN-007); tests answer Not now, so nothing prompts.
     private func finishOnboardingIfShown() {

@@ -23,7 +23,7 @@ The engineering docs under [`engineering/`](engineering/README.md) describe the 
 1. Open `Anchor.xcodeproj` and pick your team under Signing & Capabilities. A free Apple ID works for your own phone; its builds expire after 7 days.
 2. Run the `Anchor` scheme on a simulator or a device.
 
-If you change `project.yml`, run `xcodegen generate`. It clears the signing team, so set the team again afterwards.
+If you change `project.yml`, run `xcodegen generate`. It clears the signing team, so run `python3 scripts/restore-signing-team.py` afterwards to set it again.
 
 ## Keep it on your iPhone with SideStore
 

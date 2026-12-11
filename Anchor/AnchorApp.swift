@@ -9,13 +9,11 @@ struct AnchorApp: App {
     private let sharedModelContainer: ModelContainer?
     private let storeErrorCode: String?
     private let notificationBridge: NotificationCenterBridge?
-    private let deepLinks = DeepLinkInbox()
+    private let deepLinks = AnchorContainer.deepLinks
 
     init() {
         do {
-            let container = try AnchorStoreOpener.open { schema in
-                ModelConfiguration(schema: schema, isStoredInMemoryOnly: LaunchMode.isUITesting)
-            }
+            let container = try AnchorContainer.shared.get()
             sharedModelContainer = container
             storeErrorCode = nil
             let bridge = NotificationCenterBridge(context: container.mainContext, deepLinks: deepLinks)

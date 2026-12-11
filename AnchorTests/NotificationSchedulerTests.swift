@@ -551,7 +551,7 @@ final class NotificationSchedulerTests: XCTestCase {
         // Re-plan from earlier in the day: the skipped block must not come back.
         await NotificationScheduler.refresh(context: context, center: center, now: now, calendar: Self.calendar)
 
-        XCTAssertEqual(center.pending.filter { $0.payload.kind == .timeBlock }.map(\.title), ["Review", "Still on? Review"])
+        XCTAssertEqual(center.pending.filter { $0.payload.kind == .timeBlock }.map(\.title), ["Review", "Still on for Review?"])
     }
 
     func testPlus15KeepsActionsAndBedtimeIgnoresQuietHours() async throws {
@@ -783,6 +783,18 @@ final class NotificationSchedulerTests: XCTestCase {
         XCTAssertTrue(NotificationLedger.inferredDeliveries(try entries(), now: fireAt.addingTimeInterval(60)).isEmpty)
         let withdrawn = try ledger().filter { $0.outcome == .withdrawn }
         XCTAssertEqual(withdrawn.count, Set(withdrawn.map(\.requestIdentifier)).count, "Recorded once per reminder")
+    }
+
+    func testTheWidgetSnapshotIsWrittenEvenWhenNotificationsAreDenied() async throws {
+        try insertProfileAndPreferences(gymOnly: true)
+        try context.save()
+        center.status = .denied
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("\(UUID().uuidString).json")
+        defer { try? FileManager.default.removeItem(at: url) }
+
+        await NotificationScheduler.refresh(context: context, center: center, now: now, calendar: Self.calendar, widgetSnapshotURL: url)
+
+        XCTAssertNotNil(WidgetSnapshot.read(from: url))
     }
 
     func testAMovedReminderCountsOnlyAtItsNewTimeAndAFiredOneThatReturnsCountsTwice() {

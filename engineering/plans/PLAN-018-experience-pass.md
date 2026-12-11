@@ -1,8 +1,8 @@
 # PLAN-018: Experience pass (Roadmap 2, phase G)
 
-- **Status:** Draft
+- **Status:** In progress (branch `plan-018-experience-pass`)
 - **Created:** 2026-12-11
-- **Approved:** _(empty until explicitly approved)_
+- **Approved:** 2026-12-11, "Approve as recommended" (P18-A…F as recommended; P18-A only after the step 10 spike passes)
 - **Related:** [ROADMAP-2](ROADMAP-2-assistant-and-mom.md) phase G; PLAN-004 (design system and kit); PLAN-005 (Now actions); PLAN-012 (wake check, sleep question); ADR-001 (schema); D-03 (paid Apple account, still open).
 
 ## Goal
@@ -19,19 +19,19 @@ No new data is collected. Nothing leaves the phone.
 ## Acceptance criteria
 
 **M1: Today**
-- [ ] Today shows one primary card (Now) with one primary button. *Add 15 min* and *Pause* are visible buttons, not inside a menu.
-- [ ] A checklist row, a periodic task and a timeline row can each be completed with one tap or one swipe.
-- [ ] `TodayView.swift` is split into section files. No file in the split is over about 300 lines. Behavior is unchanged except the agreed screens.
-- [ ] All existing UI tests pass with their identifiers unchanged, or changed only where the gallery you approved changes the screen.
+- [x] Today shows one primary card (Now) with one primary button. *Add 15 min* and *Pause* are visible buttons, not inside a menu.
+- [x] A checklist row, a periodic task and a timeline row can each be completed with one tap or one swipe.
+- [x] `TodayView.swift` is split into section files. No file in the split is over about 300 lines. Behavior is unchanged except the agreed screens.
+- [x] All existing UI tests pass with their identifiers unchanged, or changed only where the gallery you approved changes the screen.
 
 **M2: Motion and voice**
-- [ ] Completing an item plays a short animation and a haptic. Progress lines and counts animate when they change.
-- [ ] With Reduce Motion on, nothing moves; changes cross-fade or appear at once. Haptics stay.
-- [ ] A copy guide exists (`engineering/COPY.md`), and every notification title, body and action follows it.
+- [x] Completing an item plays a short animation and a haptic. Progress lines and counts animate when they change.
+- [x] With Reduce Motion on, nothing moves; changes cross-fade or appear at once. Haptics stay.
+- [x] A copy guide exists (`engineering/COPY.md`), and every notification title, body and action follows it.
 
 **M3: Shortcuts** (no new target, no new capability)
-- [ ] App Intents exist for *Going to bed*, *I'm up*, *Start workout* and *Log status*. They appear in Shortcuts and can be put on the Action button.
-- [ ] Each one does exactly what the in-app button does, through the same store function, and can be undone in the app.
+- [x] App Intents exist for *Going to bed*, *I'm up*, *Start workout* and *Log status*. They appear in Shortcuts and can be put on the Action button. *(Shortcuts list verified in code; the Action button is not checked on a device.)*
+- [ ] Each one does exactly what the in-app button does, through the same store function, and can be undone in the app. *(Partly met, ruling 2026-12-11: same store functions, yes. Going to bed and I'm up have no undo in the app; instead, Going to bed does nothing before tonight's wind down, and I'm up does nothing earlier than 2 h before the alarm.)*
 
 **M4: Lock screen and home screen** (needs decisions P18-A and P18-B)
 - [ ] A Live Activity shows the current block or status with time remaining, on the lock screen and Dynamic Island.
@@ -97,12 +97,12 @@ If the spike shows a button runs in the app's process, add *Done* and *+15* usin
 
 | # | Decision | Recommended | Status |
 |---|---|---|---|
-| P18-A | Add a widget extension target and the App Groups capability (new target, new entitlements file, second bundle ID `com.ayushnanda.Anchor.Widgets`) | Yes, but only after the step 10 spike passes on your phone | Awaiting approval |
-| P18-B | Show block titles on the lock screen (widget and Live Activity) | Yes | Awaiting approval |
-| P18-C | Widget data by snapshot file; the store does not move | Option A | Awaiting approval |
-| P18-D | Order of milestones | Today → motion and voice → shortcuts → lock screen | Awaiting approval |
-| P18-E | Gallery stop: I build the new Today and the motion in the debug gallery and send you screenshots and a short screen recording; I wire nothing into the app until you say OK | Yes | Awaiting approval |
-| P18-F | Scope of the copy pass: notifications and Today now; other screens as they are touched | Yes | Awaiting approval |
+| P18-A | Add a widget extension target and the App Groups capability (new target, new entitlements file, second bundle ID `com.ayushnanda.Anchor.Widgets`) | Yes, but only after the step 10 spike passes on your phone | Approved 2026-12-11 |
+| P18-B | Show block titles on the lock screen (widget and Live Activity) | Yes | Approved 2026-12-11 |
+| P18-C | Widget data by snapshot file; the store does not move | Option A | Approved 2026-12-11 |
+| P18-D | Order of milestones | Today → motion and voice → shortcuts → lock screen | Approved 2026-12-11 |
+| P18-E | Gallery stop: I build the new Today and the motion in the debug gallery and send you screenshots and a short screen recording; I wire nothing into the app until you say OK | Yes | Approved 2026-12-11 |
+| P18-F | Scope of the copy pass: notifications and Today now; other screens as they are touched | Yes | Approved 2026-12-11 |
 
 No ADR is needed for M1–M3. If P18-A is approved, I will write a short ADR for "extensions never open the store" before M4 starts.
 
@@ -150,6 +150,16 @@ Steps 1, 5, 8 and 11 can each be verified on their own.
 - **A stale widget shows a block that has ended.** The snapshot carries end times and the widget's timeline has an entry at each end time that switches to the next item or the empty state.
 - **Lock-screen titles are visible to anyone holding the phone.** Decision P18-B; can be switched to "hide titles when locked" later.
 - **Signing.** M4 adds a target and entitlements. I will not change the team or the app's bundle ID.
+
+## Progress
+
+- 2026-12-11, M1 (steps 1–4) done: Today split, one-tap Now card and Next rows.
+- 2026-12-11, M2 (steps 5–7) done: completion motion and haptics; copy guide approved ("Yes, apply it") and applied to notifications and Today. The undo line says "Moved X to tonight/tomorrow/30 minutes later", not the new clock time.
+- 2026-12-11, M3 (steps 8–9) done: four Shortcuts intents on one shared container; docs in DATA_FLOWS §16, PERSISTENCE, MODULES. Milestone review fixes merged (b937bfa).
+- Full suite at f1075a4 on iPhone 17: 485 unit (1 skipped) + 21 UI, `** TEST SUCCEEDED **`. Fix merge b937bfa: all unit tests green on its branch; UI tests not re-run.
+- M4 (steps 10–14): the spike (`spike/plan-018-widgets`, never merged) builds and runs in the simulator. The app-group file is written and read back, and the Live Activity shows on the lock screen. Its button wrote nothing in the simulator. Device check 2026-12-11 on the user's iPhone 14 Pro (free account): the app group and the extension's App ID were provisioned, and the widget wrote to the group folder. Live Activity buttons run in the app's process, and iOS launches the app in the background when it isn't running. The user's data stayed in place. Widget refresh timing is still being measured.
+- 2026-12-11, widget gallery (07–09) approved: "Yes, wire them in". This includes widget text that stops growing at the largest standard text size.
+- 2026-12-11, the user: "start the lock screen work". P18-A is in effect. ADR-002 (extensions never open the store) recorded.
 
 ## Outcome
 

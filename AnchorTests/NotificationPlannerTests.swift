@@ -206,6 +206,8 @@ final class NotificationPlannerTests: XCTestCase {
         )
         XCTAssertEqual(planned.count, NotificationPlanner.horizonDays)
         XCTAssertEqual(planned.first?.identifier, "anchor.bedtime.night.20260910")
+        XCTAssertEqual(planned.first?.title, "Time to wind down")
+        XCTAssertTrue(planned.first?.body.hasPrefix("Bed at ") == true)
         XCTAssertEqual(planned.last?.identifier, "anchor.bedtime.night.20260916")
     }
 
@@ -298,7 +300,8 @@ final class NotificationPlannerTests: XCTestCase {
             now: now, mode: .normal, lateNight: false, preferences: only(\.gymEnabled),
             gymDays: [GymReminderDay(weekday: 2, title: "Upper A", isRest: false)], tasks: []
         )
-        XCTAssertEqual(planned.first?.body, "Upper A is on today's plan.")
+        XCTAssertEqual(planned.first?.title, "Upper A today")
+        XCTAssertEqual(planned.first?.body, "It's on your plan.")
     }
 
     func testTrainedSkippedOrCompletedDaysGetNoGymReminder() {
@@ -353,7 +356,7 @@ final class NotificationPlannerTests: XCTestCase {
         let original = try XCTUnwrap(planned.first { $0.kind == .timeBlock && !$0.identifier.hasSuffix(".again") })
         let again = try XCTUnwrap(planned.first { $0.identifier == original.identifier + ".again" })
         XCTAssertEqual(again.fireAt, date(year: 2026, month: 9, day: 10, hour: 13, minute: 10))
-        XCTAssertEqual(again.title, "Still on? Deep work")
+        XCTAssertEqual(again.title, "Still on for Deep work?")
         XCTAssertEqual(again.body, original.body)
         XCTAssertEqual(again.reason, "You didn't respond to the first reminder.")
         XCTAssertEqual(again.categoryID, original.categoryID)
@@ -631,7 +634,7 @@ extension NotificationPlannerTests {
         XCTAssertEqual(planned?.fireAt, at(7, 20), "Wake check at 7:10 plus 10")
         XCTAssertEqual(planned?.identifier, "anchor.sleep.question.20260911")
         XCTAssertEqual(planned?.title, "When did you get to sleep?")
-        XCTAssertEqual(planned?.body, "Last night isn't logged yet.")
+        XCTAssertEqual(planned?.body, "I'll fix last night's log.")
         XCTAssertEqual(planned?.actions, [.sleptOnTime, .sleptLate, .sleptAt])
         XCTAssertEqual(planned?.categoryID, .sleepCheck)
         XCTAssertEqual(sleep(morning(moreTimes: 1))?.fireAt, at(7, 30))

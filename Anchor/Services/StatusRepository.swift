@@ -205,6 +205,11 @@ extension LocalSwiftDataStore {
         return calendar.startOfDay(for: date < lastNight.wake ? previousDay : date)
     }
 
+    /// After midnight but before the usual wake: the night already under way is "tonight".
+    func isAfterMidnightOfTonight(at date: Date) -> Bool {
+        usualNightDay(containing: date) < clock.calendar.startOfDay(for: date)
+    }
+
     // MARK: Going to bed (PLAN-010)
 
     /// Logs going to bed now: ends any open status (Undo restores it) and stops tonight's

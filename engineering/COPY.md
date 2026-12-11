@@ -1,0 +1,44 @@
+# Anchor copy guide
+
+- **Status:** Approved 2026-12-11 ("Yes, apply it")
+- **Applies to:** every notification (title, body, action buttons), Today, and any screen touched from now on.
+
+## Who is speaking
+
+Anchor sounds like someone who lives with you and is on your side: warm, direct, brief. They know your plan, they notice what slipped, and they never make you feel bad about it. Think of a mother who also happens to be very organised, not a coach and not an app.
+
+## Rules
+
+1. **Say the thing first.** Lead with the action or the fact: "Gym in 10 minutes", not "Reminder: your gym session starts soon".
+2. **Use your name for things.** Block, goal and exercise titles appear as you typed them. Never "your task" when we know it's "Quarterly report".
+3. **Short.** Titles under 30 characters. Bodies one sentence, under 70 characters. If it needs two sentences, the second one says what to do.
+4. **Talk to you, not about you.** "you", "your". Anchor speaks as "I" only when it is asking or admitting something ("I couldn't read that").
+5. **No guilt, no hype.** No "Don't forget!", "You missed…", "Great job!!", streak threats or exclamation marks. A missed thing is just information: "Still on?", "Want to move it?".
+6. **Questions get answerable buttons.** If a notification asks something, its buttons are the answers, in your words: *I'm up*, *10 more minutes*, *On time*.
+7. **Times as you'd say them.** "at 7:30", "in 10 minutes", "50 min left". Use the phone's 12/24-hour setting. No seconds, no dates for today.
+8. **Plain words.** "Move", not "reschedule"; "plan", not "timeline"; "block" only when there is no title. No internal names (buffer, exception, status kind).
+9. **Undo says what happened.** Past tense, the thing's name, nothing else: "Moved Lunch to 13:30", "Marked Gym done".
+10. **Same word for the same thing everywhere.** Done (not complete/finish), Move (not shift/reschedule), Pause/Resume, Going to bed, Wind down.
+
+## Before and after
+
+| Where | Now | Proposed |
+|---|---|---|
+| Block reminder body | Starts in 10 minutes. | Starts in 10 minutes. *(already right)* |
+| Gym notification | **Gym day** · Push is on today's plan. | **Push day today** · It's on your plan. |
+| Movement break | **Movement break** · Stand up and move for a minute. | **Stand up for a minute** · Stretch, walk, get some water. |
+| Wind down | **Wind down** · Wind down — aim for your target bedtime. | **Time to wind down** · Bed at 23:00. |
+| Sleep question | **When did you get to sleep?** · Last night isn't logged yet. | **When did you get to sleep?** · I'll fix last night's log. |
+| Typed time not understood | I couldn't read that. Try a time like 1:30. | I couldn't read that. Try 1:30 or 11pm. |
+| Follow-up | **Still on? Review** | **Still on for Review?** |
+| Undo banner | Marked complete | Marked Review done |
+| Undo banner | Moved 30 minutes later. | Moved Review to 14:30 |
+| Now card, nothing planned | Nothing planned right now | Nothing planned right now. *(already right)* |
+| Status | Now: Cleaning | Cleaning since 10:15 |
+| Empty-plan error | No free time today or tomorrow for the rest of Review. | No room left today or tomorrow for the rest of Review. |
+
+Wording only: no proposed line needs data Anchor doesn't already have at that point.
+
+## Not changing
+
+Settings labels, onboarding and Progress copy stay as they are until those screens are touched. Notification *reasons* (the small "why am I seeing this" line) keep their factual tone; they explain, they don't nudge.

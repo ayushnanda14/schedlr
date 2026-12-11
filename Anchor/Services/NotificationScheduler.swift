@@ -90,7 +90,9 @@ enum NotificationScheduler {
         now: Date = Date(),
         calendar: Calendar = .current,
         mayRequestAuthorization: Bool = true,
-        alarmClient: (any AlarmClient)? = BriefingAlarmScheduler.systemClient
+        alarmClient: (any AlarmClient)? = BriefingAlarmScheduler.systemClient,
+        // Nil in the unit-test host, so tests never touch the simulator's real group file or WidgetCenter.
+        widgetSnapshotURL: URL? = automaticRefreshEnabled ? WidgetSnapshot.groupFileURL : nil
     ) async {
         let previous = lastRefresh
         let current = Task {
@@ -101,7 +103,8 @@ enum NotificationScheduler {
                 now: now,
                 calendar: calendar,
                 mayRequestAuthorization: mayRequestAuthorization,
-                alarmClient: alarmClient
+                alarmClient: alarmClient,
+                widgetSnapshotURL: widgetSnapshotURL
             )
         }
         lastRefresh = current
@@ -114,7 +117,8 @@ enum NotificationScheduler {
         now: Date,
         calendar: Calendar,
         mayRequestAuthorization: Bool,
-        alarmClient: (any AlarmClient)?
+        alarmClient: (any AlarmClient)?,
+        widgetSnapshotURL: URL?
     ) async {
         ensurePreferences(in: context)
         // A background refresh can come before the first launch's seed.
@@ -181,6 +185,15 @@ enum NotificationScheduler {
                 client: alarmClient,
                 calendar: calendar
             )
+        }
+        // Whether or not reminders are allowed: the widgets read this file (PLAN-018 step 11).
+        // Not in UI-test runs, which must not touch the app group.
+        if !LaunchMode.isUITesting {
+            WidgetSnapshotWriter.write(store: statusStore, to: widgetSnapshotURL)
+        }
+        // Not in the unit-test host, where tests call `refresh` directly (PLAN-018 step 13).
+        if automaticRefreshEnabled, !LaunchMode.isUITesting {
+            await LiveActivityController.sync(store: statusStore)
         }
     }
 

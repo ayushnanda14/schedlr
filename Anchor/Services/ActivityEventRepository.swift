@@ -26,7 +26,7 @@ extension LocalSwiftDataStore {
             beforeStartAt: item.startAt,
             beforeEndAt: item.endAt,
             afterStartAt: item.startAt,
-            afterEndAt: clock.now,
+            afterEndAt: max(clock.now, item.startAt ?? clock.now), // a block not yet started ends no earlier than it starts
             reason: "Marked complete",
             createdAt: clock.now
         ))

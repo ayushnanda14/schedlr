@@ -25,6 +25,8 @@ struct NotificationPlanner {
     static let backupAlarmGapMinutes = 5
     static let moreTimeMinutes = 10
     static let maxMoreTimes = 2
+    /// "I'm up" from Shortcuts or the Action button counts only from this long before that morning's alarm.
+    static let imUpEarliestHoursBeforeAlarm = 2
     /// The sleep question comes this long after the wake check it follows.
     static let sleepQuestionGapMinutes = 10
     /// Only the first mornings get a backup alarm.
@@ -232,8 +234,8 @@ struct NotificationPlanner {
             return PlannedNotification(
                 identifier: id,
                 kind: .gym,
-                title: "Gym day",
-                body: "\(gymDay.title) is on today's plan.",
+                title: "\(gymDay.title) today",
+                body: "It's on your plan.",
                 reason: "\(weekdayName) is \(gymDay.title), and there's no exercise block in your timeline.",
                 fireAt: fire,
                 relatedRecordIDs: [],
@@ -329,7 +331,7 @@ struct NotificationPlanner {
                         identifier: identifier(kind: "sleep", key: "question", day: morning.day),
                         kind: .sleepCheck,
                         title: "When did you get to sleep?",
-                        body: "Last night isn't logged yet.",
+                        body: "I'll fix last night's log.",
                         reason: "Last night has no bedtime yet.",
                         fireAt: fire,
                         relatedRecordIDs: [],
@@ -392,7 +394,7 @@ struct NotificationPlanner {
         }
         var again = original
         again.identifier = id
-        again.title = "Still on? " + original.title
+        again.title = "Still on for \(original.title)?"
         again.reason = "You didn't respond to the first reminder."
         again.fireAt = fire
         return again
@@ -422,10 +424,10 @@ struct NotificationPlanner {
             return PlannedNotification(
                 identifier: identifier(kind: "bedtime", key: "night", day: day),
                 kind: .bedtime,
-                title: "Wind down",
+                title: "Time to wind down",
                 body: lighter
                     ? "Get to bed as soon as you can."
-                    : "Wind down — aim for your target bedtime.",
+                    : "Bed at \(timeText(fire)).",
                 reason: lighter
                     ? "Late-night mode is on, so this is a lighter wind-down cue."
                     : "This is the evening wind-down reminder.",
@@ -549,8 +551,8 @@ struct NotificationPlanner {
                 return PlannedNotification(
                     identifier: identifier(kind: "movement", key: hhmm, day: day),
                     kind: .movement,
-                    title: "Movement break",
-                    body: "Stand up and move for a minute.",
+                    title: "Stand up for a minute",
+                    body: "Stretch, walk, get some water.",
                     reason: "A short break between work blocks.",
                     fireAt: fire,
                     relatedRecordIDs: [],

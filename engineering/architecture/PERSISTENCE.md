@@ -5,9 +5,9 @@ Labels: V = Verified · D = Documented · P = Proposed · U = Unknown.
 
 ## Container (V)
 
-- **Created in** `Anchor/AnchorApp.swift` through `AnchorStoreOpener.open` (`Models/AnchorSchema.swift`, PLAN-005). It opens `ModelContainer(for: AnchorSchema.make(), migrationPlan: AnchorMigrationPlan.self, ...)`.
+- **Created once per process** in `Services/AnchorContainer.swift` (`AnchorContainer.shared`, PLAN-018 step 8) through `AnchorStoreOpener.open` (`Models/AnchorSchema.swift`, PLAN-005). `AnchorApp`, `BackgroundRefresh` and the Shortcuts intents all use this one container, so the store is never opened twice in one process. A failure is kept as the result, not retried. In UI-testing launches it is in memory only. It opens `ModelContainer(for: AnchorSchema.make(), migrationPlan: AnchorMigrationPlan.self, ...)`.
   - If that fails, it opens the store once through `AnchorV1BridgePlan` (V1 only, no stages), exactly as Phase 0–2 builds did, then retries the full plan. This is for pre-versioning stores whose shape matches no version (the first build had 20 models). If both fail, it throws the original error. It never deletes or resets anything.
-  - It sets no URL, `cloudKitDatabase` or `groupContainer`, so the store goes in the default SwiftData location.
+  - It sets no URL or `cloudKitDatabase`, so the store goes in the default SwiftData location. `groupContainer` is set to `.none` explicitly (`AnchorContainer.configuration`, PLAN-018 step 11, ADR-002), so the app-group entitlement the widgets need can never move the store; `WidgetSnapshotTests` checks it.
 - **If container creation fails,** the app logs the error (`AnchorLog`) and shows `StoreUnavailableView`, which says nothing was deleted and shows the error domain and code. It never deletes or resets the store (ADR-001). Before PLAN-002 this was a `fatalError`.
 - **Injected with** `.modelContainer(...)`. `mainContext` is also given to `NotificationCenterBridge`.
 - **Previews:** in memory, set up in `Utilities/PreviewContainer.swift`.

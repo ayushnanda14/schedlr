@@ -168,7 +168,7 @@ struct NotificationActionRouter {
         return .snoozed(ScheduledNotification(
             identifier: Self.snoozeIdentifier(for: request.requestIdentifier),
             title: "When did you get to sleep?",
-            body: "I couldn't read that. Try a time like 1:30.",
+            body: "I couldn't read that. Try 1:30 or 11pm.",
             threadIdentifier: "snooze",
             payload: NotificationPayload(
                 kind: request.kind,

@@ -7,7 +7,7 @@ Labels: V = Verified · D = Documented · P = Proposed · U = Unknown. Paths are
 
 | Component | Source | Responsibility | Depends on | Label |
 |---|---|---|---|---|
-| `AnchorApp` | `AnchorApp.swift` | Creates the container. Installs the notification delegate, the notification categories and the theme. Owns `DeepLinkInbox` and registers background app refresh. | AnchorSchema, NotificationCenterBridge, NotificationScheduler, BackgroundRefresh, DeepLinkInbox, AnchorTheme | V |
+| `AnchorApp` | `AnchorApp.swift` | Uses the shared container (`AnchorContainer`). Installs the notification delegate, the notification categories and the theme. Owns `DeepLinkInbox` and registers background app refresh. | AnchorSchema, NotificationCenterBridge, NotificationScheduler, BackgroundRefresh, DeepLinkInbox, AnchorTheme | V |
 | `RootView` | `Views/RootView.swift` | Owns `LocalSwiftDataStore` and `UndoCoordinator`. Seeds data, gates onboarding, refreshes notifications. | SeedData, NotificationScheduler, OnboardingView, ContentView | V |
 | `ContentView` / `AppTab` | `ContentView.swift` | TabView for the 5 tabs, the Settings sheet and the capture presentation state. | Tab views, AnchorChrome | V |
 
@@ -76,7 +76,13 @@ Labels: V = Verified · D = Documented · P = Proposed · U = Unknown. Paths are
 | `WakeCheckUpgrade` | `Services/BriefingUpgrade.swift` | PLAN-012. Once per install (`wakeCheck.upgradeDefaultsApplied`), sets the wake check and sleep question from `briefingAlarmEnabled`. Run from `SeedData` and the refresh. | V (BriefingAlarmTests) |
 | `logBedtime(at:)`, `typedBedtime`, `bedtimeDate` | `Services/StatusRepository.swift` | PLAN-012. Log a bedtime for a night that is over, stored like going to bed (`StatusEvent` `asleep`), always ended. `typedBedtime` places a typed clock time on the right night, or nil. `CaptureInterpreter.clockTime(in:)` reads the typed text. | V (StatusRepositoryTests, CaptureInterpreterTests) |
 | `BackgroundRefresh` | `Services/BackgroundRefresh.swift` | Submits and runs the `BGAppRefreshTask` (`com.ayushnanda.Anchor.refresh`) that reconciles reminders. | V (code); scheduling by iOS is untested (U) |
-| `DeepLinkInbox` | `Services/DeepLinkInbox.swift` | `@Observable` tab request, from a notification action to `ContentView`. | V |
+| `DeepLinkInbox` | `Services/DeepLinkInbox.swift` | `@Observable` requests from notification actions and intents to `ContentView` (tab, briefing, Today). | V |
+| `AnchorContainer` | `Services/AnchorContainer.swift` | PLAN-018. The one `ModelContainer` and `DeepLinkInbox` per process, shared by the app, background refresh and intents. | V |
+| Intents | `Intents/AnchorIntents.swift`, `Intents/ShortcutActions.swift` | PLAN-018. Four App Intents and the `AppShortcutsProvider`; `ShortcutActions` holds the testable writes. | V (ShortcutActionsTests) |
+| `WidgetSnapshotWriter` | `Services/WidgetSnapshotWriter.swift` | PLAN-018 (ADR-002). Builds `WidgetSnapshot` from `todaySnapshot`, the status and goal progress; writes it to the app group and reloads widgets only when the content changed. Runs at the end of every refresh. | V (WidgetSnapshotTests) |
+| `LiveActivityController` | `Services/LiveActivityController.swift` | PLAN-018. `sync(store:)` starts, updates or ends the one Live Activity for the block in Now; the rule is the pure `LiveActivityDecision.decide`. Runs at the end of every refresh, after the snapshot writer. Remembers the last started block (`liveActivity.startedBlockID`). | V (LiveActivityTests) |
+| `AnchorWidgets` (target) | `../AnchorWidgets/` | PLAN-018. Widget extension: widgets and the Live Activity UI (`NowLiveActivity`). Reads only the snapshot file and the activity's state; never opens the store (ADR-002). Compiled with `ANCHOR_WIDGET_EXTENSION`. | V |
+| `Shared` | `../Shared/` | PLAN-018. Compiled into the app and the extension: `WidgetSnapshot`, `NowActivityAttributes`, and the Live Activity intents (`CompleteNowBlockIntent`, `ExtendNowBlockIntent`), whose bodies run only in the app. Foundation, ActivityKit and AppIntents only. | V |
 
 ## Views (by tab, PLAN-004)
 

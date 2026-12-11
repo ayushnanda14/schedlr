@@ -144,6 +144,35 @@ struct AnchorDisclosure: View {
     }
 }
 
+/// The round check shared by `AnchorCheckRow` and `AnchorCompleteButton`: the check scales in
+/// from 0.6 and the fill fades; un-checking only fades. Reduce Motion: no movement at all.
+private struct AnchorCheckMark: View {
+    var isDone: Bool
+    var diameter: CGFloat
+    var checkSize: CGFloat
+    /// Whether done fills the circle (check in ink) or only tints the ring (check in sage).
+    var filled: Bool
+
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        ZStack {
+            Circle()
+                .strokeBorder(isDone ? AnchorColor.accentStrong : AnchorColor.textSecondary.opacity(0.6), lineWidth: 1)
+                .background(Circle().fill(filled && isDone ? AnchorColor.accentStrong : .clear))
+                .animation(AnchorMotion.fade(reduceMotion), value: isDone)
+            if isDone {
+                Image(systemName: "checkmark")
+                    .font(.system(size: checkSize, weight: .semibold))
+                    .foregroundStyle(filled ? AnchorColor.onInk : AnchorColor.accentStrong)
+                    .transition(.asymmetric(insertion: .scale(scale: 0.6).combined(with: .opacity), removal: .opacity))
+            }
+        }
+        .frame(width: diameter, height: diameter)
+        .animation(isDone ? AnchorMotion.snappy(reduceMotion) : AnchorMotion.fade(reduceMotion), value: isDone)
+    }
+}
+
 /// A checklist row: a thin round check on the leading edge that toggles the item.
 struct AnchorCheckRow: View {
     var title: String
@@ -159,22 +188,12 @@ struct AnchorCheckRow: View {
 
     var body: some View {
         Button {
-            Haptics.light()
+            if isDone { Haptics.light() } else { Haptics.success() }
             withAnimation(AnchorMotion.fade(reduceMotion)) { toggle() }
         } label: {
             HStack(alignment: .center, spacing: AnchorSpacing.md) {
-                ZStack {
-                    Circle()
-                        .strokeBorder(isDone ? AnchorColor.accentStrong : AnchorColor.textSecondary.opacity(0.6), lineWidth: 1)
-                    if isDone {
-                        Image(systemName: "checkmark")
-                            .font(.system(size: 11, weight: .semibold))
-                            .foregroundStyle(AnchorColor.accentStrong)
-                            .transition(.opacity)
-                    }
-                }
-                .frame(width: 22, height: 22)
-                .accessibilityHidden(true)
+                AnchorCheckMark(isDone: isDone, diameter: 22, checkSize: 11, filled: false)
+                    .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(title)
                         .font(AnchorFont.body)
@@ -220,11 +239,36 @@ struct AnchorTimeBlockRow<Trailing: View>: View {
     var title: String
     var detail: String?
     var state: AnchorTimeState
+    /// When set, the leading content is a button (tap target and VoiceOver stop); the trailing
+    /// view stays a separate element after it.
+    var onSelect: (() -> Void)?
+    var selectHint = "Opens edit and remove"
     @ViewBuilder var trailing: () -> Trailing
 
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     var body: some View {
+        // The leading content is one spoken element; the trailing view is its own stop after it.
+        HStack(alignment: .top, spacing: AnchorSpacing.md) {
+            if let onSelect {
+                Button(action: onSelect) { leading.contentShape(Rectangle()) }
+                    .buttonStyle(.plain)
+                    .accessibilityElement(children: .combine)
+                    .accessibilityValue(spokenState)
+                    .accessibilityHint(selectHint)
+            } else {
+                leading
+                    .accessibilityElement(children: .combine)
+                    .accessibilityValue(spokenState)
+            }
+            trailing()
+        }
+        .padding(.vertical, AnchorSpacing.xs)
+        .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+        .accessibilityElement(children: .contain)
+    }
+
+    private var leading: some View {
         HStack(alignment: .top, spacing: AnchorSpacing.md) {
             if dynamicTypeSize.isAccessibilitySize {
                 // At accessibility sizes the time column would squeeze the title to a word
@@ -250,12 +294,7 @@ struct AnchorTimeBlockRow<Trailing: View>: View {
                 titleStack
             }
             Spacer(minLength: AnchorSpacing.sm)
-            trailing()
         }
-        .padding(.vertical, AnchorSpacing.xs)
-        .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
-        .accessibilityElement(children: .combine)
-        .accessibilityValue(spokenState)
     }
 
     private var timeText: some View {
@@ -296,7 +335,7 @@ struct AnchorTimeBlockRow<Trailing: View>: View {
 
 extension AnchorTimeBlockRow where Trailing == EmptyView {
     init(time: String, title: String, detail: String? = nil, state: AnchorTimeState) {
-        self.init(time: time, title: title, detail: detail, state: state) { EmptyView() }
+        self.init(time: time, title: title, detail: detail, state: state, onSelect: nil) { EmptyView() }
     }
 }
 
@@ -351,9 +390,90 @@ struct AnchorNowCard<Actions: View>: View {
     }
 }
 
+/// The Now card's actions (PLAN-018): one primary button, then a row of three quiet ones.
+/// A block that can't be completed (a buffer, or no block) shows only "More". No store
+/// access; the screen supplies the closures and the "More" menu's content.
+struct AnchorNowActions<MoreMenu: View>: View {
+    var canComplete = true
+    var primaryTitle = "Done"
+    var isPaused = false
+    /// Builds each button's identifier: `<prefix>.done`, `.add15`, `.pause`, `.more`.
+    var identifierPrefix: String
+    var done: () -> Void
+    var add15: () -> Void
+    var pause: () -> Void
+    @ViewBuilder var more: () -> MoreMenu
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: AnchorSpacing.sm) {
+            if canComplete {
+                Button(primaryTitle) { Haptics.success(); done() }
+                    .buttonStyle(AnchorButtonStyle(kind: .primary, fullWidth: true))
+                    .accessibilityLabel(primaryTitle == "Done" ? "Mark this block done" : primaryTitle)
+                    .accessibilityIdentifier("\(identifierPrefix).done")
+            }
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: AnchorSpacing.sm) { quietButtons }
+                VStack(spacing: AnchorSpacing.sm) { quietButtons }
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    @ViewBuilder
+    private var quietButtons: some View {
+        if canComplete {
+            Button("+15 min") { Haptics.light(); add15() }
+                .buttonStyle(AnchorButtonStyle(kind: .secondary, fullWidth: true))
+                .accessibilityLabel("Add 15 minutes")
+                .accessibilityInputLabels(["+15 min", "Add 15 minutes"])
+                .accessibilityIdentifier("\(identifierPrefix).add15")
+            Button(isPaused ? "Resume" : "Pause") { Haptics.light(); pause() }
+                .buttonStyle(AnchorButtonStyle(kind: .secondary, fullWidth: true))
+                .accessibilityLabel(isPaused ? "Resume" : "Pause this block")
+                .accessibilityIdentifier("\(identifierPrefix).pause")
+        }
+        Menu {
+            more()
+        } label: {
+            Text("More")
+        }
+        .buttonStyle(AnchorButtonStyle(kind: .secondary, fullWidth: true))
+        .accessibilityLabel("More actions")
+        .accessibilityIdentifier("\(identifierPrefix).more")
+    }
+}
+
+/// A 44 pt circle for a timeline row's trailing slot: tap once to mark the block done. Same
+/// visual language as `AnchorCheckRow`'s mark. The screen owns `isDone`.
+struct AnchorCompleteButton: View {
+    var title: String
+    var isDone: Bool
+    var action: () -> Void
+
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        Button {
+            if isDone { Haptics.light() } else { Haptics.success() }
+            withAnimation(AnchorMotion.fade(reduceMotion)) { action() }
+        } label: {
+            AnchorCheckMark(isDone: isDone, diameter: 28, checkSize: 13, filled: true)
+                .frame(width: 44, height: 44)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Mark \(title) done")
+        .accessibilityValue(isDone ? "Done" : "Not done")
+        .accessibilityAddTraits(isDone ? .isSelected : [])
+    }
+}
+
 /// A 2 pt progress line: sage over a hairline.
 struct AnchorProgressLine: View {
     var value: Double
+
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private var clamped: Double { min(max(value, 0), 1) }
 
@@ -363,6 +483,7 @@ struct AnchorProgressLine: View {
                 Rectangle().fill(AnchorColor.border)
                 Rectangle().fill(AnchorColor.accent).frame(width: proxy.size.width * clamped)
             }
+            .animation(AnchorMotion.snappy(reduceMotion), value: clamped)
         }
         .frame(height: 2)
         .accessibilityElement()
@@ -468,6 +589,8 @@ struct AnchorMetric: View {
     var context: String?
     var contextTone: AnchorNotice.Tone = .neutral
 
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
     var body: some View {
         VStack(alignment: .leading, spacing: AnchorSpacing.xs) {
             Text(label)
@@ -481,6 +604,8 @@ struct AnchorMetric: View {
                     .foregroundStyle(AnchorColor.textPrimary)
                     .lineLimit(1)
                     .minimumScaleFactor(0.6)
+                    .contentTransition(.numericText())
+                    .animation(AnchorMotion.fade(reduceMotion), value: value)
                 if let unit {
                     Text(unit)
                         .font(AnchorFont.subheadline)
