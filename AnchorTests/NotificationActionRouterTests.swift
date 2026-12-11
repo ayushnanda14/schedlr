@@ -78,7 +78,9 @@ final class NotificationActionRouterTests: XCTestCase {
     }
 
     func testWindDownTappedNextMorningOnlyAcknowledges() throws {
-        // The fixed clock is 09:00: long after last night's wake, long before tonight's wind-down.
+        // The fixed clock is 09:00: long after last night's wake, long before tonight's wind-down,
+        // and last night already has a bedtime (P19-A would otherwise log it as last night's).
+        store.logBedtime(at: date(year: 2026, month: 9, day: 10, hour: 1, minute: 0))
         let router = NotificationActionRouter(store: store, preferences: .default, calendar: calendar)
         _ = router.handle(
             NotificationActionRequest(
@@ -89,6 +91,21 @@ final class NotificationActionRouterTests: XCTestCase {
             now: clock.now
         )
         XCTAssertNil(store.currentStatus())
+    }
+
+    /// PLAN-019 P19-A: after a night up, before noon, with last night not logged.
+    func testWindDownAfterANightUpLogsLastNightsBedtime() throws {
+        let router = NotificationActionRouter(store: store, preferences: .default, calendar: calendar)
+        _ = router.handle(
+            NotificationActionRequest(
+                actionIdentifier: NotificationActionID.windDown.rawValue,
+                kind: .bedtime, relatedIDs: [], requestIdentifier: "anchor.bedtime.night.20260909",
+                title: "Wind down", body: ""
+            ),
+            now: clock.now
+        )
+        XCTAssertEqual(store.currentStatus()?.kind, .asleep)
+        XCTAssertEqual(store.inBedSince(now: clock.now), clock.now)
     }
 
     func testSnoozeReturnsALaterFireDate() throws {

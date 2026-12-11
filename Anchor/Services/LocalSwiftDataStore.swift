@@ -419,8 +419,8 @@ final class LocalSwiftDataStore: DataStore {
         }
 
         // Going to bed (PLAN-010), against the usual bedtime of that night.
-        for status in bedtimes(since: .distantPast) {
-            let night = sleepPlan().night(of: usualNightDay(containing: status.startedAt), calendar: clock.calendar)
+        for (status, nightDay) in bedNights(since: .distantPast) {
+            let night = sleepPlan().night(of: nightDay, calendar: clock.calendar)
             facts.append(HistoryEntry(
                 id: status.id,
                 filter: .all,

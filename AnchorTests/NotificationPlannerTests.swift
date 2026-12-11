@@ -463,6 +463,32 @@ final class NotificationPlannerTests: XCTestCase {
         XCTAssertTrue(today.contains("anchor.movement.1430.20260910"))
     }
 
+    /// PLAN-019 P19-A: in bed after a night up, block and movement reminders before the sleep's
+    /// end wait; the bedtime cue and later reminders stay, and ending the sleep brings them back.
+    func testRemindersWaitWhileInBedAfterANightUp() {
+        let until = date(year: 2026, month: 9, day: 10, hour: 17, minute: 30)
+        func plan(asleepUntil: Date?) -> [PlannedNotification] {
+            var preferences = only(\.movementEnabled)
+            preferences.bedtimeEnabled = true
+            return planner.plan(
+                now: now, mode: .normal, lateNight: false, preferences: preferences, gymDays: [], tasks: [],
+                blocks: [timelineBlock("Deep work", day: 10, hour: 13, role: .busy),
+                         timelineBlock("Call", day: 10, hour: 19, role: .busy)],
+                asleepUntil: asleepUntil
+            )
+        }
+        let waits: Set<NotificationKind> = [.timeBlock, .movement, .walk, .gym, .periodicTask, .periodicTaskBatch]
+        let asleep = plan(asleepUntil: until)
+        XCTAssertFalse(asleep.contains { waits.contains($0.kind) && $0.fireAt < until })
+        XCTAssertTrue(asleep.contains { $0.title == "Call" })
+        XCTAssertTrue(asleep.contains { $0.kind == .bedtime })
+        XCTAssertTrue(asleep.contains { $0.kind == .movement }, "Later days' breaks stay")
+
+        let up = plan(asleepUntil: nil)
+        XCTAssertTrue(up.contains { $0.title == "Deep work" })
+        XCTAssertTrue(up.contains { $0.kind == .movement && $0.fireAt < until })
+    }
+
     // MARK: - Reconciliation
 
     func testReconcileLeavesUnchangedRequestsAlone() {

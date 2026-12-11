@@ -442,6 +442,114 @@ final class StatusRepositoryTests: XCTestCase {
         XCTAssertNil(typed(12, 30), "Marked pm: noon is no bedtime")
     }
 
+    // MARK: Going to bed after a night up (PLAN-019 P19-A)
+
+    private var today: Date { Self.calendar.startOfDay(for: at(12, 0)) }
+    private var lastNight: Date { Self.calendar.date(byAdding: .day, value: -1, to: today)! }
+
+    /// The nights with a bedtime after going to bed at `hour:minute`, on a fresh store whose usual
+    /// wake is `wake`:00, optionally after a 01:00 bedtime already logged for last night.
+    private func nights(goingToBedAt hour: Int, _ minute: Int, wake: Int, afterOneAM: Bool) throws -> Set<Date> {
+        container = try ModelContainer(for: AnchorSchema.make(), configurations: [ModelConfiguration(isStoredInMemoryOnly: true)])
+        if wake != 7 {
+            let schedule = SleepSchedule()
+            schedule.wakeHour = wake
+            schedule.wakeMinute = 0
+            context.insert(schedule)
+        }
+        if afterOneAM {
+            XCTAssertFalse(store(at: 1, 5).logBedtime(at: at(1, 0)).isEmpty)
+        }
+        XCTAssertFalse(store(at: hour, minute).goToBed().isEmpty)
+        return store(at: hour, minute).bedLoggedNights(since: lastNight)
+    }
+
+    func testABedtimeAfterTheUsualWakeCountsAsLastNightUntilNoon() throws {
+        for wake in [7, 8] {
+            for (hour, minute) in [(5, 0), (7, 30), (11, 59)] {
+                XCTAssertEqual(try nights(goingToBedAt: hour, minute, wake: wake, afterOneAM: false), [lastNight],
+                               "\(hour):\(minute), wake \(wake)")
+            }
+            XCTAssertEqual(try nights(goingToBedAt: 12, 1, wake: wake, afterOneAM: false), [today], "After noon is tonight, wake \(wake)")
+        }
+    }
+
+    /// Existing behaviour kept: last night keeps its 01:00 bedtime, and a bedtime after the usual
+    /// wake counts toward tonight (ended at tomorrow's wake or after 10 hours, whichever is first).
+    func testALateBedtimeCountsAsTonightWhenLastNightAlreadyHasOne() throws {
+        for wake in [7, 8] {
+            XCTAssertEqual(try nights(goingToBedAt: 5, 0, wake: wake, afterOneAM: true), [lastNight], "Before the wake")
+            XCTAssertEqual(try nights(goingToBedAt: 11, 59, wake: wake, afterOneAM: true), [lastNight, today])
+            XCTAssertEqual(try nights(goingToBedAt: 12, 1, wake: wake, afterOneAM: true), [lastNight, today])
+        }
+        XCTAssertEqual(try nights(goingToBedAt: 7, 30, wake: 7, afterOneAM: true), [lastNight, today])
+        XCTAssertEqual(try nights(goingToBedAt: 7, 30, wake: 8, afterOneAM: true), [lastNight], "07:30 is before an 08:00 wake")
+    }
+
+    func testGoingToBedAfterANightUpIsLastNightsBedtime() {
+        let s = store(at: 7, 30)
+        XCTAssertTrue(s.isAfterMidnightOfTonight(at: at(7, 30)), "Last night is still the night to go to bed in")
+        XCTAssertTrue(s.countsAsLastNight(at(7, 30)))
+        XCTAssertTrue(s.isBedtime(at(7, 30)), "The bedtime reminder's action logs it")
+        XCTAssertFalse(s.countsAsLastNight(at(12, 1)))
+        XCTAssertFalse(s.isBedtime(at(12, 1)))
+        XCTAssertFalse(s.goToBed().isEmpty)
+
+        let later = store(at: 9, 0)
+        XCTAssertEqual(later.inBedSince(now: at(9, 0)), at(7, 30))
+        XCTAssertFalse(later.needsSleepAnswer(now: at(9, 0)))
+        XCTAssertEqual(later.bedtimeCueDaysAnswered(since: lastNight), [lastNight], "Tonight's cue still comes")
+        XCTAssertEqual(later.fetchHistory(filter: .all).first { $0.title == "Went to bed" }?.detail.hasPrefix("9 h later than usual"), true)
+    }
+
+    func testNotLastNightOnceItHasABedtime() {
+        store(at: 1, 5).logBedtime(at: at(1, 0))
+        let s = store(at: 7, 30)
+        XCTAssertFalse(s.countsAsLastNight(at(7, 30)))
+        XCTAssertFalse(s.isAfterMidnightOfTonight(at: at(7, 30)))
+        XCTAssertFalse(s.isBedtime(at(7, 30)))
+    }
+
+    func testADaytimeSleepIsNotEndedAtTheWakeButAfterTenHours() throws {
+        store(at: 7, 30).goToBed()
+        store(at: 8, 0).endForgottenStatusIfNeeded()
+        XCTAssertEqual(store(at: 8, 0).currentStatus()?.kind, .asleep, "Not ended at the 07:00 wake")
+        store(at: 17, 29).endForgottenStatusIfNeeded()
+        XCTAssertEqual(store(at: 17, 29).currentStatus()?.kind, .asleep)
+        let late = store(at: 17, 31)
+        late.endForgottenStatusIfNeeded()
+        XCTAssertNil(late.currentStatus())
+        XCTAssertEqual(try XCTUnwrap(late.bedtimes(since: today).first).endedAt, at(17, 30))
+    }
+
+    func testRemindersWaitWhileInBedAfterANightUp() {
+        XCTAssertNil(store(at: 7, 30).daytimeSleepEnd())
+        store(at: 7, 30).goToBed()
+        XCTAssertEqual(store(at: 9, 0).daytimeSleepEnd(), at(17, 30))
+        store(at: 11, 0).endCurrentStatus()
+        XCTAssertNil(store(at: 11, 0).daytimeSleepEnd(), "Up: reminders are back")
+        store(at: 23, 0).goToBed()
+        XCTAssertNil(store(at: 23, 30).daytimeSleepEnd(), "A night's sleep doesn't hold them")
+    }
+
+    func testThePickedTimeCanBeAfterTheWakeUntilNoonButNotAfterNoon() {
+        let s = store(at: 9, 0)
+        XCTAssertTrue(s.logBedtime(at: at(9, 30)).isEmpty, "Not yet")
+        // A picked 12:01 PM is the day before (`bedtimeDate`): an afternoon nap, not last night.
+        XCTAssertTrue(s.logBedtime(at: at(12, 1).addingTimeInterval(-86_400)).isEmpty)
+        XCTAssertTrue(s.logBedtime(at: at(16, 29).addingTimeInterval(-86_400)).isEmpty, "Before 6 h ahead of the usual bedtime")
+        XCTAssertFalse(s.logBedtime(at: at(7, 30)).isEmpty)
+        XCTAssertEqual(s.bedLoggedNights(since: lastNight), [lastNight])
+        XCTAssertNil(s.currentStatus(), "Logged as a past bedtime")
+    }
+
+    func testAPickedLateBedtimeIsRefusedWhenLastNightHasOne() {
+        let s = store(at: 9, 0)
+        XCTAssertFalse(s.logBedtime(at: at(1, 0)).isEmpty)
+        XCTAssertTrue(s.logBedtime(at: at(7, 30)).isEmpty, "Not tonight's bedtime either")
+        XCTAssertEqual(s.bedLoggedNights(since: lastNight), [lastNight])
+    }
+
     private func freshDefaults() throws -> UserDefaults {
         let name = "anchor.td018.tests"
         let defaults = try XCTUnwrap(UserDefaults(suiteName: name))
