@@ -56,12 +56,17 @@ extension DailyChecklistItem: SyncableRecord {}
 // MARK: - The checklist you control (PLAN-019)
 
 extension DailyChecklistItem {
-    /// The seeded gym item. Found by its seeded title, so a renamed one is an ordinary item.
-    var isSeededWorkout: Bool { category == .gym && title == "Gym session" }
+    /// The gym item itself, not the snack or meal around it. Found by category, so it survives a rename.
+    var isWorkoutItem: Bool {
+        category == .gym && !title.contains("Pre-workout") && !title.contains("Post-workout")
+    }
 
-    /// At home the gym item reads "Workout"; the stored title is unchanged.
+    /// At home the gym item reads "Workout" while it still has its seeded title; a renamed one
+    /// shows your name. The stored title is unchanged.
+    var readsAsWorkoutAtHome: Bool { isWorkoutItem && title == "Gym session" }
+
     func displayTitle(trainingPlace: TrainingPlace) -> String {
-        isSeededWorkout && trainingPlace == .home ? "Workout" : title
+        readsAsWorkoutAtHome && trainingPlace == .home ? "Workout" : title
     }
 
     /// Today's checklist: switched on, not deleted, and in the current mode. `isSoftDeleted`, not

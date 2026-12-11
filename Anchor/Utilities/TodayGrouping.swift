@@ -25,7 +25,7 @@ enum TodayGrouping {
         case .skincareAM:
             return .morning
         case .gym:
-            return item.title.contains("Pre-workout") ? .morning : .day
+            return item.isWorkoutItem ? .day : .morning
         case .nutrition, .custom:
             return .day
         case .posture:

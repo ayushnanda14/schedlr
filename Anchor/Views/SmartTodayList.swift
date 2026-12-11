@@ -56,7 +56,7 @@ struct SmartTodayList: View {
 
     private func rows(_ items: [DailyChecklistItem]) -> some View {
         ForEach(items, id: \.persistentModelID) { item in
-            let workoutAtHome = item.isSeededWorkout && profile.trainingPlace == .home
+            let workoutAtHome = item.isWorkoutItem && profile.trainingPlace == .home
             AnchorCheckRow(
                 title: item.displayTitle(trainingPlace: profile.trainingPlace),
                 detail: workoutAtHome ? "Ticked when you log a workout" : nil,

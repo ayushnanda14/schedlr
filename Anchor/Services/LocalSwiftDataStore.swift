@@ -56,10 +56,10 @@ final class LocalSwiftDataStore: DataStore {
     /// ticked or unticked it today (an unticked completion stays as a soft-deleted event).
     private func tickWorkoutItemIfHome(session: WorkoutSession) {
         guard clock.calendar.isDate(session.date, inSameDayAs: clock.now),
-              let profile = fetch(UserProfile.self).first(where: { !$0.isDeleted }),
+              let profile = fetch(UserProfile.self).first(where: { !$0.isSoftDeleted }),
               profile.trainingPlace == .home,
               let item = DailyChecklistItem.today(fetch(DailyChecklistItem.self), mode: profile.currentMode)
-                .first(where: \.isSeededWorkout),
+                .first(where: \.isWorkoutItem),
               !checklistEvents(itemID: item.id).contains(where: { clock.calendar.isDate($0.completedAt, inSameDayAs: clock.now) })
         else { return }
         logChecklistCompletion(itemID: item.id, mode: profile.currentMode)
@@ -572,7 +572,7 @@ final class LocalSwiftDataStore: DataStore {
     // MARK: - Private
 
     private func checklist(id: UUID) -> DailyChecklistItem? {
-        ((try? context.fetch(FetchDescriptor<DailyChecklistItem>())) ?? []).first { $0.id == id && !$0.isDeleted }
+        ((try? context.fetch(FetchDescriptor<DailyChecklistItem>())) ?? []).first { $0.id == id && !$0.isSoftDeleted }
     }
 
     private func checklistEvents(itemID: UUID) -> [ChecklistCompletionEvent] {

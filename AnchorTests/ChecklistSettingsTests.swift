@@ -119,6 +119,24 @@ final class ChecklistSettingsTests: XCTestCase {
         XCTAssertFalse(gym.isCompletedToday(now: clock.now, calendar: calendar))
     }
 
+    func testARenamedWorkoutItemStillTicksAndKeepsItsName() throws {
+        let gym = insertWorkoutSetup(place: .home)
+        store.renameChecklistItem(gym, to: "Lifting")
+        XCTAssertTrue(gym.isWorkoutItem)
+        XCTAssertFalse(gym.readsAsWorkoutAtHome)
+        logOneSet()
+        XCTAssertTrue(gym.isCompletedToday(now: clock.now, calendar: calendar))
+    }
+
+    func testThePreWorkoutSnackIsNeverTicked() throws {
+        _ = insertWorkoutSetup(place: .home)
+        let snack = insertItem("Pre-workout snack", .gym)
+        XCTAssertFalse(snack.isWorkoutItem)
+        logOneSet()
+        XCTAssertFalse(snack.isCompletedToday(now: clock.now, calendar: calendar))
+        XCTAssertEqual(TodayGrouping.bucket(for: snack, lateNight: false), .morning)
+    }
+
     func testUntickingAfterALoggedWorkoutStaysUnticked() throws {
         let gym = insertWorkoutSetup(place: .home)
         logOneSet()

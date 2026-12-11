@@ -43,6 +43,7 @@ Anchor sounds like someone who lives with you and is on your side: warm, direct,
 | Settings → Checklist footer (PLAN-019) | — | Turned-off items leave Today and your streaks. Their history stays. |
 | Settings → Checklist, add (PLAN-019) | — | Add item · Item name · Add |
 | Settings, checklist link summary (PLAN-019) | — | Checklist items · 8 of 10 on |
+| Settings → Checklist, the gym item at home (PLAN-019) | — | Shows as Workout at home |
 | Today, the gym item at home (PLAN-019) | Gym session | Workout · Ticked when you log a workout |
 | Empty-plan error | No free time today or tomorrow for the rest of Review. | No room left today or tomorrow for the rest of Review. |
 
