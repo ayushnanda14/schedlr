@@ -58,6 +58,8 @@ enum NotificationActionID: String, Equatable {
     case later = "anchor.later"
     /// Walk: no walk today.
     case skipToday = "anchor.skiptoday"
+    /// The workout reminder at home: open the workout log (PLAN-019 P19-D).
+    case logWorkout = "anchor.logworkout"
 
     /// The actions each kind offers (PLAN-003 "Actions").
     static func forKind(_ kind: NotificationKind) -> [NotificationActionID] {
@@ -80,6 +82,8 @@ enum NotificationCategoryID: String, Equatable, CaseIterable {
     case actionable = "anchor.actionable"
     case viewable = "anchor.viewable"
     case gym = "anchor.gym"
+    /// The workout reminder at home: Log workout (PLAN-019 P19-D).
+    case gymHome = "anchor.gym.home"
     case block = "anchor.block"
     case bedtime = "anchor.bedtime"
     /// Morning briefing: View only. Snoozing a briefing isn't offered.

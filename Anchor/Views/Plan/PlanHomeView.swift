@@ -5,11 +5,14 @@ import SwiftData
 /// the existing screen for it (PLAN-004 navigation map). Glance here, detail one tap away.
 struct PlanHomeView: View {
     @Query(filter: #Predicate<GymScheduleDay> { $0.isDeleted == false }) private var gymSchedule: [GymScheduleDay]
+    @Query(filter: #Predicate<UserProfile> { $0.isDeleted == false }) private var profiles: [UserProfile]
 
     private var todaySplit: SplitDay { GymDay.split(schedule: gymSchedule) }
 
     private var workoutDetail: String {
-        todaySplit == .rest ? "Rest day today" : "Today: \(todaySplit.displayName)"
+        // At home there's no split to follow (PLAN-019 P19-D).
+        if profiles.first?.trainingPlace == .home { return "Log today's workout" }
+        return todaySplit == .rest ? "Rest day today" : "Today: \(todaySplit.displayName)"
     }
 
     var body: some View {

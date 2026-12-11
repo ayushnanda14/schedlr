@@ -422,6 +422,7 @@ struct ConsistencyHeatmap: View {
 
 struct WorkoutHistoryDetailView: View {
     let session: WorkoutSession
+    @Environment(LocalSwiftDataStore.self) private var store
 
     private var sets: [SetLog] {
         session.setLogs.filter { !$0.isDeleted }.sorted {
@@ -438,13 +439,14 @@ struct WorkoutHistoryDetailView: View {
                         .font(AnchorFont.subheadline)
                         .foregroundStyle(AnchorColor.textSecondary)
                 } else {
+                    let timedNames = store.timedHomeExerciseNames()
                     ForEach(sets, id: \.persistentModelID) { set in
                         HStack {
                             Text("\(set.exerciseName)  ·  set \(set.setNumber)")
                                 .font(AnchorFont.bodyEmphasized)
                                 .foregroundStyle(AnchorColor.textPrimary)
                             Spacer()
-                            Text(WorkoutProgression.formattedHistorySet(set, split: session.splitDay))
+                            Text(WorkoutProgression.formattedHistorySet(set, isTimed: timedNames.contains(set.exerciseName)))
                                 .font(AnchorFont.subheadline)
                                 .foregroundStyle(AnchorColor.textSecondary)
                         }

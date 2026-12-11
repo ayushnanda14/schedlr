@@ -3,8 +3,8 @@ import SwiftUI
 
 /// PLAN-016 task 2: mock-ups of home training and daily walks, for the user's OK before
 /// anything real is built. Sample values only; it never reads or writes the store.
-/// Section ids for `-anchor-gallery-scroll`: train, today, workout, walkrow, walknotify,
-/// walksettings, explainer, program.
+/// Section ids for `-anchor-gallery-scroll`: train, walkrow, walknotify, walksettings, explainer.
+/// The home program sections (2, 3, 8) went with the program in PLAN-019 task 6.
 struct HomeWalksGallery: View {
     @State private var place = "Home"
     @State private var workoutReminders = true
@@ -18,13 +18,10 @@ struct HomeWalksGallery: View {
     var body: some View {
         VStack(alignment: .leading, spacing: AnchorSpacing.section) {
             whereITrain.id("train")
-            todayWorkout.id("today")
-            workoutScreen.id("workout")
             walkRows.id("walkrow")
             walkNotifications.id("walknotify")
             walkSettings.id("walksettings")
             motionExplainer.id("explainer")
-            program.id("program")
         }
     }
 
@@ -51,114 +48,6 @@ struct HomeWalksGallery: View {
                 formRow { DatePicker("Workout time", selection: $workoutTime, displayedComponents: .hourAndMinute) }
             }
         }
-    }
-
-    // MARK: 2. Today, workout block at home
-
-    private var todayWorkout: some View {
-        let upperA = HomeProgram.days[0]
-        return VStack(alignment: .leading, spacing: AnchorSpacing.lg) {
-            caption("2 · Today")
-            VStack(alignment: .leading, spacing: AnchorSpacing.xs) {
-                AnchorSectionHeader(title: "Later")
-                AnchorTimeBlockRow(
-                    time: workoutTime.formatted(date: .omitted, time: .shortened),
-                    title: "Home workout · \(upperA.name)",
-                    detail: upperA.exercises.map(\.name).joined(separator: ", "),
-                    state: .upcoming
-                ) { AnchorDisclosure() }
-            }
-            VStack(alignment: .leading, spacing: 0) {
-                AnchorSectionHeader(title: "Workout")
-                AnchorRow(systemImage: "figure.strengthtraining.functional", title: "Home workout · \(upperA.name)",
-                          detail: "\(upperA.exercises.count) exercises · no equipment")
-                VStack(alignment: .leading, spacing: 10) {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("Next set")
-                            .font(AnchorFont.label)
-                            .tracking(1.2)
-                            .textCase(.uppercase)
-                            .foregroundStyle(AnchorColor.textSecondary)
-                        Text("Push-up  ·  set 1")
-                            .font(AnchorFont.title)
-                            .foregroundStyle(AnchorColor.textPrimary)
-                        Text("last 15 reps")
-                            .font(AnchorFont.footnote)
-                            .foregroundStyle(AnchorColor.textSecondary)
-                    }
-                    HStack {
-                        field("15")
-                        unit("reps")
-                        Spacer()
-                        AnchorCompactActionButton(title: "Log") {}
-                    }
-                }
-            }
-        }
-    }
-
-    // MARK: 3. Workout screen at home
-
-    private var workoutScreen: some View {
-        let upperA = HomeProgram.days[0]
-        return VStack(alignment: .leading, spacing: AnchorSpacing.lg) {
-            caption("3 · Workout")
-            AnchorPageHeader(eyebrow: "Thursday", title: upperA.name, detail: "Home · \(upperA.exercises.count) exercises")
-            VStack(alignment: .leading, spacing: 0) {
-                ForEach(upperA.exercises) { exercise in
-                    exerciseCard(exercise)
-                    AnchorHairline()
-                }
-            }
-        }
-    }
-
-    private func exerciseCard(_ exercise: HomeProgram.Exercise) -> some View {
-        let isPushUp = exercise.name == "Push-up"
-        return VStack(alignment: .leading, spacing: AnchorSpacing.sm) {
-            HStack(alignment: .firstTextBaseline) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(exercise.name)
-                        .font(AnchorFont.title)
-                        .foregroundStyle(AnchorColor.textPrimary)
-                    Text(isPushUp ? "\(exercise.target) · last 15, 15, 15" : exercise.target)
-                        .font(AnchorFont.footnote)
-                        .foregroundStyle(AnchorColor.textSecondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-                Spacer(minLength: AnchorSpacing.sm)
-                Button("History") {}
-                    .buttonStyle(.anchorQuiet)
-                    .accessibilityLabel("History for \(exercise.name)")
-            }
-            if isPushUp {
-                HStack(alignment: .center, spacing: AnchorSpacing.sm) {
-                    Text("All sets at 15 — try decline push-up next time.")
-                        .font(AnchorFont.footnote)
-                        .foregroundStyle(AnchorColor.accentStrong)
-                        .fixedSize(horizontal: false, vertical: true)
-                    Spacer(minLength: 0)
-                    AnchorCompactActionButton(title: "Switch") {}
-                        .accessibilityLabel("Switch to Decline push-up")
-                }
-            }
-            VStack(spacing: 0) {
-                ForEach(1...exercise.sets, id: \.self) { number in
-                    HStack(spacing: 8) {
-                        Text("Set \(number)")
-                            .font(AnchorFont.footnote.monospacedDigit())
-                            .foregroundStyle(isPushUp && number == 1 ? AnchorColor.accentStrong : AnchorColor.textSecondary)
-                            .frame(width: 48, alignment: .leading)
-                        field(isPushUp ? "15" : nil, placeholder: exercise.isTimed ? "secs" : "reps")
-                        unit(exercise.isTimed ? "s" : "reps")
-                        Spacer(minLength: 0)
-                        AnchorCompactActionButton(title: isPushUp && number == 1 ? "Update" : "Log",
-                                                  isProminent: !(isPushUp && number == 1)) {}
-                    }
-                }
-            }
-        }
-        .padding(.vertical, AnchorSpacing.lg)
     }
 
     // MARK: 4. Walk row on Today
@@ -319,26 +208,6 @@ struct HomeWalksGallery: View {
         }
     }
 
-    // MARK: 8. Program
-
-    private var program: some View {
-        VStack(alignment: .leading, spacing: AnchorSpacing.lg) {
-            caption("8 · Program")
-            Text("Sets × reps; timed holds in seconds. Arrows go from easier to harder.")
-                .font(AnchorFont.footnote)
-                .foregroundStyle(AnchorColor.textSecondary)
-            ForEach(HomeProgram.days) { day in
-                VStack(alignment: .leading, spacing: 0) {
-                    AnchorSectionHeader(title: day.name)
-                    ForEach(day.exercises) { exercise in
-                        AnchorRow(title: exercise.name, detail: [exercise.target, exercise.ladder].compactMap { $0 }.joined(separator: " · "))
-                        AnchorHairline()
-                    }
-                }
-            }
-        }
-    }
-
     // MARK: Helpers
 
     private func caption(_ text: String) -> some View {
@@ -363,18 +232,6 @@ struct HomeWalksGallery: View {
             .foregroundStyle(AnchorColor.textPrimary)
             .padding(.vertical, AnchorSpacing.sm)
             .frame(minHeight: 44)
-    }
-
-    private func field(_ value: String?, placeholder: String = "") -> some View {
-        Text(value ?? placeholder)
-            .multilineTextAlignment(.center)
-            .frame(minWidth: 44)
-            .anchorField()
-            .foregroundStyle(value == nil ? AnchorColor.textSecondary : AnchorColor.textPrimary)
-    }
-
-    private func unit(_ text: String) -> some View {
-        Text(text).font(AnchorFont.caption).foregroundStyle(AnchorColor.textSecondary)
     }
 
     private static func time(_ hour: Int, _ minute: Int) -> Date {

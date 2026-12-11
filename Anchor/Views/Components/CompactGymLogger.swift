@@ -55,7 +55,7 @@ struct CompactGymLogger: View {
                 }
 
                 HStack {
-                    if target.exercise.isRepBased, target.exercise.place == .gym {
+                    if target.exercise.isRepBased {
                         TextField("–", value: $weight, format: .number.precision(.fractionLength(0...1)))
                             .keyboardType(.decimalPad)
                             .multilineTextAlignment(.center)
@@ -71,8 +71,8 @@ struct CompactGymLogger: View {
                         .multilineTextAlignment(.center)
                         .anchorField()
                         .frame(width: 64)
-                        .accessibilityLabel(target.exercise.logsSeconds ? "Seconds" : "Reps")
-                    Text(target.exercise.logsSeconds ? "s" : "reps")
+                        .accessibilityLabel(target.exercise.isRepBased ? "Reps" : "Seconds")
+                    Text(target.exercise.isRepBased ? "reps" : "s")
                         .font(AnchorFont.caption)
                         .foregroundStyle(AnchorColor.textSecondary)
                     Spacer()
@@ -95,12 +95,8 @@ struct CompactGymLogger: View {
         }
     }
 
-    /// "15 reps" or "45 s" at home; "60 kg × 8" at the gym.
     private func lastText(_ last: SetLog, for exercise: Exercise) -> String {
-        guard exercise.place == .home else {
-            return WorkoutProgression.formattedSets([last], isRepBased: exercise.isRepBased)
-        }
-        return exercise.isTimedHold ? "\(last.reps) s" : "\(last.reps) reps"
+        WorkoutProgression.formattedSets([last], isRepBased: exercise.isRepBased)
     }
 
     private func prefill(_ target: (exercise: Exercise, setNumber: Int, last: SetLog?)) {
