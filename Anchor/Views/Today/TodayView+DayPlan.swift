@@ -5,21 +5,25 @@ extension TodayView {
 
     // MARK: - Suggested day (PLAN-019 task 7, gallery 7 and 8)
 
-    private var dayPlanDismissedDay: String { LaunchMode.isUITesting ? uiTestDayPlanDismissed : dismissedDayPlan }
-
     /// The card's state at `now`; the rows come from the last refresh, so they don't move each minute.
     func dayCard(at now: Date) -> SuggestedDayCard? {
-        DayPlanCoordinator(store: store).card(now: now, dismissedDay: dayPlanDismissedDay)
+        DayPlanCoordinator(store: store).card(now: now, dismissedDay: dismissedDayPlan)
     }
 
     /// The suggestion while its card shows; the goal offer gives way to it (its sessions are in it).
     func shownDayProposal(at now: Date) -> DayProposal? {
-        guard dayCard(at: now) == .proposal, let dayProposal, !dayProposal.rows.isEmpty else { return nil }
+        guard dayCard(at: now) == .proposal, let dayProposal, !(dayProposal.rows.isEmpty && dayProposal.didntFit.isEmpty) else { return nil }
         return dayProposal
     }
 
     func refreshDayPlan() {
-        dayProposal = DayPlanCoordinator(store: store).proposal(now: store.clock.now)
+        dayProposal = DayPlanCoordinator(store: store).proposal(now: store.clock.now, excludingGoals: dismissedGoalIDsToday)
+    }
+
+    /// Each minute: once a row's start is more than a few minutes past, suggest again from now.
+    func refreshAgedDayPlan(at now: Date) {
+        let earliest = now.addingTimeInterval(TimeInterval(-DayProposer.pastToleranceMinutes * 60))
+        if dayProposal?.rows.contains(where: { $0.startAt < earliest }) == true { refreshDayPlan() }
     }
 
     @ViewBuilder
@@ -32,6 +36,9 @@ extension TodayView {
                     message: "Tell Anchor how your days usually go, and it suggests a plan each morning.",
                     actionTitle: "Set up my usual day"
                 ) { showUsualDay = true }
+                Button("Not now") { dismissDayPlan() }
+                    .buttonStyle(.anchorQuiet)
+                    .accessibilityLabel("Not now. Hides this until tomorrow")
             }
             .accessibilityElement(children: .contain)
             .accessibilityIdentifier("today.dayPlan.setUp")
@@ -59,10 +66,12 @@ extension TodayView {
                     HStack(spacing: AnchorSpacing.sm) { dayPlanActions(proposal) }
                     VStack(alignment: .leading, spacing: AnchorSpacing.sm) { dayPlanActions(proposal) }
                 }
-                Text("Each block gets a reminder.")
-                    .font(AnchorFont.footnote)
-                    .foregroundStyle(AnchorColor.textSecondary)
-                    .fixedSize(horizontal: false, vertical: true)
+                if !proposal.rows.isEmpty {
+                    Text("Each block gets a reminder.")
+                        .font(AnchorFont.footnote)
+                        .foregroundStyle(AnchorColor.textSecondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
             }
             .accessibilityElement(children: .contain)
             .accessibilityIdentifier("today.dayPlan")
@@ -71,13 +80,16 @@ extension TodayView {
 
     @ViewBuilder
     private func dayPlanActions(_ proposal: DayProposal) -> some View {
-        Button("Accept") { _ = acceptDay(proposal.rows) }
-            .buttonStyle(.anchorPrimary)
-            .accessibilityLabel("Accept your suggested day")
-            .accessibilityIdentifier("today.dayPlan.accept")
-        Button("Edit") { editingDay = proposal }
-            .buttonStyle(.anchorSecondary)
-            .accessibilityLabel("Edit your suggested day")
+        // Nothing fitted: only the "No room today" line and Not today.
+        if !proposal.rows.isEmpty {
+            Button("Accept") { _ = acceptDay(proposal.rows, fromEdit: false) }
+                .buttonStyle(.anchorPrimary)
+                .accessibilityLabel("Accept your suggested day")
+                .accessibilityIdentifier("today.dayPlan.accept")
+            Button("Edit") { editingDay = proposal }
+                .buttonStyle(.anchorSecondary)
+                .accessibilityLabel("Edit your suggested day")
+        }
         Button("Not today") { dismissDayPlan() }
             .buttonStyle(.anchorQuiet)
             .accessibilityLabel("Not today. Hides the suggestion until tomorrow")
@@ -102,9 +114,9 @@ extension TodayView {
         }
     }
 
-    /// Adds the rows as today's blocks with one Undo. Returns why nothing was added when the
-    /// edit sheet should say so; nil when added or when the card is refreshed instead.
-    func acceptDay(_ rows: [ProposedDayRow]) -> String? {
+    /// Adds the rows as today's blocks with one Undo. From the edit sheet, returns why nothing was
+    /// added, shown there; from the card, says the day changed and suggests it again.
+    func acceptDay(_ rows: [ProposedDayRow], fromEdit: Bool) -> String? {
         do {
             let created = try DayPlanCoordinator(store: store).accept(rows, now: store.clock.now)
             undoCoordinator.register(UndoToken(
@@ -114,7 +126,7 @@ extension TodayView {
             captureNotice = nil
             editingDay = nil
             Haptics.light()
-        } catch DayPlanCoordinator.AcceptError.overlap(let message) {
+        } catch DayPlanCoordinator.AcceptError.refused(let message) where fromEdit {
             return message
         } catch {
             editingDay = nil
@@ -125,16 +137,18 @@ extension TodayView {
     }
 
     func dismissDayPlan() {
-        let key = MorningSectionRule.dayKey(store.clock.now, calendar: store.clock.calendar)
-        if LaunchMode.isUITesting { uiTestDayPlanDismissed = key } else { dismissedDayPlan = key }
+        dismissedDayPlan = MorningSectionRule.dayKey(store.clock.now, calendar: store.clock.calendar)
         refreshGoalOffer()
+        // The morning briefing's "Your day is ready" line goes too.
+        refreshNotifications()
     }
 
     // MARK: - Still working (gallery 8)
 
-    /// Today's accepted Work, just past its planned end and not marked done, as Now's item.
-    func overrunWorkItem(at now: Date) -> TodayTimelineItem? {
-        guard let block = DayPlanCoordinator(store: store).overrunWork(now: now) else { return nil }
+    /// Today's last accepted Work, just past its planned end and not marked done, as Now's item,
+    /// unless something other than a suggested block is current.
+    func overrunWorkItem(at now: Date, current: TodayTimelineItem?) -> TodayTimelineItem? {
+        guard let block = DayPlanCoordinator(store: store).overrunWork(now: now, currentBlockID: current?.timeBlockID ?? current?.id) else { return nil }
         return TodayTimelineItem(
             id: block.id,
             title: "Work",
@@ -167,9 +181,9 @@ extension TodayView {
 
     @ViewBuilder
     private func overrunActions(_ item: TodayTimelineItem) -> some View {
-        Button("Still working") { Haptics.light(); extend(item, by: 30) }
+        Button("Still working") { Haptics.light(); extend(item, by: 30, fromNow: true) }
             .buttonStyle(.anchorPrimary)
-            .accessibilityHint("Adds 30 minutes to Work")
+            .accessibilityHint("Work runs 30 more minutes from now")
             .accessibilityIdentifier("today.stillWorking")
         Button("Done") { completeTimelineItem(item) }
             .buttonStyle(.anchorSecondary)
@@ -200,6 +214,8 @@ private struct DayPlanRow: View {
 struct DayPlanEditSheet: View {
     let proposal: DayProposal
     let occupied: [DateInterval]
+    let window: DateInterval
+    let now: Date
     /// Returns why nothing was added, shown inline.
     let onSave: ([ProposedDayRow]) -> String?
     let onCancel: () -> Void
@@ -208,9 +224,12 @@ struct DayPlanEditSheet: View {
     @State private var starts: [String: Date]
     @State private var refusal: String?
 
-    init(proposal: DayProposal, occupied: [DateInterval], onSave: @escaping ([ProposedDayRow]) -> String?, onCancel: @escaping () -> Void) {
+    init(proposal: DayProposal, occupied: [DateInterval], window: DateInterval, now: Date,
+         onSave: @escaping ([ProposedDayRow]) -> String?, onCancel: @escaping () -> Void) {
         self.proposal = proposal
         self.occupied = occupied
+        self.window = window
+        self.now = now
         self.onSave = onSave
         self.onCancel = onCancel
         _included = State(initialValue: Set(proposal.rows.map(\.id)))
@@ -232,7 +251,7 @@ struct DayPlanEditSheet: View {
         }
     }
 
-    private var overlap: String? { refusal ?? DayProposer.overlap(in: edited, occupied: occupied) }
+    private var overlap: String? { refusal ?? DayProposer.refusal(of: edited, now: now, window: window, occupied: occupied) }
 
     var body: some View {
         NavigationStack {

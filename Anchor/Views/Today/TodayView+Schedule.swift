@@ -18,7 +18,7 @@ extension TodayView {
             onEnd: endStatus,
             onResume: { Haptics.light(); resume(item: snapshot.current) }
         )
-        if let overrun = overrunWorkItem(at: now) {
+        if let overrun = overrunWorkItem(at: now, current: snapshot.current) {
             overrunCard(overrun, now: now)
         } else if let current = snapshot.current {
             nowItem(current, now: now)

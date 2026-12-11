@@ -49,15 +49,17 @@ struct UsualDaySettingsView: View {
 private struct UsualDayEditor: View {
     @Environment(\.modelContext) private var modelContext
     @Bindable var day: UsualDay
+    /// Shown after a start or end that would put the end at or before the start.
+    @State private var refusal: String?
 
     var body: some View {
         AnchorForm {
-            AnchorFormSection {
+            AnchorFormSection(footer: refusal) {
                 Toggle("Work day", isOn: binding(\.isWorkDay))
                     .accessibilityIdentifier("usualDay.workDay")
                 if day.isWorkDay {
-                    DatePicker("Start", selection: time(\.workStartMinute), displayedComponents: .hourAndMinute)
-                    DatePicker("End", selection: time(\.workEndMinute), displayedComponents: .hourAndMinute)
+                    DatePicker("Start", selection: workTime(\.workStartMinute), displayedComponents: .hourAndMinute)
+                    DatePicker("End", selection: workTime(\.workEndMinute), displayedComponents: .hourAndMinute)
                 }
                 DatePicker("Lunch", selection: time(\.lunchMinute), displayedComponents: .hourAndMinute)
                 DatePicker("Dinner", selection: time(\.dinnerMinute), displayedComponents: .hourAndMinute)
@@ -81,12 +83,32 @@ private struct UsualDayEditor: View {
     private func time(_ keyPath: ReferenceWritableKeyPath<UsualDay, Int>) -> Binding<Date> {
         Binding(
             get: { Self.date(day[keyPath: keyPath]) },
+            set: { day[keyPath: keyPath] = Self.minute($0); save() }
+        )
+    }
+
+    /// Work start or end; work can't run past midnight, so an end at or before the start is refused.
+    private func workTime(_ keyPath: ReferenceWritableKeyPath<UsualDay, Int>) -> Binding<Date> {
+        Binding(
+            get: { Self.date(day[keyPath: keyPath]) },
             set: { date in
-                let parts = Calendar.current.dateComponents([.hour, .minute], from: date)
-                day[keyPath: keyPath] = (parts.hour ?? 0) * 60 + (parts.minute ?? 0)
+                let minute = Self.minute(date)
+                let start = keyPath == \UsualDay.workStartMinute ? minute : day.workStartMinute
+                let end = keyPath == \UsualDay.workEndMinute ? minute : day.workEndMinute
+                guard end > start else {
+                    refusal = "Work has to end after it starts."
+                    return
+                }
+                refusal = nil
+                day[keyPath: keyPath] = minute
                 save()
             }
         )
+    }
+
+    private static func minute(_ date: Date) -> Int {
+        let parts = Calendar.current.dateComponents([.hour, .minute], from: date)
+        return (parts.hour ?? 0) * 60 + (parts.minute ?? 0)
     }
 
     private func save() {

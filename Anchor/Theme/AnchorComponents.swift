@@ -246,6 +246,7 @@ struct AnchorTimeBlockRow<Trailing: View>: View {
     @ViewBuilder var trailing: () -> Trailing
 
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @Environment(\.locale) private var locale
 
     var body: some View {
         // The leading content is one spoken element; the trailing view is its own stop after it.
@@ -304,6 +305,13 @@ struct AnchorTimeBlockRow<Trailing: View>: View {
         }
     }
 
+    /// The widest clock time in the current 12/24-hour setting ("10:58 PM" or "22:58"); read on
+    /// each render, so a change in Settings applies at once.
+    private var widestShortTime: String {
+        (Calendar.current.date(bySettingHour: 22, minute: 58, second: 0, of: .now) ?? .now)
+            .formatted(Date.FormatStyle(date: .omitted, time: .shortened, locale: locale))
+    }
+
     private var timeText: some View {
         Text(time)
             .font(AnchorFont.footnote.monospacedDigit())
@@ -339,10 +347,6 @@ struct AnchorTimeBlockRow<Trailing: View>: View {
         }
     }
 }
-
-/// The widest clock time in the phone's 12/24-hour setting ("10:58 PM" or "22:58").
-private let widestShortTime = (Calendar.current.date(bySettingHour: 22, minute: 58, second: 0, of: .now) ?? .now)
-    .formatted(date: .omitted, time: .shortened)
 
 extension AnchorTimeBlockRow where Trailing == EmptyView {
     init(time: String, title: String, detail: String? = nil, state: AnchorTimeState) {

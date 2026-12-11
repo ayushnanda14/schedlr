@@ -63,9 +63,8 @@ struct TodayView: View {
     @State var dayProposal: DayProposal?
     @State var editingDay: DayProposal?
     @State var showUsualDay = false
-    /// The day you tapped Not today on the suggested day, `yyyy-MM-dd`; UI tests keep it in memory.
-    @AppStorage("dayPlan.dismissed") var dismissedDayPlan = ""
-    @State var uiTestDayPlanDismissed = ""
+    /// The day you tapped Not today (or Not now) on the suggested day, `yyyy-MM-dd`; the briefing reads it too.
+    @AppStorage(DayPlanDismissal.key) var dismissedDayPlan = ""
     @Environment(DeepLinkInbox.self) var deepLinks: DeepLinkInbox?
     @Query(filter: #Predicate<NotificationPreferences> { $0.isDeleted == false }) var notificationPrefs: [NotificationPreferences]
     /// Drives the walk row (PLAN-016); writes go through `WalkRepository`.
@@ -152,6 +151,7 @@ struct TodayView: View {
                 .onChange(of: MorningSectionRule.dayKey(timeline.date, calendar: store.clock.calendar)) { _, _ in
                     refreshMorning()
                 }
+                .onChange(of: timeline.date) { _, date in refreshAgedDayPlan(at: date) }
             }
             .scrollDismissesKeyboard(.interactively)
             .anchorScreen()
@@ -192,10 +192,13 @@ struct TodayView: View {
                 )
             }
             .sheet(item: $editingDay) { proposal in
+                let coordinator = DayPlanCoordinator(store: store)
                 DayPlanEditSheet(
                     proposal: proposal,
-                    occupied: DayPlanCoordinator(store: store).occupied(now: store.clock.now),
-                    onSave: acceptDay,
+                    occupied: coordinator.occupied(now: store.clock.now),
+                    window: coordinator.window(now: store.clock.now),
+                    now: store.clock.now,
+                    onSave: { acceptDay($0, fromEdit: true) },
                     onCancel: { editingDay = nil }
                 )
             }
