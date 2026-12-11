@@ -16,14 +16,15 @@ Labels: V = Verified · D = Documented · P = Proposed · U = Unknown.
 ## Schema and migration (V)
 
 - **Schema (ADR-001, Accepted):** `Models/AnchorSchema.swift`.
-  - `AnchorSchema.make()` returns `Schema(versionedSchema: AnchorSchema.Current.self)`, and `Current = AnchorSchemaV6` (PLAN-012).
+  - `AnchorSchema.make()` returns `Schema(versionedSchema: AnchorSchema.Current.self)`, and `Current = AnchorSchemaV7` (PLAN-016).
   - `AnchorSchemaV1` (1.0.0) is **frozen**: its 27 models are nested copies in `Models/AnchorSchemaV1.swift`, taken at `9ef35f3`. Don't edit them.
   - `AnchorSchemaV2` (2.0.0) is **frozen** as nested copies in `Models/AnchorSchemaV2.swift`, taken at `825dbb3` (29 models). It added `StatusEvent` and `SleepSchedule`, plus `NotificationPreferences.blockRemindersEnabled` (default `true`).
   - `AnchorSchemaV3` (3.0.0) is **frozen** as nested copies in `Models/AnchorSchemaV3.swift`, taken at `68ca09d` (32 models). It added `Goal`, `GoalTopic` and `GoalMilestone` (Goal.swift), the optional `TimeBlock.goalID`, `goalTopicID` and `goalSessionKindRaw`, and the optional `ActivityCompletionEvent.note`.
   - `AnchorSchemaV4` (4.0.0) is **frozen** as nested copies in `Models/AnchorSchemaV4.swift`, taken at `8d45100` (32 models). It added four defaulted fields to `NotificationPreferences` for the morning briefing: `briefingEnabled` (true), `briefingOffsetMinutes` (0), `briefingAlarmEnabled` (true) and `briefingAlarmCardAnswered` (false).
   - `AnchorSchemaV5` (5.0.0) is frozen (nested copies in `AnchorSchemaV5.swift`). It adds four defaulted fields to `SuggestionPreferences` for the execution-intelligence patterns (PLAN-008): `sessionOverrunEnabled`, `timeOfDayFitEnabled`, `workoutAfterLateWorkEnabled` and `ignoredRemindersEnabled`, all `true`.
-  - `AnchorSchemaV6` (6.0.0) lists the 32 live top-level types. It adds four defaulted fields to `NotificationPreferences` (PLAN-012): `wakeCheckEnabled` (true), `wakeCheckDelayMinutes` (10), `sleepQuestionEnabled` (true) and `followUpEnabled` (true). `WakeCheckUpgrade` (BriefingUpgrade.swift) runs once per install and sets the first and third to `briefingAlarmEnabled`.
-  - `AnchorMigrationPlan` has `schemas: [V1, V2, V3, V4, V5, V6]` and five stages, `v1ToV2`, `v2ToV3`, `v3ToV4`, `v4ToV5` and `v5ToV6`, all `.lightweight`.
+  - `AnchorSchemaV6` (6.0.0) is frozen (nested copies in `AnchorSchemaV6.swift`, taken at `a046e15`, 32 models). It added four defaulted fields to `NotificationPreferences` (PLAN-012): `wakeCheckEnabled` (true), `wakeCheckDelayMinutes` (10), `sleepQuestionEnabled` (true) and `followUpEnabled` (true). `WakeCheckUpgrade` (BriefingUpgrade.swift) runs once per install and sets the first and third to `briefingAlarmEnabled`.
+  - `AnchorSchemaV7` (7.0.0) lists the 33 live top-level types (PLAN-016). It adds the `WalkDay` model (`date` start of day, `statusRaw` done/skipped, optional `stepCount`), `Exercise.placeRaw` and `UserProfile.trainingPlaceRaw` (both default `"gym"`, enum `TrainingPlace`), and seven defaulted `NotificationPreferences` fields: `walkEnabled` (true), `walkStepTarget` (8000), `walkFirstHour`/`walkFirstMinute` (13:30), `walkSecondHour`/`walkSecondMinute` (18:30) and `stepCountEnabled` (false). `Exercise.place` and `UserProfile.trainingPlace` are read since PLAN-016 task 3 (every exercise list filters by the profile's place); the walk fields are read since task 4, `stepCountEnabled` and `WalkDay.stepCount` since task 5: `stepCount` holds only today's pedometer total, written on a day already answered or when the target is reached (DATA_FLOWS flow 18 step 6).
+  - `AnchorMigrationPlan` has `schemas: [V1 … V7]` and six stages, `v1ToV2` through `v6ToV7`, all `.lightweight`.
   - New `ObservationKind` and `LearnedPreferenceKey` raw values (PLAN-008) are stored as strings in `RoutineSuggestionRecord` and `LearnedPreference`; no stage is needed. An older build would read them as the gym kind, but no older build opens a V5 store (below). What an accepted pattern changed (a goal's `sessionMinutes` or `preferredTime`, or one reminder toggle) and its old value go in the existing `rollbackJSON` (`PreferenceRollback`, new optional fields).
   - **V1 bridge guard (PLAN-006):** `AnchorStoreOpener.mayUseV1Bridge(storeURL:)` reads the store's metadata and allows the bridge only when every entity in it is a V1 entity. Any other open failure throws, and the app shows `StoreUnavailableView`. Without the guard, a failing V2 or V3 store would have been bridged down to V1's shape, dropping statuses, the sleep schedule and goals.
 - **Every schema change** needs a new version, a fixture from the previous version and a migration test (ADR-001).
@@ -35,8 +36,9 @@ Labels: V = Verified · D = Documented · P = Proposed · U = Unknown.
   - `AnchorStore-v3.store`: written by V3 at `68ca09d`, before any model changed for V4.
   - `AnchorStore-v4.store`: written by V4 at `8d45100`, before any model changed for V5, with a non-default briefing offset and the alarm card answered.
   - `AnchorStore-v5.store`: written by V5 at `a40c058`, before any model changed for V6 (default values).
-- **`SchemaMigrationTests`** (16, counted in source) prove:
-  - v0, v0-init, V1, V2, V3, V4 and V5 stores open as V6 with their records and the UUID links intact, and get the briefing, pattern and PLAN-012 defaults (wake check, sleep question and follow-up on, delay 10); V4's own settings are kept (`testEveryOlderFixtureOpensAsCurrent`, `testV2StoreMigratesToV3`, `testV3StoreMigratesToV4`, `testV4StoreMigratesToV5`, `testV5StoreMigratesToV6`, which also keeps V5's pattern switches and the `WorkoutSession`/`SetLog` relationship, and checks that a changed value survives a reopen).
+  - `AnchorStore-v6.store`: written by V6 at `a046e15`, before any model changed for V7 (default values).
+- **`SchemaMigrationTests`** (19, counted in source) prove:
+  - v0, v0-init, V1, V2, V3, V4, V5 and V6 stores open as V7 with their records and the UUID links intact, and get the briefing, pattern, PLAN-012 and PLAN-016 defaults (wake check, sleep question and follow-up on, delay 10); V4's own settings are kept (`testEveryOlderFixtureOpensAsCurrent`, `testV2StoreMigratesToV3`, `testV3StoreMigratesToV4`, `testV4StoreMigratesToV5`, `testV5StoreMigratesToV6`, which also keeps V5's pattern switches and the `WorkoutSession`/`SetLog` relationship, and checks that a changed value survives a reopen).
   - Only stores holding nothing but V1 entities may use the bridge (`testOnlyPreV2StoresMayUseTheV1Bridge`).
   - The init-commit store opens through the bridge.
   - A migrated store reopens and accepts writes.
@@ -44,6 +46,7 @@ Labels: V = Verified · D = Documented · P = Proposed · U = Unknown.
 - **Rollback from V3 to a Phase 3 build:** that build has no bridge guard. It fails to open a V3 store through its V1+V2 plan and then bridges it down to V1, so V2 and V3 records (statuses, the sleep schedule, goals) are lost (`testRollbackToPhase3BuildAfterV3`). Back up before the first V3 launch.
 - **Rollback from V4 to a Phase 4 build:** that build has the bridge guard. Its V1–V3 plan can't open a V4 store and the guard keeps the store off the bridge, so it shows the error screen and nothing is lost; the store opens again under V4 with everything in it (`testRollbackToPhase4BuildAfterV4`).
 - **Rollback from V5 to a Phase 5a build:** the same protection. Its V1–V4 plan can't open a V5 store, so it shows the error screen and nothing is lost (`testRollbackToPhase5aBuildAfterV5`).
+- **V7 (PLAN-016):** every fixture opens as V7 with exercises and the profile on gym, the walk defaults and no walk days (`testEveryOlderFixtureOpensAsCurrent`, `testV6StoreMigratesToV7`). Rollback to a V6 build is expected to show the error screen with nothing lost, as for V6; not tested.
 - **Rollback from V6 to a PLAN-008 build (expected, not tested):** by the same reasoning its V1–V5 plan can't open a V6 store, so it should show the error screen with nothing lost. No test covers it (there is none like `testRollbackToPhase5aBuildAfterV5` for V6).
 - **Draft schemas on a development simulator:** a store opened by an uncommitted draft of a version has a model hash no committed version knows. It fails with "Cannot use staged migration with an unknown model version", the guard keeps it off the bridge, and the app shows the error screen with the store untouched. This happened to the development simulator during PLAN-006 (see the plan's progress log). Devices only ever get committed versions.
 - **Entity names:** the bare class names, for example `UserProfile` and `WorkoutSession`, as seen in the fixture's `Z_PRIMARYKEY` table.
@@ -117,10 +120,11 @@ The full list of fields with their types and defaults is in the source. This tab
 `SeedData.seedIfNeeded` runs from `RootView.onAppear` and after onboarding. Its errors are ignored with `try?`.
 
 - **First launch** is detected when `Exercise` has a count of 0. The seed then inserts:
-  - 25 Exercises
+  - 25 gym Exercises
   - 7 GymScheduleDays
   - 3 PeriodicTasks
   - 10 DailyChecklistItems
+- **Home program (PLAN-016):** `seedHomeProgramIfNeeded` inserts the 20 `HomeProgram` exercises (`place = .home`) when no home `Exercise` exists, deleted rows included, so it runs once on new and existing stores and never touches gym exercises.
 - **Every launch** it:
   - ensures the `NotificationPreferences` and `SuggestionPreferences` rows exist
   - runs `backfillPhase5`, which makes record IDs unique and creates completion events from legacy `lastCompletedDate` values

@@ -246,6 +246,90 @@ final class NotificationActionRouterTests: XCTestCase {
         XCTAssertEqual(bedtimes(), [date(year: 2026, month: 9, day: 9, hour: 22, minute: 30)])
     }
 
+    // MARK: - Walks (PLAN-016)
+
+    private func walkRequest(_ action: NotificationActionID, plannedAt: Date) -> NotificationActionRequest {
+        NotificationActionRequest(
+            actionIdentifier: action.rawValue, kind: .walk, relatedIDs: [],
+            requestIdentifier: "anchor.walk.second.20260910", title: "Evening walk", body: "",
+            categoryID: NotificationCategoryID.walk.rawValue, plannedAt: plannedAt
+        )
+    }
+
+    private func walks() throws -> [WalkDay] {
+        try container.mainContext.fetch(FetchDescriptor<WalkDay>(predicate: #Predicate { $0.isDeleted == false }))
+    }
+
+    func testWalkDoneAndSkipWriteTheNudgesDayAtStartOfDay() throws {
+        let router = NotificationActionRouter(store: store, preferences: .default, calendar: calendar)
+        let evening = date(year: 2026, month: 9, day: 10, hour: 18, minute: 30)
+        // Answered from Notification Center after midnight: still the nudge's day.
+        let afterMidnight = date(year: 2026, month: 9, day: 11, hour: 0, minute: 20)
+        XCTAssertEqual(router.handle(walkRequest(.done, plannedAt: evening), now: afterMidnight), .completed(title: "Evening walk"))
+        XCTAssertEqual(try walks().map(\.date), [date(year: 2026, month: 9, day: 10, hour: 0, minute: 0)])
+        XCTAssertEqual(try walks().map(\.status), [.done])
+
+        XCTAssertEqual(router.handle(walkRequest(.skipToday, plannedAt: evening), now: evening), .skipped)
+        XCTAssertEqual(try walks().map(\.status), [.skipped], "one row per day")
+    }
+
+    func testALaterRepostAnsweredAfterMidnightWritesTheOriginalDay() throws {
+        let router = NotificationActionRouter(store: store, preferences: .default, calendar: calendar)
+        let afterMidnight = date(year: 2026, month: 9, day: 11, hour: 0, minute: 10)
+        var request = walkRequest(.done, plannedAt: afterMidnight)
+        request.requestIdentifier = "anchor.walk.second.20260910.later"
+        _ = router.handle(request, now: afterMidnight)
+        XCTAssertEqual(try walks().map(\.date), [date(year: 2026, month: 9, day: 10, hour: 0, minute: 0)])
+    }
+
+    func testWalkFiredCountsOnlyNudgesThatReachedTheirTime() {
+        func row(_ outcome: NotificationOutcome, fire: (Int, Int), created: (Int, Int)) -> NotificationEvent {
+            NotificationEvent(
+                requestIdentifier: "anchor.walk.first.20260910", kind: .walk, title: "", body: "",
+                plannedFireAt: date(year: 2026, month: 9, day: 10, hour: fire.0, minute: fire.1),
+                outcome: outcome, createdAt: date(year: 2026, month: 9, day: 10, hour: created.0, minute: created.1)
+            )
+        }
+        let since = date(year: 2026, month: 9, day: 9, hour: 0, minute: 0)
+        // Scheduled for 13:30, then moved to 14:00 by a block before it fired.
+        let moved = [row(.scheduled, fire: (13, 30), created: (9, 0)), row(.scheduled, fire: (14, 0), created: (13, 0))]
+        XCTAssertTrue(NotificationScheduler.walkFired(moved, now: date(year: 2026, month: 9, day: 10, hour: 13, minute: 40), since: since).isEmpty)
+        XCTAssertEqual(NotificationScheduler.walkFired(moved, now: date(year: 2026, month: 9, day: 10, hour: 14, minute: 1), since: since),
+                       ["anchor.walk.first.20260910"])
+        let delivered = [row(.delivered, fire: (13, 30), created: (13, 30))]
+        XCTAssertEqual(NotificationScheduler.walkFired(delivered, now: date(year: 2026, month: 9, day: 10, hour: 13, minute: 40), since: since).count, 1)
+    }
+
+    func testWalkLaterOnlyRecordsTheAnswer() throws {
+        let router = NotificationActionRouter(store: store, preferences: .default, calendar: calendar)
+        let evening = date(year: 2026, month: 9, day: 10, hour: 18, minute: 30)
+        XCTAssertEqual(router.handle(walkRequest(.later, plannedAt: evening), now: evening), .completed(title: "Evening walk"))
+        XCTAssertTrue(try walks().isEmpty)
+        let events = try container.mainContext.fetch(FetchDescriptor<NotificationEvent>())
+        XCTAssertEqual(events.map(\.outcome), [.snoozed])
+        XCTAssertEqual(NotificationScheduler.walkLaters(events, since: clock.now), ["anchor.walk.second.20260910": evening])
+    }
+
+    func testUndoClearsTheDaysWalk() throws {
+        store.setWalk(.done, on: clock.now)
+        let undo = UndoCoordinator()
+        undo.register(UndoToken(message: "Marked walk done", kind: .walk(clock.now)))
+        undo.undo(using: store)
+        XCTAssertTrue(try walks().isEmpty)
+        XCTAssertNil(store.walkDay(on: clock.now))
+        store.setWalk(.skipped, on: clock.now)
+        XCTAssertEqual(try walks().map(\.status), [.skipped])
+    }
+
+    func testWalksThisWeekCountDoneDaysOnly() {
+        // 2026-09-10 is a Thursday: 7 to 12 September is this week whichever day the week starts on.
+        for (day, status) in [(7, WalkDayStatus.done), (8, .done), (9, .skipped), (10, .done), (14, .done)] {
+            store.setWalk(status, on: date(year: 2026, month: 9, day: day, hour: 12, minute: 0))
+        }
+        XCTAssertEqual(store.walksDone(inWeekOf: clock.now), 3)
+        XCTAssertEqual(store.walkAnsweredDays(since: clock.now).count, 2)
+    }
+
     private var calendar: Calendar {
         var value = Calendar(identifier: .gregorian)
         value.timeZone = TimeZone(secondsFromGMT: 0)!

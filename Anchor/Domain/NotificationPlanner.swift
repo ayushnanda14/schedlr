@@ -31,6 +31,14 @@ struct NotificationPlanner {
     static let sleepQuestionGapMinutes = 10
     /// Only the first mornings get a backup alarm.
     static let backupAlarmMornings = 2
+    /// PLAN-016: Later brings a walk nudge back this much later, once; a nudge moved past a busy
+    /// block more than `walkMaxShiftMinutes` after its time is dropped for the day.
+    static let walkLaterMinutes = 30
+    static let walkMaxShiftMinutes = 90
+    /// What the nudge Later brought back adds to its original's identifier.
+    static let walkLaterSuffix = ".later"
+    /// A movement break this close to a planned walk nudge is dropped.
+    static let walkMovementGapMinutes = 30
     /// Planner-owned pending requests. iOS keeps at most 64 per app; the rest is room for snoozes.
     static let pendingCap = 48
 
@@ -54,6 +62,10 @@ struct NotificationPlanner {
         mornings: [MorningFollowUp] = [],
         backupAlarmsAuthorized: Bool = false,
         answeredIdentifiers: Set<String> = [],
+        walkAnsweredDays: Set<Date> = [],
+        walkLaters: [String: Date] = [:],
+        walkFired: Set<String> = [],
+        stepsToday: Int? = nil,
         limit: Int = NotificationPlanner.pendingCap
     ) -> [PlannedNotification] {
         guard preferences.anyEnabled else { return [] }
@@ -92,9 +104,18 @@ struct NotificationPlanner {
         if preferences.periodicTasksEnabled, !away {
             planned.append(contentsOf: taskNotifications(now: now, mode: mode, preferences: preferences, tasks: tasks))
         }
+        let walks = preferences.walkEnabled && !away ? walkNotifications(
+            now: now, preferences: preferences, blocks: blocks, answeredDays: walkAnsweredDays, laters: walkLaters,
+            fired: walkFired, stepsToday: stepsToday
+        ) : []
         if preferences.movementEnabled, !away {
-            planned.append(contentsOf: movementNotifications(now: now, preferences: preferences, blocks: blocks))
+            // Walks win: a movement break within 30 minutes of a walk nudge would be a second ping.
+            let walkGap = TimeInterval(Self.walkMovementGapMinutes * 60)
+            planned.append(contentsOf: movementNotifications(now: now, preferences: preferences, blocks: blocks).filter { move in
+                !walks.contains { abs($0.fireAt.timeIntervalSince(move.fireAt)) < walkGap }
+            })
         }
+        planned.append(contentsOf: walks)
         // The briefing comes in every mode, Away included (PLAN-007 P5-F).
         if preferences.briefingEnabled {
             planned.append(contentsOf: briefingNotifications(now: now, preferences: preferences, briefings: briefings))
@@ -171,7 +192,7 @@ struct NotificationPlanner {
             case .bedtime:
                 let day = snooze.payload.plannedAt.map { calendar.startOfDay(for: $0) }
                 return day.map(bedtimeAnswered.contains) == true
-            case .movement, .periodicTaskBatch, .morningBriefing, .wakeCheck, .sleepCheck, .unknown:
+            case .movement, .periodicTaskBatch, .morningBriefing, .wakeCheck, .sleepCheck, .walk, .unknown:
                 return false
             }
         }.map(\.identifier)
@@ -234,7 +255,7 @@ struct NotificationPlanner {
             return PlannedNotification(
                 identifier: id,
                 kind: .gym,
-                title: "\(gymDay.title) today",
+                title: gymDay.place == .home ? "Home workout · \(gymDay.title)" : "\(gymDay.title) today",
                 body: "It's on your plan.",
                 reason: "\(weekdayName) is \(gymDay.title), and there's no exercise block in your timeline.",
                 fireAt: fire,
@@ -577,6 +598,120 @@ struct NotificationPlanner {
         return stride(from: start, through: end, by: 60).map { ($0 / 60, $0 % 60) }
     }
 
+    // MARK: - Walks (PLAN-016)
+
+    /// Two nudges a day, after lunch and in the evening, in free time only. A day whose walk is
+    /// done or skipped gets none. Later (a `.snoozed` row, read into `laters` by the original's
+    /// identifier) brings that nudge back once, 30 minutes after the tap, under the same rules.
+    /// With today's steps known, today gets no nudge at or over the target, and the evening one
+    /// says how many steps are left. Other days don't have steps yet.
+    private func walkNotifications(
+        now: Date,
+        preferences: NotificationPreferenceSnapshot,
+        blocks: [TimelineBlockReminder],
+        answeredDays: Set<Date>,
+        laters: [String: Date],
+        fired: Set<String>,
+        stepsToday: Int?
+    ) -> [PlannedNotification] {
+        let today = calendar.startOfDay(for: now)
+        let answered = Set(answeredDays.map { calendar.startOfDay(for: $0) })
+        let occupied = blocks.filter(\.isOccupied)
+        let target = preferences.walkStepTarget.formatted(.number.locale(calendar.locale ?? .current))
+        let nudges = [
+            (hour: preferences.walkFirstHour, minute: preferences.walkFirstMinute, title: "Time for a walk",
+             body: "A 20-minute walk now covers a good part of today's \(target) steps."),
+            (hour: preferences.walkSecondHour, minute: preferences.walkSecondMinute, title: "Evening walk",
+             body: "A 30-minute walk before wind-down gets you most of the way to \(target) steps.")
+        ]
+        func free(_ wanted: Date, day: Date) -> Date? {
+            walkTime(wanted, day: day, preferences: preferences, occupied: occupied).flatMap { $0 > now ? $0 : nil }
+        }
+        var planned: [PlannedNotification] = []
+        for day in horizon(from: now, days: Self.horizonDays) where !answered.contains(day) {
+            let steps = day == today ? stepsToday : nil
+            if let steps, steps >= preferences.walkStepTarget { continue }
+            for (index, nudge) in nudges.enumerated() {
+                // Keyed by slot, not time: a changed walk time can't re-fire today, equal times can't collide.
+                let id = identifier(kind: "walk", key: index == 0 ? "first" : "second", day: day)
+                var title = nudge.title
+                var body = nudge.body
+                if index == 1, let steps {
+                    let left = Self.walkStepsLeft(steps: steps, target: preferences.walkStepTarget)
+                    title = "About \(left.steps.formatted(.number.locale(calendar.locale ?? .current))) steps to go"
+                    body = "A \(left.minutes)-minute walk does it."
+                }
+                let item = PlannedNotification(
+                    identifier: id,
+                    kind: .walk,
+                    title: title,
+                    body: body,
+                    reason: "Your daily walk, in free time.",
+                    fireAt: day,
+                    relatedRecordIDs: [],
+                    actions: NotificationActionID.forKind(.walk),
+                    threadIdentifier: "walk",
+                    categoryID: .forKind(.walk)
+                )
+                // A nudge that already reached its time (`fired`) or got a Later has had its turn:
+                // a block added over its set time afterwards must not make it fire again. One moved
+                // past a block and still waiting stays planned.
+                if !fired.contains(id), laters[id] == nil,
+                   let fire = free(dateOnDay(day, hour: nudge.hour, minute: nudge.minute), day: day) {
+                    var first = item
+                    first.fireAt = fire
+                    planned.append(first)
+                }
+                if let tapped = laters[id],
+                   let fire = free(tapped.addingTimeInterval(TimeInterval(Self.walkLaterMinutes * 60)), day: day) {
+                    var again = item
+                    again.identifier = id + Self.walkLaterSuffix
+                    again.reason = "You asked to be reminded later."
+                    again.fireAt = fire
+                    again.actions = [.done, .skipToday]
+                    again.categoryID = .walkAgain
+                    planned.append(again)
+                }
+            }
+        }
+        return planned
+    }
+
+    /// Steps under `target`, rounded up to the nearest 100, and the minutes of walking that covers
+    /// them: 100 steps a minute, rounded up to the nearest 5, at least 10.
+    static func walkStepsLeft(steps: Int, target: Int) -> (steps: Int, minutes: Int) {
+        let left = (max(0, target - steps) + 99) / 100 * 100
+        return (left, max(10, (left / 100 + 4) / 5 * 5))
+    }
+
+    /// `wanted`, or the end of the busy block it falls in (and of any block that follows on).
+    /// Nil when that is more than 90 minutes late, in quiet hours, or at or after the wind-down
+    /// of the nudge's `day`.
+    private func walkTime(
+        _ wanted: Date,
+        day: Date,
+        preferences: NotificationPreferenceSnapshot,
+        occupied: [TimelineBlockReminder]
+    ) -> Date? {
+        var fire = wanted
+        while let block = occupied.first(where: { $0.contains(fire) }) {
+            fire = block.endAt
+        }
+        guard fire.timeIntervalSince(wanted) <= TimeInterval(Self.walkMaxShiftMinutes * 60),
+              !isInQuietHours(fire, preferences: preferences)
+        else { return nil }
+        // The bedtime fields hold the wind-down start (the scheduler sets them from the sleep plan),
+        // or bedtime when there is none (then `walkWindDownLeadMinutes` comes off). Built on the
+        // nudge's own day, so a Later after midnight is still past that night's wind-down.
+        // shortcut: a wind-down before noon is read as after midnight; fine for real sleep plans.
+        var windDown = dateOnDay(calendar.startOfDay(for: day), hour: preferences.bedtimeHour, minute: preferences.bedtimeMinute)
+        if preferences.bedtimeHour < 12 {
+            windDown = calendar.date(byAdding: .day, value: 1, to: windDown) ?? windDown
+        }
+        windDown.addTimeInterval(TimeInterval(-preferences.walkWindDownLeadMinutes * 60))
+        return fire < windDown ? fire : nil
+    }
+
     // MARK: - Quiet hours
 
     func isInQuietHours(_ date: Date, preferences: NotificationPreferenceSnapshot) -> Bool {
@@ -610,11 +745,13 @@ struct NotificationPlanner {
 
     // MARK: - Caps and dates
 
-    /// Keeps the soonest reminders, dropping movement breaks before anything else.
+    /// Keeps the soonest reminders, dropping movement breaks and walk nudges (the low-priority
+    /// kinds) before anything else.
     private func cap(_ planned: [PlannedNotification], limit: Int) -> [PlannedNotification] {
+        let lowPriority: Set<NotificationKind> = [.movement, .walk]
         let ranked = planned.sorted { lhs, rhs in
-            let lhsMovement = lhs.kind == .movement
-            let rhsMovement = rhs.kind == .movement
+            let lhsMovement = lowPriority.contains(lhs.kind)
+            let rhsMovement = lowPriority.contains(rhs.kind)
             if lhsMovement != rhsMovement { return !lhsMovement }
             if lhs.fireAt != rhs.fireAt { return lhs.fireAt < rhs.fireAt }
             return lhs.identifier < rhs.identifier
@@ -665,6 +802,6 @@ struct NotificationPlanner {
 
 private extension NotificationPreferenceSnapshot {
     var anyEnabled: Bool {
-        gymEnabled || movementEnabled || bedtimeEnabled || periodicTasksEnabled || briefingEnabled
+        gymEnabled || movementEnabled || bedtimeEnabled || periodicTasksEnabled || briefingEnabled || walkEnabled
     }
 }

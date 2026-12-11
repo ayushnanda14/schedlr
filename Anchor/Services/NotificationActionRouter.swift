@@ -28,6 +28,13 @@ struct NotificationActionRouter {
             return snooze(request, minutes: 15, now: now)
         case .skip:
             return skip(request, now: now)
+        case .skipToday:
+            if request.kind == .walk { store.setWalk(.skipped, on: walkDay(of: request, now: now)) }
+            return skip(request, now: now)
+        case .later:
+            // The planner brings the nudge back itself, from this row (PLAN-016).
+            record(outcome: .snoozed, request: request, now: now, snoozeMinutes: NotificationPlanner.walkLaterMinutes)
+            return .completed(title: request.title)
         case .start:
             record(outcome: .started, request: request, now: now)
             return .openWorkout
@@ -78,6 +85,9 @@ struct NotificationActionRouter {
         if request.kind == .timeBlock, let blockID = request.relatedIDs.first, let item = timelineItem(blockID: blockID) {
             _ = store.logActivityCompletion(item: item)
         }
+        if request.kind == .walk {
+            store.setWalk(.done, on: walkDay(of: request, now: now))
+        }
         record(outcome: .completed, request: request, now: now, source: .notification)
         return .completed(title: request.title)
     }
@@ -120,6 +130,16 @@ struct NotificationActionRouter {
     /// when it's answered late from Notification Center.
     private func morning(of request: NotificationActionRequest, now: Date) -> Date {
         planner.morning(ofIdentifier: request.requestIdentifier, fallback: request.plannedAt ?? now)
+    }
+
+    /// The day a walk nudge was for, from its identifier's day stamp (a Later re-post's too), so
+    /// an answer after midnight still lands on its day.
+    private func walkDay(of request: NotificationActionRequest, now: Date) -> Date {
+        var identifier = request.requestIdentifier
+        if identifier.hasSuffix(NotificationPlanner.walkLaterSuffix) {
+            identifier.removeLast(NotificationPlanner.walkLaterSuffix.count)
+        }
+        return planner.morning(ofIdentifier: identifier, fallback: request.plannedAt ?? now)
     }
 
     /// "10 more minutes": the planner moves the check and the backup alarm itself; this only

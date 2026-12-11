@@ -9,6 +9,8 @@ final class Exercise {
     var repRangeLow: Int
     var repRangeHigh: Int
     var orderIndex: Int
+    /// Gym or home program (PLAN-016; schema V7). Existing exercises are gym.
+    var placeRaw: String = TrainingPlace.gym.rawValue
     var id: UUID = UUID()
     var createdAt: Date = Date()
     var updatedAt: Date = Date()
@@ -18,6 +20,11 @@ final class Exercise {
     var splitDay: SplitDay {
         get { SplitDay(rawValue: splitDayRaw) ?? .rest }
         set { splitDayRaw = newValue.rawValue }
+    }
+
+    var place: TrainingPlace {
+        get { TrainingPlace(rawValue: placeRaw) ?? .gym }
+        set { placeRaw = newValue.rawValue }
     }
 
     init(

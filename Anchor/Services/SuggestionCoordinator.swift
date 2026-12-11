@@ -229,7 +229,8 @@ struct SuggestionCoordinator {
         }
 
         for event in suggestionFetch(ActivityCompletionEvent.self)
-            where isActive(event) && event.kind == .completed && event.plannedTitle.localizedCaseInsensitiveContains("gym") {
+            where isActive(event) && event.kind == .completed
+                && (event.plannedTitle.localizedCaseInsensitiveContains("gym") || event.plannedTitle.localizedCaseInsensitiveContains("workout")) {
             dates.append(event.occurredAt)
         }
         return dates

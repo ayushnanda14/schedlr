@@ -47,6 +47,8 @@ struct HistoryWorkoutSample: Equatable, Sendable {
     var date: Date
     var weightKg: Double
     var reps: Int
+    /// A home timed hold: `reps` holds seconds.
+    var isTimed = false
 }
 
 struct HistoryWeightSample: Equatable, Sendable {

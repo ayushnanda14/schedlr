@@ -1,5 +1,6 @@
 #if DEBUG
 import Foundation
+import SwiftData
 
 /// Fixtures for UI tests, Debug builds only. Used only with `-ui-testing`, so they write to the
 /// in-memory store, never to real data.
@@ -47,6 +48,16 @@ enum UITestFixtures {
             goalTopicID: topic,
             goalSessionKind: kind
         ))
+    }
+
+    /// Today's weekday becomes Upper A in the split (PLAN-016).
+    static func makeTodayAWorkoutDay(store: LocalSwiftDataStore) {
+        precondition(LaunchMode.isUITesting, "Fixtures are only for the in-memory UI test store")
+        let weekday = store.clock.calendar.component(.weekday, from: store.clock.now)
+        let days = (try? store.context.fetch(FetchDescriptor<GymScheduleDay>())) ?? []
+        guard let today = days.first(where: { !$0.isDeleted && $0.weekday == weekday }) else { return }
+        today.splitDay = .upperA
+        store.persist(today)
     }
 
     static let overrunGoalTitle = "Study"

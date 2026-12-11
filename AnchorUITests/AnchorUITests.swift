@@ -455,6 +455,71 @@ final class AnchorUITests: XCTestCase {
         return text
     }
 
+    // MARK: - Home training (PLAN-016)
+
+    func testSwitchToHomeShowsTheHomeWorkoutOnToday() {
+        app.terminate()
+        app.launchArguments = ["-ui-testing", "-ui-testing-workout-day"]
+        app.launch()
+        finishOnboardingIfShown()
+
+        app.tabBars.buttons["Settings"].tap()
+        let home = app.buttons["Home"]
+        for _ in 0..<5 where !(home.exists && home.isHittable) {
+            app.swipeUp()
+        }
+        XCTAssertTrue(home.waitForExistence(timeout: 5), "Settings should offer Where I train")
+        home.tap()
+
+        app.tabBars.buttons["Today"].tap()
+        let workout = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "Home workout · ")).firstMatch
+        for _ in 0..<5 where !workout.exists {
+            app.swipeUp()
+        }
+        XCTAssertTrue(workout.waitForExistence(timeout: 5), "Today should show the home workout")
+        XCTAssertEqual(workout.label, "Home workout · Upper A")
+    }
+
+    // MARK: - Walks (PLAN-016)
+
+    func testTodayShowsTheWalkRowAndDoneMarksItDone() {
+        let row = app.descendants(matching: .any)["today.walk"]
+        for _ in 0..<6 where !(row.exists && row.isHittable) {
+            app.swipeUp()
+        }
+        XCTAssertTrue(row.waitForExistence(timeout: 5), "Today should show the walk row")
+        XCTAssertEqual(row.label, "Walk, aim for 8,000 steps")
+
+        let done = app.buttons["today.walk.done"]
+        for _ in 0..<2 where !done.isHittable {
+            app.swipeUp()
+        }
+        done.tap()
+        let walked = app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", "Walk, done for today")).firstMatch
+        XCTAssertTrue(walked.waitForExistence(timeout: 5), "Done should mark the walk done")
+        XCTAssertFalse(app.buttons["today.walk.done"].exists)
+        XCTAssertTrue(app.buttons["Undo"].waitForExistence(timeout: 5), "Done should offer Undo")
+    }
+
+    /// PLAN-016 task 5: the toggle asks first; Not now leaves it off. The iOS prompt isn't driven.
+    func testCountMyStepsAsksFirstAndNotNowLeavesItOff() {
+        app.tabBars.buttons["Settings"].tap()
+        let link = app.staticTexts["Quiet hours and reminder types"]
+        XCTAssertTrue(app.navigationBars["Settings"].waitForExistence(timeout: 5))
+        for _ in 0..<6 where !link.isHittable { app.swipeUp() }
+        link.tap()
+        let toggle = app.switches["notifications.walk.steps"]
+        for _ in 0..<8 where !(toggle.exists && toggle.isHittable) { app.swipeUp() }
+        XCTAssertTrue(toggle.waitForExistence(timeout: 5), "Settings should offer Count my steps")
+        XCTAssertEqual(toggle.value as? String, "0")
+
+        toggle.coordinate(withNormalizedOffset: CGVector(dx: 0.93, dy: 0.5)).tap()
+        XCTAssertTrue(app.staticTexts["Count your steps?"].waitForExistence(timeout: 5), "The explainer comes first")
+        app.buttons["steps.notNow"].tap()
+        XCTAssertTrue(app.staticTexts["Count your steps?"].waitForNonExistence(timeout: 5))
+        XCTAssertEqual(toggle.value as? String, "0")
+    }
+
     // MARK: - Helpers
 
     private func launchWithCurrentBlock() {

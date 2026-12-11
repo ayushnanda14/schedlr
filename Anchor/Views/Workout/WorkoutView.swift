@@ -24,10 +24,10 @@ struct WorkoutView: View {
     private var scheduledSplit: SplitDay { GymDay.split(schedule: gymSchedule) }
     private var activeSplit: SplitDay { selectedSplit ?? scheduledSplit }
 
+    private var place: TrainingPlace { profile?.trainingPlace ?? .gym }
+
     private var todayExercises: [Exercise] {
-        exercises
-            .filter { $0.splitDay == activeSplit }
-            .sorted { $0.orderIndex < $1.orderIndex }
+        WorkoutProgression.program(exercises, split: activeSplit, place: place)
     }
 
     private var todaySession: WorkoutSession? {
@@ -134,12 +134,14 @@ struct WorkoutView: View {
     private var headerDetail: String? {
         guard activeSplit != .rest else { return nil }
         let count = todayExercises.count
-        return count == 1 ? "1 exercise" : "\(count) exercises"
+        let exercises = count == 1 ? "1 exercise" : "\(count) exercises"
+        return place == .home ? "Home · \(exercises)" : exercises
     }
 
     /// One notice at a time: the deload nudge (it has an action) before the Away-mode note.
     private var notice: AnchorNotice? {
-        if WorkoutProgression.shouldNudgeDeload(sessions: sessions) {
+        // Deloads are for lifting weight; the home program progresses by variation instead.
+        if place == .gym, WorkoutProgression.shouldNudgeDeload(sessions: sessions) {
             return AnchorNotice(
                 systemImage: "arrow.down.right",
                 message: "Six weeks since your last deload. A lighter week helps you keep progressing.",
@@ -151,7 +153,7 @@ struct WorkoutView: View {
         if profile?.currentMode == .away {
             return AnchorNotice(
                 systemImage: "airplane",
-                message: "Gym reminders are paused while you're away. You can still log a session."
+                message: "Workout reminders are paused while you're away. You can still log a session."
             )
         }
         return nil

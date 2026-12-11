@@ -15,6 +15,8 @@ struct UndoToken: Identifiable, Equatable {
         case goalSessions([UUID])
         /// A status that ended on its own at wind-down (TD-018).
         case autoEndedStatus(UUID)
+        /// The day's walk answer (PLAN-016).
+        case walk(Date)
     }
 
     var id: UUID

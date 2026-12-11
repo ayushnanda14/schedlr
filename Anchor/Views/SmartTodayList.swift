@@ -9,6 +9,8 @@ struct SmartTodayList: View {
     let now: Date
     let onToggleItem: (DailyChecklistItem) -> Void
     let onMarkTask: (PeriodicTask) -> Void
+    /// Today's walk (PLAN-016), last in the open "Also today" section. Nil when walks are off.
+    var walk: WalkTodayRow?
 
     private var period: DayPeriod { DayPeriod.current(at: now) }
     private var groups: (morning: [DailyChecklistItem], day: [DailyChecklistItem], evening: [DailyChecklistItem]) {
@@ -40,10 +42,14 @@ struct SmartTodayList: View {
 
     @ViewBuilder
     private func section(title: String, items: [DailyChecklistItem]) -> some View {
-        if !items.isEmpty {
+        if !items.isEmpty || walk != nil {
             VStack(alignment: .leading, spacing: 0) {
                 AnchorSectionHeader(title: title)
                 rows(items)
+                if let walk {
+                    if !items.isEmpty { AnchorHairline() }
+                    walk
+                }
             }
         }
     }

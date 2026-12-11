@@ -83,7 +83,9 @@ extension LocalSwiftDataStore {
     /// One fetch of everything the mornings in `interval` need.
     func briefingSources(in interval: DateInterval) -> BriefingSources {
         let calendar = clock.calendar
-        let mode = fetch(UserProfile.self).first { !$0.isDeleted }?.currentMode ?? .normal
+        let profile = fetch(UserProfile.self).first { !$0.isDeleted }
+        let mode = profile?.currentMode ?? .normal
+        let place = profile?.trainingPlace ?? .gym
         let skipEvents = fetch(NotificationEvent.self).filter { !$0.isDeleted }
         return BriefingSources(
             mode: mode,
@@ -94,7 +96,7 @@ extension LocalSwiftDataStore {
             },
             houseTasks: fetchPeriodicTasks(mode: mode).filter { !(mode == .away && $0.pausesDuringAway) },
             gymDays: fetch(GymScheduleDay.self).filter { !$0.isDeleted }.map {
-                GymReminderDay(weekday: $0.weekday, title: $0.splitDay.displayName, isRest: $0.splitDay == .rest)
+                GymReminderDay(weekday: $0.weekday, title: $0.splitDay.displayName, isRest: $0.splitDay == .rest, place: place)
             },
             settledGymDays: NotificationScheduler.gymSuppressedDays(context: context, skipEvents: skipEvents, calendar: calendar),
             goalTitles: fetchGoals().filter { !isPaused($0) }.map(\.title)

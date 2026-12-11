@@ -46,6 +46,9 @@ struct RootView: View {
                 if LaunchMode.seedsOverrunningGoal, let store {
                     UITestFixtures.addOverrunningGoal(store: store)
                 }
+                if LaunchMode.makesTodayAWorkoutDay, let store {
+                    UITestFixtures.makeTodayAWorkoutDay(store: store)
+                }
                 #endif
             }
             showOnboarding = profiles.isEmpty

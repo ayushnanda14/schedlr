@@ -48,6 +48,16 @@ enum LaunchMode {
         #endif
     }
 
+    /// `-ui-testing-workout-day` (with `-ui-testing`): today is Upper A in the split, whatever the
+    /// weekday, so UI tests see Today's Workout section (PLAN-016). In-memory store only.
+    static var makesTodayAWorkoutDay: Bool {
+        #if DEBUG
+        isUITesting && ProcessInfo.processInfo.arguments.contains("-ui-testing-workout-day")
+        #else
+        false
+        #endif
+    }
+
     /// `-ui-testing-overrun` (with `-ui-testing`): adds a Study goal whose last five sessions
     /// each needed Add time, so Today suggests longer sessions (PLAN-008). In-memory store only.
     static var seedsOverrunningGoal: Bool {

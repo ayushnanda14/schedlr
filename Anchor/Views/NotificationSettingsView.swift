@@ -9,6 +9,10 @@ struct NotificationSettingsView: View {
     @State private var status: NotificationStatus?
     @State private var alarmAuthorization: AlarmAuthorization = BriefingAlarmScheduler.systemClient?.authorization ?? .notDetermined
     @Query(filter: #Predicate<NotificationPreferences> { $0.isDeleted == false }) private var preferences: [NotificationPreferences]
+    /// "Count my steps" asks here first, then iOS asks for Motion & Fitness (PLAN-016 task 5).
+    @State private var showStepsExplainer = false
+    /// Nil where there's no real pedometer (tests).
+    @State private var stepsAccess: StepCountAccess?
 
     @Query(filter: #Predicate<SleepSchedule> { $0.isDeleted == false }, sort: \SleepSchedule.createdAt)
     private var sleepSchedules: [SleepSchedule]
@@ -27,9 +31,10 @@ struct NotificationSettingsView: View {
                 briefingSection(prefs)
                 quietHoursSection(prefs)
                 remindersSection(prefs)
+                walksSection(prefs)
             }
             AnchorFormSection {
-                Text("Local reminders only. Gym, movement, and task pings pause in Away mode. Bedtime and the morning briefing still come. Quiet hours delay other reminders instead of stacking them.")
+                Text("Local reminders only. Workout, movement, walk, and task pings pause in Away mode. Bedtime and the morning briefing still come. Quiet hours delay other reminders instead of stacking them.")
                     .font(AnchorFont.footnote)
                     .foregroundStyle(AnchorColor.textSecondary)
             }
@@ -39,6 +44,13 @@ struct NotificationSettingsView: View {
         .toolbarBackground(AnchorColor.background, for: .navigationBar)
         .onAppear {
             NotificationScheduler.ensurePreferences(in: modelContext)
+        }
+        .sheet(isPresented: $showStepsExplainer) {
+            StepCountExplainer(
+                onAllow: { Task { await allowStepCounting() } },
+                onNotNow: { showStepsExplainer = false }
+            )
+            .presentationDetents([.medium, .large])
         }
         .task { await loadStatus() }
         .onChange(of: scenePhase) { _, phase in
@@ -110,6 +122,22 @@ struct NotificationSettingsView: View {
     private func loadStatus() async {
         status = await NotificationScheduler.status(context: modelContext)
         alarmAuthorization = BriefingAlarmScheduler.systemClient?.authorization ?? .notDetermined
+        stepsAccess = MotionStepCounter.system?.access
+        // Motion & Fitness turned off in iOS Settings since: step counting goes back off.
+        if stepsAccess == .denied || stepsAccess == .unavailable, let prefs, prefs.stepCountEnabled {
+            prefs.stepCountEnabled = false
+            save(prefs)
+        }
+    }
+
+    /// Allow on the explainer: the first query shows the iOS prompt. No steps, no step counting.
+    private func allowStepCounting() async {
+        showStepsExplainer = false
+        let steps = await MotionStepCounter.system?.stepsToday(now: Date(), calendar: .current)
+        stepsAccess = MotionStepCounter.system?.access
+        guard let prefs else { return }
+        prefs.stepCountEnabled = steps != nil
+        save(prefs)
     }
 
     // MARK: - Morning briefing (PLAN-007)
@@ -196,7 +224,7 @@ struct NotificationSettingsView: View {
 
     private func quietHoursSection(_ prefs: NotificationPreferences) -> some View {
         AnchorFormSection("Quiet hours") {
-            Toggle("Pause gym, movement, and task pings", isOn: boolBinding(\.quietHoursEnabled, on: prefs))
+            Toggle("Pause workout, movement, and task pings", isOn: boolBinding(\.quietHoursEnabled, on: prefs))
             if prefs.quietHoursEnabled {
                 DatePicker(
                     "Starts",
@@ -220,10 +248,10 @@ struct NotificationSettingsView: View {
 
     private func remindersSection(_ prefs: NotificationPreferences) -> some View {
         AnchorFormSection("Reminder types") {
-            Toggle("Gym day", isOn: boolBinding(\.gymEnabled, on: prefs))
+            Toggle("Workout reminders", isOn: boolBinding(\.gymEnabled, on: prefs))
             if prefs.gymEnabled {
                 DatePicker(
-                    "Gym time",
+                    "Workout time",
                     selection: timeBinding(
                         hour: intBinding(\.gymHour, on: prefs),
                         minute: intBinding(\.gymMinute, on: prefs)
@@ -237,7 +265,7 @@ struct NotificationSettingsView: View {
 
             Toggle("Remind me once more", isOn: boolBinding(\.followUpEnabled, on: prefs))
                 .accessibilityIdentifier("notifications.followUp.toggle")
-            Text("If you don't respond to a gym or block reminder, Anchor asks once more after 20 minutes.")
+            Text("If you don't respond to a workout or block reminder, Anchor asks once more after 20 minutes.")
                 .font(AnchorFont.footnote)
                 .foregroundStyle(AnchorColor.textSecondary)
 
@@ -265,6 +293,65 @@ struct NotificationSettingsView: View {
                     displayedComponents: .hourAndMinute
                 )
             }
+        }
+    }
+
+    // MARK: - Walks (PLAN-016)
+
+    private func walksSection(_ prefs: NotificationPreferences) -> some View {
+        AnchorFormSection("Walks", footer: prefs.walkEnabled ? stepsFootnote : nil) {
+            Toggle("Walk reminders", isOn: boolBinding(\.walkEnabled, on: prefs))
+                .accessibilityIdentifier("notifications.walk.toggle")
+            if prefs.walkEnabled {
+                Stepper(value: intBinding(\.walkStepTarget, on: prefs), in: 7000...10000, step: 500) {
+                    Text("Step target: \(prefs.walkStepTarget.formatted())")
+                }
+                .accessibilityValue("\(prefs.walkStepTarget.formatted()) steps")
+                DatePicker(
+                    "After lunch",
+                    selection: timeBinding(
+                        hour: intBinding(\.walkFirstHour, on: prefs),
+                        minute: intBinding(\.walkFirstMinute, on: prefs)
+                    ),
+                    displayedComponents: .hourAndMinute
+                )
+                DatePicker(
+                    "Evening",
+                    selection: timeBinding(
+                        hour: intBinding(\.walkSecondHour, on: prefs),
+                        minute: intBinding(\.walkSecondMinute, on: prefs)
+                    ),
+                    displayedComponents: .hourAndMinute
+                )
+                Toggle("Count my steps", isOn: Binding(
+                    get: { prefs.stepCountEnabled },
+                    set: { value in
+                        if value {
+                            showStepsExplainer = true
+                        } else {
+                            prefs.stepCountEnabled = false
+                            save(prefs)
+                        }
+                    }
+                ))
+                .accessibilityIdentifier("notifications.walk.steps")
+                if stepsAccess == .denied {
+                    Button("Open iOS Settings") {
+                        if let url = URL(string: UIApplication.openSettingsURLString) {
+                            openURL(url)
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private var stepsFootnote: String {
+        switch stepsAccess {
+        case .denied: "Turn on Motion & Fitness for Anchor in Settings to count steps."
+        case .unavailable: "This iPhone can't count steps."
+        case .authorized, .notDetermined, nil:
+            "Anchor reads today's step count from your iPhone's motion sensor. It stays on this phone."
         }
     }
 
@@ -313,6 +400,43 @@ struct NotificationSettingsView: View {
             await NotificationScheduler.refresh(context: modelContext)
             await loadStatus()
         }
+    }
+}
+
+/// Before the iOS Motion & Fitness prompt (PLAN-016 gallery screen 7).
+private struct StepCountExplainer: View {
+    let onAllow: () -> Void
+    let onNotNow: () -> Void
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: AnchorSpacing.md) {
+                Image(systemName: "figure.walk")
+                    .font(.system(size: 28, weight: .light))
+                    .foregroundStyle(AnchorColor.accentStrong)
+                    .accessibilityHidden(true)
+                Text("Count your steps?")
+                    .font(AnchorFont.heading)
+                    .foregroundStyle(AnchorColor.textPrimary)
+                    .accessibilityAddTraits(.isHeader)
+                Text("Anchor can skip the evening nudge when you've already walked enough. Your steps stay on this phone.")
+                    .font(AnchorFont.body)
+                    .foregroundStyle(AnchorColor.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                VStack(spacing: AnchorSpacing.xs) {
+                    Button("Allow", action: onAllow)
+                        .buttonStyle(AnchorButtonStyle(kind: .primary, fullWidth: true))
+                        .accessibilityIdentifier("steps.allow")
+                    Button("Not now", action: onNotNow)
+                        .buttonStyle(.anchorQuiet)
+                        .accessibilityIdentifier("steps.notNow")
+                }
+                .frame(maxWidth: .infinity)
+                .padding(.top, AnchorSpacing.sm)
+            }
+            .padding(AnchorSpacing.xl)
+        }
+        .background(AnchorColor.surface)
     }
 }
 
