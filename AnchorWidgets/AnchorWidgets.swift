@@ -32,9 +32,11 @@ struct NowProvider: TimelineProvider {
         let now = Date.now
         let snapshot = WidgetSnapshot.read(from: WidgetSnapshot.groupFileURL)
         let dates = WidgetSnapshot.timelineDates(for: snapshot, from: now)
+        let midnight = WidgetSnapshot.nextMidnight(after: now)
+        // Reload at the last entry before midnight: past the cap, that's where the steps stop.
         completion(Timeline(
             entries: dates.map { SnapshotEntry(date: $0, snapshot: snapshot) },
-            policy: .after(dates.dropFirst().last ?? now.addingTimeInterval(15 * 60))
+            policy: .after(dates.last(where: { $0 > now && $0 < midnight }) ?? midnight)
         ))
     }
 }

@@ -113,8 +113,8 @@ struct WidgetSnapshot: Codable, Equatable, Sendable {
 
     /// The Now widget's timeline (PLAN-018 step 12b): `now`, every change point, the next
     /// midnight (the same-day rule clears the day), and every 15 minutes while a block with a
-    /// start and end is in progress, so the progress bar moves. At most 8 entries; the
-    /// widget reloads at the last one.
+    /// start and end is in progress, so the progress bar moves. At most 8 entries, midnight
+    /// always among them; the widget reloads at the last entry before midnight.
     static func timelineDates(for snapshot: WidgetSnapshot?, from now: Date, calendar: Calendar = .current) -> [Date] {
         let midnight = nextMidnight(after: now, calendar: calendar)
         var dates = Set((snapshot?.reloadDates(after: now) ?? []).filter { $0 < midnight } + [now, midnight])
@@ -128,7 +128,9 @@ struct WidgetSnapshot: Codable, Equatable, Sendable {
                 step = step.addingTimeInterval(15 * 60)
             }
         }
-        return Array(dates.sorted().prefix(8))
+        let sorted = dates.sorted()
+        // Over the cap: keep the last slot for midnight, so the day always clears.
+        return sorted.count <= 8 ? sorted : Array(sorted.prefix(7)) + [midnight]
     }
 
     static func nextMidnight(after date: Date, calendar: Calendar = .current) -> Date {

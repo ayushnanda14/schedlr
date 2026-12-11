@@ -10,36 +10,22 @@ import WidgetKit
 struct NowLiveActivity: Widget {
     var body: some WidgetConfiguration {
         ActivityConfiguration(for: NowActivityAttributes.self) { context in
-            VStack(alignment: .leading, spacing: AnchorSpacing.md) {
-                HStack(alignment: .firstTextBaseline, spacing: AnchorSpacing.sm) {
-                    VStack(alignment: .leading, spacing: 2) {
-                        WidgetEyebrow(text: "Now")
-                        title(context, lineLimit: 2)
-                    }
-                    Spacer(minLength: AnchorSpacing.sm)
-                    remaining(context)
-                }
-                buttons(context)
-            }
-            .padding(AnchorSpacing.lg)
-            .widgetTextSize()
-            .activityBackgroundTint(AnchorColor.surface)
-            .activitySystemActionForegroundColor(AnchorColor.textPrimary)
+            NowLockScreenView(context: context)
         } dynamicIsland: { context in
             DynamicIsland {
                 DynamicIslandExpandedRegion(.leading) {
                     VStack(alignment: .leading, spacing: 2) {
                         WidgetEyebrow(text: "Now")
-                        title(context, lineLimit: 1)
+                        Self.title(context, lineLimit: 1)
                     }
                     .widgetTextSize()
                 }
                 DynamicIslandExpandedRegion(.trailing) {
-                    remaining(context)
+                    Self.remaining(context)
                         .widgetTextSize()
                 }
                 DynamicIslandExpandedRegion(.bottom) {
-                    buttons(context)
+                    Self.buttons(context)
                         .widgetTextSize()
                 }
             } compactLeading: {
@@ -49,7 +35,7 @@ struct NowLiveActivity: Widget {
                     .lineLimit(1)
                     .frame(maxWidth: 64)
             } compactTrailing: {
-                remaining(context, font: AnchorFont.footnote)
+                Self.remaining(context, font: AnchorFont.footnote)
                     .frame(maxWidth: 64)
             } minimal: {
                 Image(systemName: context.state.isPaused ? "pause" : "timer")
@@ -60,7 +46,7 @@ struct NowLiveActivity: Widget {
         }
     }
 
-    private func title(_ context: ActivityViewContext<NowActivityAttributes>, lineLimit: Int) -> some View {
+    static func title(_ context: ActivityViewContext<NowActivityAttributes>, lineLimit: Int) -> some View {
         Text(context.state.title)
             .font(AnchorFont.title)
             .foregroundStyle(AnchorColor.textPrimary)
@@ -68,14 +54,14 @@ struct NowLiveActivity: Widget {
             .minimumScaleFactor(0.75)
     }
 
-    private func remaining(_ context: ActivityViewContext<NowActivityAttributes>, font: Font = AnchorFont.subheadline) -> some View {
+    static func remaining(_ context: ActivityViewContext<NowActivityAttributes>, font: Font = AnchorFont.subheadline) -> some View {
         remainingText(context)
             .font(font.monospacedDigit())
             .foregroundStyle(AnchorColor.textSecondary)
             .multilineTextAlignment(.trailing)
     }
 
-    private func remainingText(_ context: ActivityViewContext<NowActivityAttributes>) -> Text {
+    private static func remainingText(_ context: ActivityViewContext<NowActivityAttributes>) -> Text {
         let state = context.state
         // Stale = past the block's end (staleDate): the app hasn't refreshed since.
         if context.isStale { return Text("Ended") }
@@ -85,7 +71,7 @@ struct NowLiveActivity: Widget {
     }
 
     @ViewBuilder
-    private func buttons(_ context: ActivityViewContext<NowActivityAttributes>) -> some View {
+    static func buttons(_ context: ActivityViewContext<NowActivityAttributes>) -> some View {
         if !context.isStale {
             let shape = RoundedRectangle(cornerRadius: AnchorRadius.chip, style: .continuous)
             HStack(spacing: AnchorSpacing.sm) {
@@ -101,12 +87,43 @@ struct NowLiveActivity: Widget {
                     Text("+15")
                         .foregroundStyle(AnchorColor.textPrimary)
                         .frame(maxWidth: .infinity, minHeight: 44)
-                        .overlay { shape.strokeBorder(AnchorColor.textSecondary.opacity(0.5), lineWidth: 1) }
+                        .overlay { shape.strokeBorder(AnchorColor.textSecondary.opacity(0.6), lineWidth: 1) }
                 }
                 .accessibilityLabel("Add 15 minutes")
             }
             .font(AnchorFont.subheadlineEmphasized)
             .buttonStyle(.plain)
         }
+    }
+}
+
+/// The lock-screen presentation. The system draws `activityBackgroundTint` itself, so the
+/// surface is resolved for this view's colour scheme and used both there and behind the
+/// content: the tint and the text can't come from different schemes.
+private struct NowLockScreenView: View {
+    let context: ActivityViewContext<NowActivityAttributes>
+    @Environment(\.colorScheme) private var colorScheme
+
+    var body: some View {
+        let traits = UITraitCollection(userInterfaceStyle: colorScheme == .dark ? .dark : .light)
+        let surface = Color(uiColor: AnchorColor.uiSurface.resolvedColor(with: traits))
+        let ink = Color(uiColor: AnchorColor.uiTextPrimary.resolvedColor(with: traits))
+        VStack(alignment: .leading, spacing: AnchorSpacing.md) {
+            HStack(alignment: .firstTextBaseline, spacing: AnchorSpacing.sm) {
+                VStack(alignment: .leading, spacing: 2) {
+                    WidgetEyebrow(text: "Now")
+                    NowLiveActivity.title(context, lineLimit: 2)
+                }
+                Spacer(minLength: AnchorSpacing.sm)
+                NowLiveActivity.remaining(context)
+            }
+            NowLiveActivity.buttons(context)
+        }
+        .padding(AnchorSpacing.lg)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(surface)
+        .widgetTextSize()
+        .activityBackgroundTint(surface)
+        .activitySystemActionForegroundColor(ink)
     }
 }

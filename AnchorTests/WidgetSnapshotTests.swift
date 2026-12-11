@@ -150,7 +150,8 @@ final class WidgetSnapshotTests: XCTestCase {
         let dates = WidgetSnapshot.timelineDates(for: snapshot, from: at(9), calendar: calendar)
         XCTAssertEqual(dates.count, 8)
         XCTAssertEqual(dates.first, at(9))
-        XCTAssertEqual(dates.last, at(10, 45), "Every 15 minutes; the widget reloads at the last one")
+        XCTAssertEqual(dates[6], at(10, 30), "Every 15 minutes; the widget reloads at the last step")
+        XCTAssertEqual(dates.last, midnight, "Midnight always stays, so the day clears")
     }
 
     func testGoalsAreShownOnlyInTheSnapshotsWeek() {
